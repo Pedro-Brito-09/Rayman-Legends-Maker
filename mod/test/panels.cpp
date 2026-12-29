@@ -6,6 +6,7 @@
 #include <cstdarg>
 void logf(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); puts(""); }
 namespace bridge { // a game in which nothing happens
+void runClock(double, bool) {} void endRunClock() {}
 std::vector<std::pair<std::string, Vec2>> cast() { return {}; } bool supported() { return true; } bool started() { return true; } bool install() { return true; } Camera camera() { return {}; } float viewSlope() { return .5773f; } float viewAspect() { return 1.78f; } int activeViews() { return 1; } void holdCamera(const Camera&) {} void freeCamera() {}
 void still(bool) {} void pace(float) {} void hush(bool, bool) {} void park(Vec2) {} float slowest = 0; void loadLevel(const std::string&) {} void stayIn(const std::string&) {} bool leftLevel() { return false; } void goals(int, int, int, int) {} bool gaveUp() { return false; } Teensies teensies() { return {}; } Haul haul() { return {}; } bool restarting() { return false; } Exit exits() { return Exit::None; } bool musicMuted() { return false; } float effectsVolume() { return 0; } void allowSaving(bool) {} unsigned loads() { return 0; } const std::string& level() { static std::string s; return s; }
 void swapFiles(std::string (*)(const std::string&)) {}
@@ -88,6 +89,9 @@ int wmain(int argc, wchar_t** argv) {
     else if (c == "finish") { q >> x; Replay run; Track t; t.knobs = {{1, false}, {2, true}}; for (int k = 0; k < int(x * 60); k++) { Pose60 p; p.x = float(k) * .1f; p.knobs = {0x3f800000, uint32_t(k / 9)}; t.poses.push_back(p); } run.ms = uint32_t(std::llround(double(x) * 1000)); run.tracks = {t}; Stage::Haul h; int whole = 0; if (q >> h.lums >> whole) h.all = whole; else h.lums = -1; e.finishedOnline(e.detail_["id"].str(), x, 0, run, h); frames(40); }
     else if (c == "pickrace") e.pick_ = {{e.me_, "", e.list_}}; // as Race on one's own row of the open list
     else if (c == "rival") { e.connect(); e.chooseRival(e.detail_["id"].str()); for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } if (e.racing_.empty()) puts("rival nobody"); for (size_t k = 0; k < e.racing_.size(); k++) printf("rival '%s' %u ms, %u tracks\n", e.racing_[k].name.c_str(), e.racing_[k].ms, unsigned(e.stage_->race.rivals()[k].tracks.size())); }
+    else if (c == "visit" || c == "left" || c == "late") { // opens the page of a level; leaves one that was played from the list; hears of a finished one, all by number
+      std::string id; q >> id; Value l = Value::object({{"id", id}, {"name", "Level " + id}, {"author", "x"}, {"rev", 1}}); if (c == "visit") e.openDetails(l); else if (c == "late") e.fetchTimes(id); else { e.detail_ = l; e.level_.online = id; e.visiting_ = true; e.endVisit(); } frames(1); }
+    else if (c == "board") printf("page %s shows %s\n", e.detail_["id"].str().c_str(), e.times_.isNull() ? "nothing" : e.times_["times"].items().empty() ? "nobody" : e.times_["times"].items()[0]["name"].str().c_str());
     else if (c == "wait") { for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } }
     else if (c == "page") { int n; q >> n; e.levels_ = e.store_.list(); e.page_ = Editor::Page(n); if (n == 5) e.goLevelPage(); frames(60); }
     else if (c == "imported") { for (int k = 0; k < 1200; k++) { { auto& i = e.import_.state(); std::lock_guard g(i.lock); if (!i.busy) break; } Sleep(50); } frames(60); }
@@ -114,3 +118,4 @@ int wmain(int argc, wchar_t** argv) {
   }
   fflush(stdout); TerminateProcess(GetCurrentProcess(), UINT(bad)); // no goodbye to the graphics card
 }
+

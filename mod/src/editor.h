@@ -380,7 +380,7 @@ private:
   std::vector<Store::Entry> levels_;
   Pictures pictures_; bool wantPictures_ = false, shooting_ = false; Level studio_; std::vector<std::pair<int, std::string>> shots_; DWORD cameAt_ = 0; bridge::Camera camWas_; size_t shot_n_ = 0, shotsOnce_ = 0; DWORD shotAt_ = 0; int shotFrames_ = 0, shotStep_ = 0; bool shootObjects_ = false; int look_n_ = 0, looksThere_ = -1; DWORD lookSince_ = 0;
   Online online_;
-  std::string server_, find_, listNote_; Value listed_, detail_, times_; std::string timesOf_, timesNote_; bool tools_ = false; int visitRev_ = 0; Photos photos_; Dropper dropper_; bool sharing_ = false; bool moderator_ = false; int sort_ = 0, sortWas_ = 0, listPage_ = 0, listAsk_ = 0; float listWait_ = -1;
+  std::string server_, find_, listNote_; Value listed_, detail_, times_; std::string timesOf_, timesNote_; int timesAsk_ = 0; bool tools_ = false; int visitRev_ = 0; Photos photos_; Dropper dropper_; bool sharing_ = false; bool moderator_ = false; int sort_ = 0, sortWas_ = 0, listPage_ = 0, listAsk_ = 0; float listWait_ = -1;
   std::string who_, accountOf_, maker_; bool accounts_ = false, synced_ = false; // the linked Discord name, for the server in `accountOf_`; whether that server has accounts
   Value profile_; std::string profileNote_, me_; float profileAt_ = -9; int profileAsk_ = 0; bool profiles_ = false, backwards_ = false; std::vector<Step> trail_; // me_: what others know this player by; profiles_: whether the server has them; trail_: pages to go back to
   ImportJob import_; std::string importFind_; bool importing_ = false; // importing_: one scene was chosen, and its report is shown

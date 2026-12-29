@@ -116,12 +116,13 @@ void Editor::finishedOnline(const std::string& id, float seconds, int rev, const
   auto plainly = [this, id, now, rev, rest] { online_.ask("POST", "/me", Value::object({{"done", Value::object({{id, Value::array({now, rev})}})}}).dump(), [this, rest](int status, const Value&, const std::string&) { if (status != 200) synced_ = false; rest(status == 200); }); }; // if that failed, all go again later
   if (ghosts_ && settings_["unsent"].find(id)) sendRun(id, [rest, plainly](int status) { if (status == 200) rest(true); else plainly(); }); else plainly();
 }
-/** `tell`: also says which place this player has now on these lists, see `Better`. */
+/** `tell`: also says which place this player has now on these lists, see `Better`. While the page of another level is open its times stay: a finished level may ask late. */
 void Editor::fetchTimes(const std::string& id, int tell) {
+  if (page_ == Page::Details && detail_["id"].str().substr(0, 40) != id) return; const int mine = ++timesAsk_;
   if (timesOf_ != id) { times_ = Value(); timesOf_ = id; } if (tell) ui_.replay("times"); timesNote_ = "Looking for times...";
-  online_.ask("GET", "/levels/" + id + "/times", "", [this, id, tell](int status, const Value& v, const std::string&) {
+  online_.ask("GET", "/levels/" + id + "/times", "", [this, id, tell, mine](int status, const Value& v, const std::string&) {
     if (status == 200) { forgetTime(id, v["off"]); learnSpecials(id, v); }
-    if (timesOf_ != id) return;
+    if (mine != timesAsk_) return;
     if (status != 200) { timesNote_ = v["error"].str(); return; } if (times_.isNull()) ui_.replay("times"); times_ = v; timesNote_.clear();
     std::string places; for (int k = 0; k < 3; k++) { static const char* const ON[] = {"times", "all", "lums"}; static const char* const FOR[] = {"", " with every Teensy", " for most lums"}; const auto& rows = v[ON[k]].items(); if (tell & (1 << k)) for (size_t n = 0; n < rows.size(); n++) if (rows[n]["you"].truthy()) places += (places.empty() ? ". Place " : ", ") + std::to_string(n + 1) + (k ? "" : " of " + std::to_string(std::max<int>(v["count"].i(), int(rows.size())))) + FOR[k]; }
     if (!places.empty()) say(message_ + places);
@@ -129,6 +130,7 @@ void Editor::fetchTimes(const std::string& id, int tell) {
 }
 void Editor::openDetails(const Value& l) { if (page_ != Page::Details) follow(); detail_ = l; tools_ = false; page_ = Page::Details; fetchTimes(l["id"].str().substr(0, 40)); }
 void Editor::leaderboard(Rect r) {
+  if (const std::string shown = detail_["id"].str().substr(0, 40); timesOf_ != shown) fetchTimes(shown); // some ways lead here without asking, such as leaving a level that was played from the list
   static const struct { const char *key, *name, *none; } LISTS[] = {{"times", "Fastest", "Nobody finished it yet. Be the first!"}, {"all", "All Teensies", "Nobody freed every Teensy yet. Be the first!"}, {"lums", "Most lums", "Nobody is on this list yet. Be the first!"}};
   const bool several = categories_ && times_["lums"].isArray(); if (!several) list_ = Fastest; const bool byLums = list_ == MostLums; const Value* held = list_ == AllTeensies && detail_["id"].str().substr(0, 40) == timesOf_ ? detail_.find("teensies") : nullptr; const std::string freed = held ? std::to_string(held->i()) : "";
   constexpr uint32_t GREEN = 0xff287a30; const auto& all = times_[LISTS[list_].key].items(); std::vector<Rival> chosen; bool look = false; int count = times_["count"].i(); float w = r.w; bool on = false; std::string id = timesOf_, gone; if (tickedOf_ != id) { tickedOf_ = id; ticked_.clear(); } constexpr float ROOM = 64; // for the buttons
