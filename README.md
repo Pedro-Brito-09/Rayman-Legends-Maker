@@ -57,3 +57,7 @@ You only need this to change the mod. Players can use the [download](https://git
 The level server is not part of this repo.
 
 A free fan-made mod. Not made or approved by Ubisoft. You need your own copy of the game; no part of it is in this download.
+
+## License
+
+The code is under the [GNU General Public License v3.0](LICENSE). You can use and change it, but if you release your version, you have to share its source under the same license. This does not cover Rayman Legends itself, which belongs to Ubisoft.
