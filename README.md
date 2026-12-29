@@ -1,2 +1,41 @@
-# Rayman-Legends-Maker
-Create, upload and play custom levels for Rayman Legends
+# Rayman Legends Maker
+
+Create, upload and play custom levels for Rayman Legends, right inside the game.
+
+**[Download the latest version](https://github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/latest)** · [Guide](docs/GUIDE.md) · [Discord](https://discord.gg/FPz3BGuKuG)
+
+## What it does
+
+- **Level editor in the game:** ground, enemies, platforms, triggers, moving objects, music, light and more, using the game's own objects
+- **Online levels:** share your levels and play everyone else's
+- **Leaderboards:** Fastest, All Teensies and Most lums for every level
+- **Replay ghosts:** race your best run or another player's
+- **Import:** open levels made in Ubi-Canvas
+
+## You need
+
+- Rayman Legends on Steam, up to date
+- Windows 10 or 11, a mouse and a keyboard
+
+Mods that change the game's `.exe` are fine, as long as they were made for the Steam version.
+
+## Install
+
+1. Close the game.
+2. Download the zip from the [latest release](https://github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/latest).
+3. In Steam, right click Rayman Legends > **Manage** > **Browse local files**.
+4. Copy `dinput8.dll` from the zip into that folder, next to `Rayman Legends.exe`.
+5. Start the game and press **F2**, or pick **Level editor** in the pause menu.
+
+To update, replace `dinput8.dll` with the new one. Your levels stay.
+
+To remove the mod, delete `dinput8.dll`. Your levels are in the `LevelEditor` folder.
+
+## Good to know
+
+- Once you open the editor, the game stops saving your progress until you restart it. The mod does not change the game's own files or your save.
+- You can play online levels without an account. To share levels and get on the leaderboards, link your Discord account in the game.
+- Antivirus programs can set off false alarms, because the mod loads together with the game.
+- Something wrong? Send `LevelEditor\log.txt` along when you report it.
+
+A free fan-made mod. Not made or approved by Ubisoft. You need your own copy of the game; no part of it is in this download.
