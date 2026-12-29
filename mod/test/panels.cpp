@@ -7,13 +7,14 @@
 void logf(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); puts(""); }
 namespace bridge { // a game in which nothing happens
 std::vector<std::pair<std::string, Vec2>> cast() { return {}; } bool supported() { return true; } bool started() { return true; } bool install() { return true; } Camera camera() { return {}; } float viewSlope() { return .5773f; } float viewAspect() { return 1.78f; } int activeViews() { return 1; } void holdCamera(const Camera&) {} void freeCamera() {}
-void still(bool) {} float slowest = 0; void loadLevel(const std::string&) {} void stayIn(const std::string&) {} bool leftLevel() { return false; } void goals(int, int, int, int) {} bool gaveUp() { return false; } Teensies teensies() { return {}; } Haul haul() { return {}; } bool restarting() { return false; } Exit exits() { return Exit::None; } bool musicMuted() { return false; } float effectsVolume() { return 0; } void allowSaving(bool) {} unsigned loads() { return 0; } const std::string& level() { static std::string s; return s; }
+void still(bool) {} void pace(float) {} void hush(bool, bool) {} void park(Vec2) {} float slowest = 0; void loadLevel(const std::string&) {} void stayIn(const std::string&) {} bool leftLevel() { return false; } void goals(int, int, int, int) {} bool gaveUp() { return false; } Teensies teensies() { return {}; } Haul haul() { return {}; } bool restarting() { return false; } Exit exits() { return Exit::None; } bool musicMuted() { return false; } float effectsVolume() { return 0; } void allowSaving(bool) {} unsigned loads() { return 0; } const std::string& level() { static std::string s; return s; }
 void swapFiles(std::string (*)(const std::string&)) {}
 void onPause(bool (*)(uint32_t)) {}
 void onPainting(void (*)(const char*, bool)) {}
 bool givePicture(const char*, const char*) { return true; }
 bool paused() { return false; }
 std::vector<Vec2> players() { return {}; }
+bool Phantoms::playing() { return true; }
 std::vector<Runner> runners() { return {}; } bool Phantoms::begin() { return true; } bool Phantoms::add(const Track&) { return true; } void Phantoms::show(int, const Track&, double) {} bool Phantoms::end() { return true; }
 std::vector<Object> objects() { return {}; } void move(void*, Vec2, float, float) {} void setScale(void*, Vec2) {} void setFlip(void*, bool) {} void remove(void*) {} void* spawn(const std::string&) { return nullptr; }
 std::vector<Ground> grounds() { return {}; } bool setPoints(void*, const std::vector<Vec2>&) { return true; } bool reshape(void*, std::vector<Vec2>, bool) { return true; } void moveDepth(void*, float) {}
@@ -30,7 +31,8 @@ int wmain(int argc, wchar_t** argv) {
   Input in; bool mood = false, full = false; int bad = 0;
   auto frame = [&](const wchar_t* shot) {
     dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff3a5a88, 1, 0); if (!e.gfx_.begin(dev)) { puts("cannot draw"); bad++; return; } e.ui_.begin(in, 1 / 60.f);
-    if (full) { e.online_.poll(); e.open_ = true; e.overlay(); e.topBar(); if (e.page_ == Editor::Page::None) { e.palette(); if (!e.chosen_.empty()) e.inspector(); if (e.gridList_) e.gridList(); } else e.gridList_ = false; e.statusBar(); e.pages(); if (e.page_ == Editor::Page::None) e.mouse(); e.toast(1 / 60.f); }
+    if (e.watching_) { e.watchStep(1 / 60.f); e.watchBar(); e.ui_.rest(); }
+    else if (full) { e.online_.poll(); e.open_ = true; e.overlay(); e.topBar(); if (e.page_ == Editor::Page::None) { e.palette(); if (!e.chosen_.empty()) e.inspector(); if (e.gridList_) e.gridList(); } else e.gridList_ = false; e.statusBar(); e.pages(); if (e.page_ == Editor::Page::None) e.mouse(); e.toast(1 / 60.f); }
     else { e.overlay(); if (mood) { Rect r{e.ui_.w() - 330, 54, 324, 624}; e.ui_.panel(r); e.moodPage(r); } else e.inspector(); e.statusBar(); }
     if (!e.ui_.in.down && !e.ui_.typing()) e.remember();
     e.ui_.end(); e.gfx_.end(); in.pressed = in.released = false; in.wheel = 0; in.keys.clear(); in.typed.clear();
@@ -72,9 +74,17 @@ int wmain(int argc, wchar_t** argv) {
     else if (c == "server") { std::string to, me; q >> to >> me; e.settings_.at("server") = to; e.settings_.at("id") = me; e.goBrowse(); for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } } // a level server on this PC, and who to be
     else if (c == "key") { int k; q >> k; in.keys = {k}; frames(1); in.keys.clear(); frames(40); }
     else if (c == "account") { std::string t; q >> e.who_ >> t; e.online_.signIn(t); }
+    else if (c == "look") { // looks on at made-up runs that go to the right and jump: how many
+      int k; q >> k; std::vector<Editor::Run> runs; for (int j = 0; j < k; j++) { Replay r; r.ms = uint32_t(20000 + j * 1500); Track t; for (uint32_t i = 0; i < r.ms * 60 / 1000; i++) { Pose60 p; p.x = float(i) * (.12f - float(j) * .012f); p.y = std::fabs(std::sin(float(i) * .05f + float(j))) * 3; t.poses.push_back(p); } r.tracks.push_back(t); runs.push_back({j ? "Player " + std::to_string(j) : "", r}); }
+      e.page_ = Editor::Page::None; e.open_ = false; e.stage_->state_ = Stage::Playing; e.raceNobody(); for (auto& r : runs) e.raceWith(r.run, r.name); e.watching_ = true; e.watchAt_ = 0; e.watchRuns_ = e.watchPaused_ = e.watchOff_ = false; e.watched_ = 0; frames(60);
+    }
+    else if (c == "looking") printf("looking %d at %.2f of %.2f, with %d, speed %g, paused %d, skipped %d, view %.1f %.1f\n", e.watching_, e.watchAt_, e.watchEnd(), e.watched_, double(e.watchSpeed_), e.watchPaused_, e.watchOff_, double(e.cam_.x), double(e.cam_.y));
+    else if (c == "ticked") { printf("ticked"); for (auto& t : e.ticked_) printf(" %s/%d", t.who.c_str(), int(t.list)); puts(""); }
+    else if (c == "racing") { e.connect(); e.pick_ = e.ticked_; e.chooseRival(e.detail_["id"].str()); for (int k = 0; k < 60; k++) { Sleep(20); frames(2); } for (auto& r : e.racing_) printf("racing '%s' %u\n", r.name.c_str(), r.ms); printf("said: %s; after 42 s%s\n", e.message_.c_str(), e.beaten(42).c_str()); }
     else if (c == "dirty") e.dirty_ = true;
     else if (c == "finish") { q >> x; Replay run; Track t; t.knobs = {{1, false}, {2, true}}; for (int k = 0; k < int(x * 60); k++) { Pose60 p; p.x = float(k) * .1f; p.knobs = {0x3f800000, uint32_t(k / 9)}; t.poses.push_back(p); } run.ms = uint32_t(std::llround(double(x) * 1000)); run.tracks = {t}; Stage::Haul h; int whole = 0; if (q >> h.lums >> whole) h.all = whole; else h.lums = -1; e.finishedOnline(e.detail_["id"].str(), x, 0, run, h); frames(40); }
-    else if (c == "rival") { e.connect(); e.chooseRival(e.detail_["id"].str()); for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } printf("rival '%s' %u ms, %u tracks\n", e.rivalName_.c_str(), e.rivalMs_, unsigned(e.stage_->race.rival().tracks.size())); }
+    else if (c == "pickrace") e.pick_ = {{e.me_, "", e.list_}}; // as Race on one's own row of the open list
+    else if (c == "rival") { e.connect(); e.chooseRival(e.detail_["id"].str()); for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } if (e.racing_.empty()) puts("rival nobody"); for (size_t k = 0; k < e.racing_.size(); k++) printf("rival '%s' %u ms, %u tracks\n", e.racing_[k].name.c_str(), e.racing_[k].ms, unsigned(e.stage_->race.rivals()[k].tracks.size())); }
     else if (c == "wait") { for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } }
     else if (c == "page") { int n; q >> n; e.levels_ = e.store_.list(); e.page_ = Editor::Page(n); if (n == 5) e.goLevelPage(); frames(60); }
     else if (c == "imported") { for (int k = 0; k < 1200; k++) { { auto& i = e.import_.state(); std::lock_guard g(i.lock); if (!i.busy) break; } Sleep(50); } frames(60); }

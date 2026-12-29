@@ -243,10 +243,10 @@ void Editor::pages() {
     int was = DEEP[int(shownPage_)], now = DEEP[int(page_)]; if (backwards_ && now == was) now--; backwards_ = false; bool pop = !was || !now || was == 9 || now == 9; ui_.noise(now == 9 ? Sound::Ask : !now ? Sound::PageOut : pop ? Sound::PageIn : Sound::Swipe, pop || now >= was ? 1.f : .85f); float way = pop ? 0 : now >= was ? 1.f : -1.f; from = page_ == Page::Mood ? Vec2{340, 0} : pop ? Vec2{0, now == 9 ? 0.f : 40.f} : Vec2{110 * way, 0};
     if (shownPage_ != Page::None) ui_.leaveTo(name(shownPage_), shownPage_ == Page::Mood ? Vec2{340, 0} : pop ? Vec2{0, 40} : Vec2{-110 * way, 0}); turned = shownPage_ != Page::None && shownPage_ != Page::Mood && page_ != Page::Mood ? ui_.time() : -9; shownPage_ = page_; if (page_ == Page::Levels) ui_.replay("levels"); if (page_ == Page::Help) ui_.replay("help"); if (page_ == Page::Details) ui_.replay("times");
   }
-  if (float dark = ui_.glow("dark", page_ == Page::Pause || page_ == Page::Settings || (page_ == Page::Confirm && other_), 9); dark > 0) gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, fade(0xa008142a, dark));
+  if (float dark = ui_.glow("dark", page_ == Page::Pause || page_ == Page::Settings || page_ == Page::Changes || (page_ == Page::Confirm && other_), 9); dark > 0) gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, fade(0xa008142a, dark));
   if (page_ == Page::None) return;
   if (page_ != Page::Confirm) { asked_ = page_; other_ = nullptr; }
-  Page now0 = page_; float W = ui_.w(); bool side = page_ == Page::Mood; bool small = page_ == Page::Pause || page_ == Page::Settings; Rect r = side ? Rect{W - 330, 54, 324, 624} : now0 == Page::Rate ? Rect{W / 2 - 200, 270, 400, 230} : small ? Rect{W / 2 - 190, page_ == Page::Pause ? 108.f : 150.f, 380, page_ == Page::Pause ? 510.f : 390.f} : Rect{W / 2 - 380, 62, 760, 600};
+  Page now0 = page_; float W = ui_.w(); bool side = page_ == Page::Mood; bool small = page_ == Page::Pause || page_ == Page::Settings; Rect r = side ? Rect{W - 330, 54, 324, 624} : now0 == Page::Rate ? Rect{W / 2 - 200, 270, 400, 230} : small ? Rect{W / 2 - 190, page_ == Page::Pause ? 86.f : 130.f, 380, page_ == Page::Pause ? 555.f : 456.f} : Rect{W / 2 - 380, 62, 760, 600};
   if (ui_.time() - turned < .3f) ui_.panel(r); // so that the level does not shine through while one page takes over from another
   Page now = page_; ui_.layer(name(now), from, from.x ? 1 : now == Page::Confirm ? .75f : .9f, [&] { page(r); return page_ == now && open_; });
 }
@@ -254,7 +254,7 @@ void Editor::page(Rect r) {
   float W = ui_.w(); ui_.panel(r);
   if (page_ == Page::Levels) levelsPage(r); else if (page_ == Page::New) newPage(r); else if (page_ == Page::Mood) moodPage(r); else if (page_ == Page::Help) helpPage(r); else if (page_ == Page::Level) levelPage(r);
   else if (page_ == Page::Browse) browsePage(r); else if (page_ == Page::Details) detailsPage(r); else if (page_ == Page::Hidden) hiddenPage(r); else if (page_ == Page::Link) linkPage(r); else if (page_ == Page::Account) accountPage(r); else if (page_ == Page::Profile) profilePage(r); else if (page_ == Page::Preset) presetPage(r); else if (page_ == Page::Import) importPage(r);
-  else if (page_ == Page::Pause) pausePage(r); else if (page_ == Page::Settings) settingsPage(r); else if (page_ == Page::Rate) ratePage(r); else if (page_ == Page::Hello) helloPage(r);
+  else if (page_ == Page::Pause) pausePage(r); else if (page_ == Page::Settings) settingsPage(r); else if (page_ == Page::Rate) ratePage(r); else if (page_ == Page::Hello) helloPage(r); else if (page_ == Page::Changes) changesPage(r);
   else if (page_ == Page::Confirm) {
     if (other_) {
       ui_.labelFit(confirmText_, W / 2, 300, r.w - 60, 18, INK, .5f); float x = W / 2 - 266;

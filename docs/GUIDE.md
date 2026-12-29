@@ -2,7 +2,7 @@
 
 ## Start
 
-1. Start Rayman Legends as usual. The mod is `dinput8.dll` plus the `LevelEditor` folder in the game's folder.
+1. Start Rayman Legends as usual. The mod is `dinput8.dll` plus the `LevelEditor` folder in the game's folder. With every start it looks on GitHub for a newer version and puts it in place for the next start; **Menu > Settings > Update by itself** turns that off. **What's new** in the editor's menu lists what changed in each version.
 2. Open the editor in one of two ways: press **F2**, or pick **Level editor** in the game's pause menu. The levels other players shared come first; your own are under **My levels**. Pick **My levels**, then **New level**, choose a look and press **Create**.
 3. Press **Play** (F5) to try it. **F2** brings you back to editing.
 
@@ -104,11 +104,29 @@ The game measures the times itself, so someone who changes the mod can send a fa
 
 ## Ghosts
 
-When you finish a level from its start, the mod keeps a recording of your best run: where every player was, how they moved and what they wore, 60 times a second. Play the level again and that run plays along as a ghost: see-through, silent, and in nobody's way. **Restart level** in the pause menu starts the ghost and the clock over with you; going back to a checkpoint does not.
+When you finish a level from its start, the mod keeps a recording of your best run on each of the three leaderboards: where every player was, how they moved and what they wore, 60 times a second. Play the level again and that run plays along as a ghost: see-through, silent, and in nobody's way. **Restart level** in the pause menu starts the ghost and the clock over with you; going back to a checkpoint does not.
 
-**More** on a level has a **Ghost** button that says who runs along whenever you press **Play**: nobody, your best, or the fastest. **Race** next to a time picks that player for one run. At the end you see how much faster or slower you were.
+**More** on a level has a **Ghost** button that says who runs along whenever you press **Play**: nobody, your best, or the fastest. **Race** next to a time picks that run for one go, on any of the three leaderboards. At the end you see how much faster or slower you were.
 
-If your Discord account is linked, your best run on every level goes online, where anyone can race it. A new best replaces the old one. Runs go when the level is removed, when a moderator takes the time off, or when you delete your account. A run made while offline or not linked is sent later. Times from before version 1.9 have no ghost until you beat them. Runs longer than half an hour are not recorded (with more players, the half hour is shared between them), and one that is over 256 KB stays on your PC.
+To race several at once, tick the boxes next to their times, on one leaderboard or on all three, and press **Race them**. Each ghost then has its name above it. The game can show four characters at once, so four ghosts fit, or fewer when a run was made by several players.
+
+### Watching runs
+
+**Watch** next to a time plays that run without you playing: the view follows the ghost, and you hear it. **Watch them** does the same with all the runs you ticked. Move the mouse for the controls: pause, a bar to skip to any moment, four speeds, and whose ghost to follow. With the keyboard:
+
+| Key | What it does |
+| --- | --- |
+| Space | Pause and go on |
+| Left, Right | 5 seconds back or ahead |
+| Up, Down | Faster or slower |
+| Tab | Follow the next ghost |
+| Mouse wheel | Zoom |
+| R | Start over |
+| Esc | Stop, back to the level's page |
+
+Ghosts touch nothing, so lums, cages and breakable objects stay as they were, and doors that a player opens stay shut. Skipping moves only the ghosts, not the level; **Start over** brings moving platforms back in step. Watching counts as neither a play nor a finish.
+
+If your Discord account is linked, your best runs go online, where anyone can race them. A run that is your best on several leaderboards is kept only once, and a new best replaces the old one. Before version 1.9.8 only the run of the best time was kept, so places on the other two may have no ghost until you beat them. Runs go when the level is removed, when a moderator takes the time off, or when you delete your account. A run made while offline or not linked is sent later. Times from before version 1.9 have no ghost until you beat them. Runs longer than half an hour are not recorded (with more players, the half hour is shared between them), and one that is over 256 KB stays on your PC.
 
 Your own runs are in `LevelEditor\ghosts`. When a level gets a new version its old ghosts stay, so one may run through ground that was moved since.
 

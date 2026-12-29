@@ -107,7 +107,7 @@ bool Ui::checkbox(const std::string& id, Rect r, const std::string& text, bool& 
   grow(box, a.x); g.image(g.texture(TILE), px(box), TILE_SRC, over ? 0xd0ffffff : WHITE);
   if (a.on > 0) { grow(box, v ? outBack(a.on) * 1.02f : a.on, std::min(1.f, a.on * 2), (1 - a.on) * -.6f); g.image(g.texture(TILE), px({box.x - 3, box.y - 3, 25, 26}), TICK_SRC, WHITE, 1.5707963f); g.pop(); } // it lies on its side in the picture
   g.pop();
-  labelFit(text, r.x + 28, r.y + r.h / 2, r.w - 28, 14, INK);
+  if (!text.empty()) labelFit(text, r.x + 28, r.y + r.h / 2, r.w - 28, 14, INK);
   if (over && in.released && hot_ == id) { v = !v; noise(Sound::Tick, v ? 1.12f : .88f); return true; }
   return false;
 }

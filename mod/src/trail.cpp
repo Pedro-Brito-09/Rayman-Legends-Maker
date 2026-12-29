@@ -6,7 +6,7 @@
 namespace { constexpr float EVERY = .05f; constexpr size_t MOST = 60000; constexpr uint32_t LINE[] = {0xff7ae0ff, 0xffffb050, 0xff9cff70, 0xffff8ae0}; }
 
 void Editor::follow(float dt) {
-  bool now = stage_ && stage_->state() == Stage::Playing; if (now && !following_) { steps_.clear(); ends_.clear(); mourned_.clear(); stepTime_ = 0; } following_ = now; if (!now || stage_->reachedExit()) return; // the exit carries players off on its own
+  bool now = stage_ && stage_->state() == Stage::Playing && !watching_; if (now && !following_) { steps_.clear(); ends_.clear(); mourned_.clear(); stepTime_ = 0; } following_ = now; if (!now || stage_->reachedExit()) return; // the exit carries players off on its own
   if ((stepTime_ += dt) < EVERY || bridge::paused()) return; stepTime_ = std::fmod(stepTime_, EVERY);
   std::set<std::string> dying;
   for (auto& [name, at] : bridge::cast()) {

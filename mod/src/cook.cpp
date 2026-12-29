@@ -373,7 +373,7 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
     bool frieze = isFrieze(i.ref);
     if (!frieze) {
       linkTo(t, i); if (std::any_of(cover.begin(), cover.end(), [&](auto& c) { return c.second == i.id; })) if (Value* c = component(t, LINKS)) c->at("Children").items().push_back(Value::object({{"Path", path(liveName(i.id) + "g")}, {"TagValues", Value::array()}}));
-      if (Value* c = component(t, CHECKPOINT)) { bool first = startEntry && i.ref == startEntry->ref && !started; started |= first; c->at("INDEX") = first ? 0u : NOBODY; if (first && play && from) t.at("POS2D") = pair(*from); }
+      if (Value* c = component(t, CHECKPOINT)) { bool first = startEntry && i.ref == startEntry->ref && !started; started |= first; c->at("INDEX") = first ? 0u : NOBODY; if (first && play && from) { if (keepStart) { Value there = t; if (Value* s = component(there, CHECKPOINT)) s->at("INDEX") = NOBODY; there.at("USERFRIENDLY") = liveName(i.id) + "s"; actors.push_back(std::move(there)); } t.at("POS2D") = pair(*from); } }
     }
     if (play && i.motion.kind) if (Value m = mover(i); !m.isNull()) {
       Value bind = Value::object({{"parentPath", path(liveName(i.id) + "m")}, {"offsetPos", triple({})}, {"offsetAngle", 0}, {"type", 0}, {"typeData", 0}, {"useParentFlip", 1}, {"useParentScale", 0}, {"useParentAlpha", 0}, {"useRelativeZ", 0}, {"removeWithParent", 0}});

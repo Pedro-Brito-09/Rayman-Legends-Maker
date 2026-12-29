@@ -34,11 +34,13 @@ void Stage::sweep() {
 }
 void Stage::endRace() { for (int k = 0; k < 300 && !race.stop(); k++) ::Sleep(1); }
 bool Stage::load(const Level& l, bool play, const Vec2* from) {
+  aside_ = {}; bool first = true; for (auto& i : l.items) { std::vector<Vec2> all{i.pos}; for (auto& p : i.points) all.push_back(p.at); for (Vec2 p : all) { aside_ = {first ? p.x : std::min(aside_.x, p.x), first ? p.y : std::max(aside_.y, p.y)}; first = false; } } aside_.y += 60;
+  if (look_) from = &aside_; cook_.keepStart = look_; // whoever plays begins out of sight: the game does not let them be moved at once
   Bytes b; std::string name = (play ? "le_play" : "le_edit") + std::to_string(++serial_ % 2);
   std::string mood = "level" + std::to_string(serial_); // tells this load from the one before, which may still be showing
   if (!cook_.level(l, play, from, b, mood)) { error_ = cook_.error(); return false; }
   if (!write(name.c_str(), b)) return false;
-  endRace(); bridge::still(false); bridge::allowSaving(false);
+  endRace(); bridge::hush(false, false); bridge::still(false); bridge::allowSaving(false); watching_ = false;
   for (auto& [id, v] : live_) if (v.piece) for (void* p : v.parts) bridge::remove(p);
   live_.clear(); moodName_ = mood; moodNext_.clear(); sweep();
   file_ = DIR + name + ".isc"; loads_ = bridge::loads(); bridge::stayIn(file_);
@@ -47,14 +49,14 @@ bool Stage::load(const Level& l, bool play, const Vec2* from) {
   placed_ = false; if (!play) for (auto& i : l.items) { Live v; v.shown = i; v.name = Cook::liveName(i.id); live_[i.id] = std::move(v); }
   return true;
 }
-bool Stage::edit(const Level& l) { if (!load(l, false, nullptr)) return false; state_ = Loading; return true; }
+bool Stage::edit(const Level& l) { look_ = false; if (!load(l, false, nullptr)) return false; state_ = Loading; return true; }
 /** The game starts from nothing with every level. Should it not, what is left of an earlier run does not count. After the exit was reached, the most seen counts: the game takes everything away again once it has added it up. */
 void Stage::count(bool running) {
   const bridge::Haul h = bridge::haul(); if (h.lums < before_.lums) before_.lums = 0; if (h.freed < before_.freed) before_.freed = 0; if (!running) return;
   const bridge::Haul now{h.lums - before_.lums, h.freed - before_.freed}; if (reached_) got_ = {std::max(got_.lums, now.lums), std::max(got_.freed, now.freed)}; else got_ = now;
 }
-bool Stage::play(const Level& l, const Vec2* from, std::vector<int> exits) { exits_.clear(); for (int id : exits) exits_.push_back(Cook::liveName(id)); reached_ = there_ = sure_ = again_ = false; if (!load(l, true, from)) return false; teensies_ = cook_.teensies(); got_ = {}; before_ = bridge::haul(); state_ = Starting; bridge::freeCamera(); return true; }
-void Stage::leave() { endRace(); state_ = Off; live_.clear(); partOf_.clear(); moodName_ = "level"; moodNext_.clear(); sweep(); bridge::still(false); bridge::freeCamera(); bridge::stayIn(""); }
+bool Stage::play(const Level& l, const Vec2* from, std::vector<int> exits, bool watch) { look_ = watch; exits_.clear(); for (int id : exits) exits_.push_back(Cook::liveName(id)); reached_ = there_ = sure_ = again_ = false; if (!load(l, true, from)) return false; watching_ = watch; watchAt_ = 0; teensies_ = cook_.teensies(); got_ = {}; before_ = bridge::haul(); state_ = Starting; bridge::freeCamera(); return true; }
+void Stage::leave() { endRace(); bridge::hush(false, false); watching_ = false; state_ = Off; live_.clear(); partOf_.clear(); moodName_ = "level"; moodNext_.clear(); sweep(); bridge::still(false); bridge::freeCamera(); bridge::stayIn(""); }
 
 bool Stage::measured(const Item& i) const { auto s = shapes_.find(i.id); return state_ == Editing && s != shapes_.end() && s->second.ref == i.ref && s->second.settings == i.settings; }
 bool Stage::box(const Item& i, Vec2& mid, Vec2& half) const {
@@ -119,6 +121,8 @@ void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool bu
     if (ready_ && ++frames_ > FADE_FRAMES && now - ready_ > FADE) { state_ = state_ == Loading ? Editing : Playing; logf("level ready after %.1f s", float(now - began_) / 1000); }
   }
   sweep(); if (state_ == Starting) count(false);
+  if (watching_ && state_ == Starting) { if (ready_) bridge::hush(false, true); return; }
+  if (watching_ && state_ == Playing) { bridge::park(aside_); if (bridge::leftLevel()) { finished_ = true; reached_ = false; } else race.look(watchAt_); return; }
   if (state_ == Playing) {
     if (bridge::restarting()) { if (!again_) before_ = bridge::haul(); got_ = {}; count(false); again_ = true; ready_ = now; frames_ = 0; race.stop(); return; }
     count(!again_);

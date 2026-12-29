@@ -1,0 +1,5 @@
+// node mod/test/store.mjs   checks that the player's settings are never lost, in a folder of its own.
+import { execFileSync, spawnSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url)), exe = path.join(here, '../out/store_test.exe'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-'));
+execFileSync(path.join(process.env.LLVM_MINGW ?? 'C:/Tools/llvm-mingw-20261215-ucrt-x86_64', 'bin/i686-w64-mingw32-clang++.exe'), ['-std=c++20', '-O1', '-static', '-municode', '-DNOMINMAX', path.join(here, 'store_test.cpp'), ...['store', 'value', 'level'].map((f) => path.join(here, '../src', `${f}.cpp`)), '-lshell32', '-lbcrypt', '-lole32', '-o', exe], { stdio: 'inherit' });
+fs.mkdirSync(path.join(dir, 'LevelEditor')); const r = spawnSync(exe, [dir], { stdio: 'inherit' }); fs.rmSync(dir, { recursive: true, force: true }); process.exit(r.status ?? 1);

@@ -14,7 +14,9 @@ public:
   /** Loads the level into the game, standing still, ready to edit. */
   bool edit(const Level& l);
   /** Loads the level for playing. `from` moves the start. */
-  bool play(const Level& l, const Vec2* from = nullptr, std::vector<int> exits = {});
+  bool play(const Level& l, const Vec2* from = nullptr, std::vector<int> exits = {}, bool watch = false);
+  /** After play(): nobody plays, the runs in `race` are watched instead. The one who asked says each frame where they are. */
+  void watchAt(double seconds) { watchAt_ = seconds; }
   /** Lets go of the game. Saving stays off: what was picked up in custom levels must not end up in the player's progress. */
   void leave();
   /** Call every frame. `extra` are shown as well, like the things about to be placed. `busy` puts off changes that need an object to be made anew, as while dragging. */
@@ -73,5 +75,7 @@ private:
   std::vector<std::string> exits_;
   bridge::Haul got_, before_; int teensies_ = 0; // before_: what the game still had from an earlier run when this one began
   void count(bool running);
+  bool look_ = false; // the level being loaded is only for watching
+  bool watching_ = false; double watchAt_ = 0; Vec2 aside_; // aside_: where the players wait meanwhile
   double playTime_ = 0, reachedAt_ = 0, exact_ = 0;
 };

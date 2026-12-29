@@ -14,14 +14,16 @@
 class Editor {
 public:
   explicit Editor(const std::wstring& gameFolder);
-  bool open() const { return open_; }
-  bool wantsKeys() const { return open_; }
+  bool open() const { return open_ || watching_; } // the game hears no keys, mouse or gamepad meanwhile
+  bool wantsKeys() const { return open(); }
   void frame(IDirect3DDevice9* dev, const Input& in, float clientW, float clientH);
+  void lookForUpdate(bool asked = false);
   void deviceLost() { ui_.release(); gfx_.release(); pictures_.release(); photos_.release(); dropper_.release(); }
 
 private:
   enum class Tool { Select, Draw, Place, Link };
-  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello };
+  struct Run { std::string name; Replay run; };
+  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes };
   enum class Drag { None, Pan, Move, Box, Point, Turn, Size, Path, Chain, Rect, Resize, Orbit, Depth, Whole };
   /** Which handles the selection has. Usual: the small ones for turning and resizing on its frame. The others: big ones for one job, also for several objects at once and for ground. */
   enum class Grips { Usual, Move, Turn, Size };
@@ -48,7 +50,7 @@ private:
   std::vector<float> floors(float x) const;
   void drop(); std::set<int> falling_;
   void findStart();
-  void play(bool here);
+  void play(bool here, bool watch = false);
   static std::string clock(double seconds);  // like 1:02.345
   Level themed(int theme);                 // a short level in one of the looks
   void newLevel(int theme, const std::string& name);
@@ -203,7 +205,7 @@ private:
   bool importReport(Rect r);
   void importPage(Rect r), openImport(), levelsPage(Rect r);
   // pause.cpp
-  void pauseMenu(), leaveEditor(), pausePage(Rect r), settingsPage(Rect r);
+  void pauseMenu(), leaveEditor(), pausePage(Rect r), settingsPage(Rect r), changesPage(Rect r);
   int pauseAt_ = 0; float pauseX_ = 0, pauseY_ = 0;
   // browse.cpp
   void browsePage(Rect r), onlineList(Rect r, float y); // onlineList: the shared levels from `y` down, and what is under them
@@ -218,7 +220,7 @@ private:
   void leaveFor(std::function<void()> go); // asks first when changes would be lost
   void connect();
   void fetchList();
-  void fetchLevel(const std::string& id, bool playNow);
+  void fetchLevel(const std::string& id, bool playNow, std::vector<Run> look = {});
   bool mineOnline(const std::string& id) const;
   static bool canEdit(const Value& l) { return l["mine"].truthy() || !l.find("remix") || l["remix"].truthy(); } // an older server does not say; then the level itself does
   void endVisit();
@@ -251,16 +253,31 @@ private:
   void openDetails(const Value& l);
   void leaderboard(Rect r);
   // rival.cpp
-  struct Rival { std::string who, name; };
+  struct Rival { std::string who, name; List list = Fastest; bool operator==(const Rival& o) const { return who == o.who && list == o.list; } };
+  struct Racing { std::string name; uint32_t ms; }; // name: empty for the player's own
+  struct Upload { std::string query, bytes; }; static constexpr size_t MOST_SENT = 256 << 10; // the server takes no bigger ones
+  std::vector<long long> bestTimes(const std::string& id) const;
+  std::string runOf(const std::string& id, long long ms) const;
+  void keepRuns(const std::string& id, const std::vector<long long>& before, const Replay& run);
+  void sendRuns(const std::string& id, std::vector<Upload> all, std::function<void(bool sent)> done);
   std::wstring runFile(const std::string& name) const;
   bool keepRun(const std::string& name, const Replay& run);
   void owe(const std::string& id, int rev), sendRun(const std::string& id, std::function<void(int status)> done), sendUnsent();
   void raceNobody(), raceWith(Replay run, const std::string& name), sayRival();
-  void fetchRun(const std::string& id, const std::string& who, const std::string& name, std::function<void()> failed = {});
+  /** `done` hears an empty run and why, if there is none. Nobody hears anything once others were asked for. */
+  void fetchRun(const std::string& id, const Rival& of, std::function<void(Replay run, const std::string& why)> done);
   void chooseRival(const std::string& id);
   int raceMode() const; // 0 nobody, 1 one's own best, 2 the fastest
   void raceButton(Rect r);
-  Rival pick_; int raceAsk_ = 0; uint32_t rivalMs_ = 0; std::string rivalName_; bool ghosts_ = false, categories_ = false, sendingRuns_ = false; List list_ = Fastest; // pick_: whom to race the next time, in place of the usual. rivalName_: empty for the player's own. ghosts_: the server keeps runs
+  std::string beaten(double seconds) const; // how a run went against the ghosts, to add to what is said about it
+  std::vector<Rival> pick_, ticked_; std::string tickedOf_; std::vector<Racing> racing_; int raceAsk_ = 0; bool ghosts_ = false, categories_ = false, listRuns_ = false, sendingRuns_ = false; List list_ = Fastest; // pick_: whom to race the next time, in place of the usual. ticked_: chosen on the leaderboards of the level tickedOf_. racing_: whose runs are in the race, in its order. ghosts_: the server keeps runs. listRuns_: also those of the other two lists
+  // watch.cpp
+  void watch(const std::string& id, const std::vector<Rival>& picks), startWatching(std::vector<Run> runs), watchAgain(), stopWatching(), watchStep(float dt), watchBar(), watchTo(double s), nameGhosts(double s);
+  double watchEnd() const;
+  bool watching_ = false, watchPaused_ = false, watchOff_ = false, watchRuns_ = false; int watched_ = 0; float watchSpeed_ = 1, watchZoom_ = 22, watchIdle_ = 0, watchX_ = 0, watchY_ = 0; double watchAt_ = 0, watchWas_ = 0, watchReal_ = 0; Steady watchClock_; // watched_: whom the view goes along with. watchOff_: the time was moved, the level was not
+  // update.cpp
+  struct Update; std::shared_ptr<Update> update_; bool updateTold_ = false; // outlives us while a download is on its way
+  void tellUpdate(); std::string updateState() const;
   // skulls.cpp
   int skulls(const std::string& id, float x, float y, float size, int n);
   void skull(Rect r);

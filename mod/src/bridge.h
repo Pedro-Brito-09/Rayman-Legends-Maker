@@ -29,6 +29,8 @@ void freeCamera();
 
 /** Lets time stand still. The game keeps updating, so things that are moved or added show at once. */
 void still(bool on);
+/** Lets time run at another speed, 1 as usual. still(false) ends it. */
+void pace(float speed);
 extern float slowest;
 /** Leaves the current level and loads this one, such as "world/editor_test/tiny.isc". Takes effect on the next frame. */
 void loadLevel(const std::string& path);
@@ -73,7 +75,7 @@ struct Runner { int who; uint32_t costume; std::vector<Knob> knobs; Pose60 pose;
 std::vector<Runner> runners();
 /** Shows recorded characters with the game's own ghosts, up to four. The game makes a character for each, without controls. */
 #ifdef EDITOR_TEST
-void logPhantoms();
+void logPhantoms(), logHushed();
 #endif
 struct Phantoms {
   /** Forgets any others and gets ready. False if the game cannot. */
@@ -84,7 +86,13 @@ struct Phantoms {
   static void show(int number, const Track& t, double at);
   /** Takes them out of the level. Call before the level goes. False: not yet, ask again next frame. */
   static bool end();
+  /** Whether the game runs them. It may stop them by itself: its own start signal turns ghosts off that already run. */
+  static bool playing();
 };
+/** Takes the sounds of ghosts, and of the people playing, away or gives them back. Call every frame: they get new bodies now and then. */
+void hush(bool ghosts, bool players);
+/** Holds everybody who plays at a place, out of the way of the level. Call every frame. */
+void park(Vec2 at);
 /** Turns writing of the player's save on or off. */
 void allowSaving(bool on);
 /** Goes up by one each time a level is asked for, by us or by the game. */

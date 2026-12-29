@@ -65,8 +65,8 @@ Editor::Best Editor::bestOf(const std::string& id) const { const Value& v = sett
 void Editor::keepBest(const std::string& id, Best b) { settings_.at("done").at(id) = b.vote ? Value::array({b.time, b.rev, b.vote}) : Value::array({b.time, b.rev}); }
 /** A moderator took these times off: this player starts over on that level, here too. */
 void Editor::forgetTime(const std::string& id, const Value& off) {
-  long long mine = std::llround(bestOf(id).time * 1000); if (mine <= 0) return;
-  for (auto& t : off.items()) if (std::llround(t.num() * 1000) == mine) { settings_.at("done").erase(id); if (settings_["unsent"].find(id)) settings_.at("unsent").erase(id); if (settings_["runs"].find(id)) settings_.at("runs").erase(id); store_.saveSettings(settings_); return; }
+  long long mine = std::llround(bestOf(id).time * 1000); if (mine <= 0) return; const auto before = bestTimes(id);
+  for (auto& t : off.items()) if (std::llround(t.num() * 1000) == mine) { settings_.at("done").erase(id); if (settings_["unsent"].find(id)) settings_.at("unsent").erase(id); if (settings_["runs"].find(id)) settings_.at("runs").erase(id); keepRuns(id, before, {}); store_.saveSettings(settings_); return; }
 }
 static const char* const SPECIAL[] = {"", "all", "lums"};
 Editor::Special Editor::specialOf(const std::string& id, List list) const { const Value& v = settings_["runs"][id.c_str()][SPECIAL[list]]; return {v[0].num(), v[1].i(), v[2].i()}; }
@@ -80,20 +80,24 @@ int Editor::noteSpecials(const std::string& id, double time, int rev, Stage::Hau
 /** Sends what the server does not have yet of those two. */
 void Editor::sendSpecials(const std::string& id, std::function<void()> done) {
   const int owed = settings_["runs"][id.c_str()]["owed"].i(); if (!categories_ || who_.empty() || !owed) { if (done) done(); return; }
-  const Special all = specialOf(id, AllTeensies), lums = specialOf(id, MostLums); Value v = Value::object(); if ((owed & NewAll) && all.time > 0) v.at("all") = Value::array({all.time, all.rev}); if ((owed & NewLums) && lums.time > 0) v.at("lums") = Value::array({lums.lums, lums.time, lums.rev});
+  const Special all = specialOf(id, AllTeensies), lums = specialOf(id, MostLums); auto ms = [](double t) { return std::llround(t * 1000); }; const bool tellAll = (owed & NewAll) && all.time > 0, tellLums = (owed & NewLums) && lums.time > 0;
+  std::vector<Upload> runs; auto add = [&](const Special& s, const std::string& of) { if (ms(s.time) == ms(bestOf(id).time)) return; std::string b = runOf(id, ms(s.time)); if (!b.empty() && b.size() <= MOST_SENT) runs.push_back({"rev=" + std::to_string(s.rev) + of, std::move(b)}); }; // the run of the best time goes by itself
+  const std::string count = "&lums=" + std::to_string(lums.lums); const bool one = tellAll && tellLums && ms(all.time) == ms(lums.time); if (listRuns_) { if (tellAll) add(all, "&all=1" + (one ? count : "")); if (tellLums && !one) add(lums, count); }
+  Value v = Value::object(); if (tellAll) v.at("all") = Value::array({all.time, all.rev}); if (tellLums) v.at("lums") = Value::array({lums.lums, lums.time, lums.rev});
+  sendRuns(id, std::move(runs), [this, id, v, all, lums, done](bool sent) { if (!sent) { if (done) done(); return; } // all of it again with the next start
   online_.ask("POST", "/levels/" + id + "/run", v.dump(), [this, id, all, lums, done](int status, const Value&, const std::string&) {
     const Special a = specialOf(id, AllTeensies), l = specialOf(id, MostLums); const bool same = a.time == all.time && l.time == lums.time && l.lums == lums.lums; // or there is a newer one by now
     if (same && (status == 200 || status == 400 || status == 403 || status == 404) && settings_["runs"].find(id)) { settings_.at("runs").at(id).erase("owed"); store_.saveSettings(settings_); } if (done) done();
-  });
+  }); });
 }
 /** Takes over from a leaderboard what the server has of this player: made on another PC, or taken off by a moderator. */
 void Editor::learnSpecials(const std::string& id, const Value& v) {
-  constexpr size_t SHOWN = 50; if (who_.empty() || !v["lums"].isArray() || settings_["runs"][id.c_str()]["owed"].i()) return; bool changed = false;
+  constexpr size_t SHOWN = 50; if (who_.empty() || !v["lums"].isArray() || settings_["runs"][id.c_str()]["owed"].i()) return; bool changed = false; const auto before = bestTimes(id);
   for (List list : {AllTeensies, MostLums}) { const auto& rows = v[SPECIAL[list]].items(); Special s; for (auto& t : rows) if (t["you"].truthy()) s = {t["time"].num(), t["rev"].i(), t["lums"].i()}; const Special was = specialOf(id, list); if ((s.time <= 0 && (rows.size() >= SHOWN || was.time <= 0)) || (s.time == was.time && s.lums == was.lums)) continue; keepSpecial(id, list, s); changed = true; }
-  if (changed) store_.saveSettings(settings_);
+  if (changed) { keepRuns(id, before, {}); store_.saveSettings(settings_); }
 }
 /** Takes over better times from the server, so that they are there on every PC. */
-void Editor::learnTimes(const Value& v) { maker_ = v["code"].str().substr(0, 12); me_ = v["who"].str().substr(0, 10); for (auto& [id, t] : v["off"].members()) forgetTime(id, t); for (auto& [id, t] : v["done"].members()) if (id.size() < 40 && t[0].num() > 0) { Best b = bestOf(id); if (!(b.time > 0 && b.time <= t[0].num())) { b.time = t[0].num(); b.rev = t[1].i(); } b.vote = std::clamp(t[2].i(), 0, 5); keepBest(id, b); } }
+void Editor::learnTimes(const Value& v) { maker_ = v["code"].str().substr(0, 12); me_ = v["who"].str().substr(0, 10); for (auto& [id, t] : v["off"].members()) forgetTime(id, t); for (auto& [id, t] : v["done"].members()) if (id.size() < 40 && t[0].num() > 0) { Best b = bestOf(id); if (!(b.time > 0 && b.time <= t[0].num())) { b.time = t[0].num(); b.rev = t[1].i(); } b.vote = std::clamp(t[2].i(), 0, 5); const auto before = bestTimes(id); keepBest(id, b); if (bestTimes(id) != before) keepRuns(id, before, {}); } }
 /** Once per start: sends the best times made here, also those from before linking. */
 void Editor::syncTimes() {
   if (synced_ || who_.empty()) return;
@@ -103,10 +107,10 @@ void Editor::syncTimes() {
 /** A level from the browser was finished. */
 void Editor::finishedOnline(const std::string& id, float seconds, int rev, const Replay& run, Stage::Haul haul) {
   if (id.empty() || seconds <= 0) return;
-  int vote = bestOf(id).vote; double was = bestOf(id).time, now = std::max(1LL, std::llround(double(seconds) * 1000)) / 1000.; bool better = !(was > 0 && was <= now); std::string text = "Finished in " + clock(now) + (haul.lums > 0 ? " with " + std::to_string(haul.lums) + (haul.lums == 1 ? " lum" : " lums") : ""); const Special lumsWas = specialOf(id, MostLums), allWas = specialOf(id, AllTeensies); const int special = noteSpecials(id, now, rev, haul), tell = special | (better ? NewTime : 0);
-  if (better) { cheer(was > 0 ? "New best!" : "Level finished!", now); keepBest(id, {now, rev, vote}); if (keepRun(id, run)) owe(id, rev); else if (settings_["unsent"].find(id)) settings_.at("unsent").erase(id); store_.saveSettings(settings_); } if (better ? was > 0 : !special) text += better ? ". A new best! It was " + clock(was) : ". Your best is " + clock(was);
+  const auto before = bestTimes(id); int vote = bestOf(id).vote; double was = bestOf(id).time, now = std::max(1LL, std::llround(double(seconds) * 1000)) / 1000.; bool better = !(was > 0 && was <= now); std::string text = "Finished in " + clock(now) + (haul.lums > 0 ? " with " + std::to_string(haul.lums) + (haul.lums == 1 ? " lum" : " lums") : ""); const Special lumsWas = specialOf(id, MostLums), allWas = specialOf(id, AllTeensies); const int special = noteSpecials(id, now, rev, haul), tell = special | (better ? NewTime : 0);
+  if (better) { cheer(was > 0 ? "New best!" : "Level finished!", now); keepBest(id, {now, rev, vote}); if (!run.empty()) owe(id, rev); else if (settings_["unsent"].find(id)) settings_.at("unsent").erase(id); store_.saveSettings(settings_); } if (tell) keepRuns(id, before, run); if (better ? was > 0 : !special) text += better ? ". A new best! It was " + clock(was) : ". Your best is " + clock(was);
   if (!categories_ || who_.empty()) { if ((special & NewLums) && lumsWas.time > 0) text += lumsWas.lums < haul.lums ? ". Your most lums yet" : ". Your fastest with that many lums"; if (special & NewAll) text += allWas.time > 0 ? ". Your fastest with every Teensy" : ". You freed every Teensy"; } // otherwise the places on the lists follow and say it
-  if (rivalMs_ && !rivalName_.empty()) { long long apart = std::llround(now * 1000) - rivalMs_; char b[32]; snprintf(b, sizeof b, "%lld.%03lld s ", std::abs(apart) / 1000, std::abs(apart) % 1000); text += apart ? ". " + std::string(b) + (apart < 0 ? "faster than " : "slower than ") + rivalName_ : ". As fast as " + rivalName_; } say(text);
+  say(text + beaten(now));
   if (skullsOn_ && !vote && !who_.empty() && page_ == Page::Details && !detail_["mine"].truthy()) page_ = Page::Rate;
   if (who_.empty()) return fetchTimes(id); auto rest = [this, id, tell](bool sent) { sendSpecials(id, [this, id, tell, sent] { fetchTimes(id, sent ? tell : tell & ~NewTime); }); }; if (!better) return rest(true);
   auto plainly = [this, id, now, rev, rest] { online_.ask("POST", "/me", Value::object({{"done", Value::object({{id, Value::array({now, rev})}})}}).dump(), [this, rest](int status, const Value&, const std::string&) { if (status != 200) synced_ = false; rest(status == 200); }); }; // if that failed, all go again later
@@ -127,32 +131,41 @@ void Editor::openDetails(const Value& l) { if (page_ != Page::Details) follow();
 void Editor::leaderboard(Rect r) {
   static const struct { const char *key, *name, *none; } LISTS[] = {{"times", "Fastest", "Nobody finished it yet. Be the first!"}, {"all", "All Teensies", "Nobody freed every Teensy yet. Be the first!"}, {"lums", "Most lums", "Nobody is on this list yet. Be the first!"}};
   const bool several = categories_ && times_["lums"].isArray(); if (!several) list_ = Fastest; const bool byLums = list_ == MostLums; const Value* held = list_ == AllTeensies && detail_["id"].str().substr(0, 40) == timesOf_ ? detail_.find("teensies") : nullptr; const std::string freed = held ? std::to_string(held->i()) : "";
-  constexpr uint32_t GREEN = 0xff287a30; const auto& all = times_[LISTS[list_].key].items(); Rival chosen; int count = times_["count"].i(); float w = r.w; bool on = false; std::string id = timesOf_, gone;
+  constexpr uint32_t GREEN = 0xff287a30; const auto& all = times_[LISTS[list_].key].items(); std::vector<Rival> chosen; bool look = false; int count = times_["count"].i(); float w = r.w; bool on = false; std::string id = timesOf_, gone; if (tickedOf_ != id) { tickedOf_ = id; ticked_.clear(); } constexpr float ROOM = 64; // for the buttons
   if (several) { float x = r.x; for (int k = 0; k < 3; k++) { const float wide = k == 1 ? 128.f : 108.f; if (ui_.button("list" + std::to_string(k), {x, r.y - 6, wide, 27}, LISTS[k].name, list_ == k) && list_ != k) { list_ = List(k); ui_.replay("times"); ui_.scrollTo("times", 0); return; } x += wide + 8; } } else ui_.label("Best times", r.x, r.y + 8, 18, INK); if (count) ui_.label(std::to_string(count) + (count == 1 ? " player" : " players") + " finished it", r.x + w, r.y + 8, 14, BROWN, 1);
-  for (auto& t : all) on |= t["you"].truthy(); Best mine = bestOf(id); int myLums = 0; if (list_) { const Special s = specialOf(id, list_); mine = {s.time, s.rev, 0}; myLums = s.lums; } const std::string note = !timesNote_.empty() || times_.isNull() ? timesNote_ : LISTS[list_].none; bool foot = !on && (mine.time > 0 || who_.empty()); float top = r.y + 26, high = r.h - 26 - (foot ? 38 : 0);
+  for (auto& t : all) on |= t["you"].truthy(); Best mine = bestOf(id); int myLums = 0; if (list_) { const Special s = specialOf(id, list_); mine = {s.time, s.rev, 0}; myLums = s.lums; } const std::string note = !timesNote_.empty() || times_.isNull() ? timesNote_ : LISTS[list_].none; bool foot = !ticked_.empty() || (!on && (mine.time > 0 || who_.empty())); float top = r.y + 26, high = r.h - 26 - (foot ? 38 : 0);
   if (all.empty()) ui_.note(note, r.x + w / 2, top + high / 2, 16, INK);
   else ui_.scroll("times", {r.x, top, w, high}, [&](float y) {
     float y0 = y; for (size_t k = 0; k < all.size(); k++, y += 26) {
       if (y < top - 26 || y > top + high) continue; const Value& t = all[k]; bool you = t["you"].truthy(); float s = ui_.s, in = w - 14, beat = .5f + .5f * std::sin(ui_.time() * 4); auto row = ui_.row("times", y);
-      gfx_.fill({r.x * s, y * s, in * s, 24 * s}, you ? fade(0xffffc93c, .5f + .3f * beat) : k % 2 ? 0x10406fb4 : 0x20406fb4); ui_.label(std::to_string(k + 1), r.x + 34, y + 12, 15, k < 3 ? 0xffb05a00 : BROWN, 1); nameLink("who" + std::to_string(k), t["who"].str(), t["name"].str().substr(0, 40), r.x + 50, y + 12, (moderator_ ? 280.f : 330.f) - (list_ ? 64 : 0), 15, INK);
+      gfx_.fill({r.x * s, y * s, in * s, 24 * s}, you ? fade(0xffffc93c, .5f + .3f * beat) : k % 2 ? 0x10406fb4 : 0x20406fb4); ui_.label(std::to_string(k + 1), r.x + 34, y + 12, 15, k < 3 ? 0xffb05a00 : BROWN, 1); nameLink("who" + std::to_string(k), t["who"].str(), t["name"].str().substr(0, 40), r.x + 50, y + 12, (moderator_ ? 280.f : 330.f) - (list_ ? 64 : 0) - ROOM, 15, INK);
       // a picture, and right of it the number, which ends at `end`
       auto tell = [&](Mark m, const std::string& n, float end, float room, uint32_t color, const std::string& tip) { const float wide = std::max(room, n.empty() ? 0.f : gfx_.textWidth(n, 15 * .78f) + 4); { const float big = m == Mark::Lums ? 26.f : 20.f; mark(m, {r.x + end - wide - big, y + 12 - big / 2, big, big}); } if (!n.empty()) ui_.label(n, r.x + end, y + 12, 15, color, 1); if (ui_.hover({r.x + end - wide - 20, y, wide + 20, 24})) ui_.tip(tip); };
-      if (byLums) tell(Mark::Lums, std::to_string(t["lums"].i()), in - 208, 0, 0xffb05a00, amount(t["lums"].i(), "lum", "lums") + " in one run"); else ui_.label("v" + std::to_string(t["rev"].i() + 1), r.x + in - 208, y + 12, 13, BROWN, 1);
-      if (list_ == AllTeensies) tell(Mark::Teensies, freed, in - 240, 0, 0xffb05a00, "Freed every Teensy"); tell(Mark::Time, clock(t["time"].num()), in - 96, 80, INK, "Finished in " + clock(t["time"].num()));
-      if (moderator_ && !t["who"].str().empty() && ui_.button("untime" + std::to_string(k), {r.x + in - (list_ ? 376 : 318), y + 1, 80, 22}, "Take off")) gone = t["who"].str().substr(0, 10);
-      if (t["ghost"].truthy() && ui_.button("race" + std::to_string(k), {r.x + in - 84, y + 1, 80, 22}, "Race")) chosen = {t["who"].str().substr(0, 10), you ? "" : t["name"].str().substr(0, 40)};
+      if (byLums) tell(Mark::Lums, std::to_string(t["lums"].i()), in - 208 - ROOM, 0, 0xffb05a00, amount(t["lums"].i(), "lum", "lums") + " in one run"); else ui_.label("v" + std::to_string(t["rev"].i() + 1), r.x + in - 208 - ROOM, y + 12, 13, BROWN, 1);
+      if (list_ == AllTeensies) tell(Mark::Teensies, freed, in - 240 - ROOM, 0, 0xffb05a00, "Freed every Teensy"); tell(Mark::Time, clock(t["time"].num()), in - 96 - ROOM, 80, INK, "Finished in " + clock(t["time"].num()));
+      if (moderator_ && !t["who"].str().empty() && ui_.button("untime" + std::to_string(k), {r.x + in - (list_ ? 376 : 318) - ROOM, y + 1, 80, 22}, "Take off")) gone = t["who"].str().substr(0, 10);
+      if (!t["ghost"].truthy() && !t["own"].truthy()) continue;
+      const Rival who{t["who"].str().substr(0, 10), you ? "" : t["name"].str().substr(0, 40), list_}; const std::string at = std::to_string(k); const float b = r.x + in - 152;
+      if (ui_.button("race" + at, {b, y + 1, 54, 22}, "Race")) chosen = {who}; if (ui_.hover({b, y, 54, 24})) ui_.tip("Play the level with this ghost");
+      if (ui_.button("look" + at, {b + 58, y + 1, 60, 22}, "Watch")) chosen = {who}, look = true; if (ui_.hover({b + 58, y, 60, 24})) ui_.tip("Look on at this run without playing");
+      bool tick = std::find(ticked_.begin(), ticked_.end(), who) != ticked_.end(); if (ui_.checkbox("tick" + at, {b + 125, y + 2, 20, 20}, "", tick)) { if (!tick) std::erase(ticked_, who); else if (ticked_.size() < Replay::MOST) ticked_.push_back(who); else say("Four ghosts are the most the game can show"); }
+      if (ui_.hover({b + 125, y, 22, 24})) ui_.tip("Choose several, to race or watch them together");
     }
     return y - y0;
   });
   if (page_ != Page::Details) return; // a name was clicked
-  if (!chosen.who.empty()) { leaveFor([this, id, chosen] { pick_ = chosen; fetchLevel(id, true); }); return; }
-  if (foot) { float y = r.y + r.h - 16; if (mine.time > 0) { ui_.label("You", r.x + 10, y, 15, GREEN); float at = r.x + 50; if (byLums) at = fact(Mark::Lums, std::to_string(myLums), at, y, 15, GREEN, amount(myLums, "lum", "lums") + " in one run"); if (list_ == AllTeensies) at = fact(Mark::Teensies, freed, at, y, 15, GREEN, "You freed every Teensy"); at = fact(Mark::Time, clock(mine.time), at, y, 15, GREEN, "Your time"); ui_.label("v" + std::to_string(mine.rev + 1), at, y, 13, GREEN); } if (who_.empty()) { ui_.label("Link Discord to get on this list", r.x + w - 170, y, 14, BROWN, 1); if (ui_.button("linkt", {r.x + w - 160, y - 15, 146, 30}, "Link Discord")) startLink(); } }
+  if (!ticked_.empty()) {
+    const float y = r.y + r.h - 32, x = r.x + w; ui_.label(amount(int(ticked_.size()), "ghost", "ghosts") + " chosen", r.x + 10, y + 15, 15, GREEN);
+    if (ui_.button("tickr", {x - 336, y, 104, 30}, "Race them", true)) chosen = ticked_; if (ui_.button("tickw", {x - 224, y, 114, 30}, "Watch them", true)) chosen = ticked_, look = true; if (ui_.button("tickn", {x - 102, y, 88, 30}, "Clear")) ticked_.clear();
+  }
+  if (!chosen.empty()) { leaveFor([this, id, chosen, look] { if (look) return watch(id, chosen); pick_ = chosen; fetchLevel(id, true); }); return; }
+  if (foot && ticked_.empty()) { float y = r.y + r.h - 16; if (mine.time > 0) { ui_.label("You", r.x + 10, y, 15, GREEN); float at = r.x + 50; if (byLums) at = fact(Mark::Lums, std::to_string(myLums), at, y, 15, GREEN, amount(myLums, "lum", "lums") + " in one run"); if (list_ == AllTeensies) at = fact(Mark::Teensies, freed, at, y, 15, GREEN, "You freed every Teensy"); at = fact(Mark::Time, clock(mine.time), at, y, 15, GREEN, "Your time"); ui_.label("v" + std::to_string(mine.rev + 1), at, y, 13, GREEN); } if (who_.empty()) { ui_.label("Link Discord to get on this list", r.x + w - 170, y, 14, BROWN, 1); if (ui_.button("linkt", {r.x + w - 160, y - 15, 146, 30}, "Link Discord")) startLink(); } }
   if (!gone.empty()) { const std::string of = list_ ? std::string("?of=") + LISTS[list_].key : ""; confirmText_ = list_ ? std::string("Take this player off \"") + LISTS[list_].name + "\"? Their best time stays" : "Take this time off the leaderboard? The player can set a new one"; confirm_ = [this, id, gone, of] { page_ = Page::Details; online_.ask("DELETE", "/levels/" + id + "/times/" + Online::escape(gone) + of, "", [this, id](int status, const Value& v, const std::string&) { if (status != 200) return say(v["error"].str(), true); fetchTimes(id); }); }; page_ = Page::Confirm; }
 }
 void Editor::helloPage(Rect r) {
   if (!listed_.isNull() && !accounts_) { page_ = Page::Browse; return; } // this server has none
   float m = r.x + r.w / 2, x = r.x + 90, w = r.w - 180, y = r.y + 128; ui_.label("Link your Discord account?", m, r.y + 44, 26, INK, .5f); ui_.label("It takes a few seconds in your browser. You get:", m, r.y + 82, 16, BROWN, .5f);
-  static const char* const GET[][2] = {{"Share your levels", "Put what you build online for everyone to play"}, {"Leaderboards", "Your best time on every level, next to everyone else's"}, {"Replay ghosts", "Others can race the ghost of your best run"}, {"Likes and difficulty", "Like levels and vote on how hard they are"}, {"A profile", "Your levels, plays, likes and first places on one page"}, {"Times on every PC", "Your best times follow you wherever you link"}};
+  static const char* const GET[][2] = {{"Share your levels", "Put what you build online for everyone to play"}, {"Leaderboards", "Your best time on every level, next to everyone else's"}, {"Replay ghosts", "Others can race the ghosts of your best runs"}, {"Likes and difficulty", "Like levels and vote on how hard they are"}, {"A profile", "Your levels, plays, likes and first places on one page"}, {"Times on every PC", "Your best times follow you wherever you link"}};
   for (auto& g : GET) { gfx_.fill({x * ui_.s, y * ui_.s, w * ui_.s, 48 * ui_.s}, 0x20406fb4); gfx_.fill({x * ui_.s, y * ui_.s, 5 * ui_.s, 48 * ui_.s}, 0xffe2742a); ui_.label(g[0], x + 20, y + 24, 18, 0xff1c4a90); ui_.labelFit(g[1], x + 212, y + 25, w - 226, 15, INK); y += 55; }
   ui_.label("Your Discord name and picture will be on your profile, where everyone can see them.", m, y + 12, 14, BROWN, .5f); ui_.label("Without it you can still build levels and play everyone else's.", m, y + 32, 14, BROWN, .5f);
   float b = r.y + r.h - 64; if (ui_.button("hlink", {m - 210, b, 200, 38}, "Link Discord", true)) { page_ = Page::Browse; startLink(); } else if (ui_.button("hlater", {m + 10, b, 200, 38}, "Not now")) page_ = Page::Browse;
@@ -165,7 +178,7 @@ void Editor::linkPage(Rect r) {
     ui_.label("Then continue with Discord there and come back.", m, r.y + 280, 17, INK, .5f);
     if (ui_.button("again", {m - 130, r.y + 320, 260, 34}, "Open the page again")) openLink();
   }
-  ui_.label("Your Discord name, username and picture appear on your profile, where everyone can see them.", m, r.y + 408, 14, BROWN, .5f); ui_.label("You can share, like and report levels, and your best times follow you to other PCs.", m, r.y + 428, 14, BROWN, .5f); ui_.label("Your best run on each level is kept too, so that everyone can race its ghost.", m, r.y + 468, 14, BROWN, .5f); ui_.label("The game's own save is not touched.", m, r.y + 448, 14, BROWN, .5f);
+  ui_.label("Your Discord name, username and picture appear on your profile, where everyone can see them.", m, r.y + 408, 14, BROWN, .5f); ui_.label("You can share, like and report levels, and your best times follow you to other PCs.", m, r.y + 428, 14, BROWN, .5f); ui_.label("Your best runs on each level are kept too, so that everyone can race their ghosts.", m, r.y + 468, 14, BROWN, .5f); ui_.label("The game's own save is not touched.", m, r.y + 448, 14, BROWN, .5f);
   if (ui_.button("back", {m - 70, r.y + r.h - 54, 140, 34}, "Cancel")) page_ = linkFrom_;
 }
 void Editor::accountPage(Rect r) {

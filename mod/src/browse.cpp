@@ -17,7 +17,7 @@ void Editor::fetchList() {
   online_.ask("GET", "/levels?sort=" + std::string(SORTS[sort_]) + "&page=" + std::to_string(listPage_) + (only_ && !mineShown() ? "&hard=" + std::to_string(only_) : "") + "&q=" + Online::escape(mineShown() ? "" : find_), "", [this, mine](int status, const Value& v, const std::string&) {
     if (mine != listAsk_) return; // an older question
     if (status != 200) { listed_ = Value(); listNote_ = v["error"].str(); return; }
-    ui_.replay("online"); listed_ = v; accounts_ = v["accounts"].truthy(); skullsOn_ = v["skulls"].truthy(); ghosts_ = v["ghosts"].truthy(); categories_ = v["categories"].truthy(); if (accounts_) syncTimes(); profiles_ = v["profiles"].truthy(); me_ = v["who"].str().substr(0, 10); if (v["code"].isString()) maker_ = v["code"].str(); moderator_ = v["moderator"].truthy(); if (sort_ == 4 && !moderator_) { sort_ = 0; return fetchList(); }
+    ui_.replay("online"); listed_ = v; accounts_ = v["accounts"].truthy(); skullsOn_ = v["skulls"].truthy(); ghosts_ = v["ghosts"].truthy(); listRuns_ = v["listRuns"].truthy(); categories_ = v["categories"].truthy(); if (accounts_) syncTimes(); profiles_ = v["profiles"].truthy(); me_ = v["who"].str().substr(0, 10); if (v["code"].isString()) maker_ = v["code"].str(); moderator_ = v["moderator"].truthy(); if (sort_ == 4 && !moderator_) { sort_ = 0; return fetchList(); }
     size_t shown = 0; for (auto& l : v["levels"].items()) shown += sort_ == 4 || !hiddenHere(l);
     listNote_ = shown ? "" : v["levels"].size() ? "You hid all of these" : sort_ == 4 ? "Nothing to look at. All good!" : (find_.empty() && !only_) || mineShown() ? mineShown() ? accounts_ && who_.empty() ? "Link Discord to share levels, like them and keep your best times" : "You have not shared a level yet" : "No levels here yet. Share the first one!" : "Nothing found"; ui_.scrollTo("online", 0);
   });
@@ -35,8 +35,10 @@ void Editor::send(const std::string& photo) {
     if (needsAccount(status)) return; if (status != 200) return say("Not shared: " + v["error"].str(), true);
     std::string now = v["id"].str().substr(0, 40); if (file == file_ && level_.online == id) { bool saved = !file_.empty() && !dirty_; level_.online = kept_.online = now; if (saved) save(); }
     if (!photo.empty()) online_.ask("POST", "/levels/" + now + "/picture", photo, [this](int s, const Value& w, const std::string&) { if (s != 200) say("Shared, but without its picture: " + w["error"].str(), true); }, true);
-    if (!who_.empty() && l_time > 0) if (double was = bestOf(now).time; !(was > 0 && was <= l_time)) { keepBest(now, {l_time, v["rev"].i()}); std::string b; Replay run; if (Store::read(runFile(proof), b) && Replay::unpack(b, run) && keepRun(now, run)) owe(now, v["rev"].i()); store_.saveSettings(settings_); sendUnsent(); }
-    if (!who_.empty() && l_time > 0 && noteSpecials(now, l_time, v["rev"].i(), haul)) sendSpecials(now);
+    if (!who_.empty() && l_time > 0) {
+      const auto before = bestTimes(now); double was = bestOf(now).time; const bool better = !(was > 0 && was <= l_time); std::string b; Replay run; if (!Store::read(runFile(proof), b) || !Replay::unpack(b, run) || run.ms != std::llround(l_time * 1000)) run = {};
+      if (better) { keepBest(now, {l_time, v["rev"].i()}); if (!run.empty()) owe(now, v["rev"].i()); store_.saveSettings(settings_); } const int special = noteSpecials(now, l_time, v["rev"].i(), haul); if (better || special) keepRuns(now, before, run); if (better) sendUnsent(); if (special) sendSpecials(now);
+    }
     ui_.burst(ui_.w() / 2, 660, 70, 1.3f); ui_.noise(Sound::Sent); say(now == id ? "Updated for everyone" : "Shared! Everyone can find \"" + v["name"].str() + "\" now");
   });
 }
@@ -45,16 +47,16 @@ bool Editor::mineOnline(const std::string& id) const {
   for (auto& l : listed_["levels"].items()) if (l["id"].str() == id) return l["mine"].truthy();
   return false;
 }
-void Editor::fetchLevel(const std::string& id, bool playNow) {
+void Editor::fetchLevel(const std::string& id, bool playNow, std::vector<Run> look) {
   say("Getting the level..."); connect();
-  online_.ask("GET", "/levels/" + id, "", [this, id, playNow](int status, const Value& v, const std::string& text) {
+  online_.ask("GET", "/levels/" + id, "", [this, id, playNow, look](int status, const Value& v, const std::string& text) {
     if (status != 200) return say(v["error"].str(), true);
     Level l; std::string why; if (!l.load(text, why)) return say("Cannot open it: " + why, true);
     if (stage_->state() != Stage::Editing && stage_->state() != Stage::Off) return;
     const bool ours = mineOnline(id) || l.remix; if (!ours && !playNow) return say("Its maker does not let others remix this level", true);
     visitRev_ = v["rev"].i(); l.online = id; l.cleared.clear(); l.time = 0; l.lums = -1; l.all = false; cancel(); level_ = kept_ = l; forget(); guest_ = !ours; chosen_.clear(); file_.clear(); dirty_ = false; page_ = Page::None; findStart();
     if (!playNow) { dirty_ = true; startEditing(); return say("Yours to change. Save it to keep it"); }
-    visiting_ = true; chooseRival(id); play(false); if (!open_) sayRival(); if (!open_) online_.ask("POST", "/levels/" + id + "/play", "", [](int, const Value&, const std::string&) {});
+    visiting_ = true; if (!look.empty()) return startWatching(look); chooseRival(id); play(false); if (!open_) sayRival(); if (!open_) online_.ask("POST", "/levels/" + id + "/play", "", [](int, const Value&, const std::string&) {});
   });
 }
 bool Editor::hiddenHere(const Value& l) const { return !l["mine"].truthy() && (settings_["hiddenLevels"].find(l["id"].str()) || settings_["hiddenMakers"].find(l["maker"].str())); }

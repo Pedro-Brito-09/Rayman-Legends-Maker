@@ -5,10 +5,10 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const here = path.dirname(fileURLToPath(import.meta.url)), out = path.join(here, 'out'), TEST = process.argv.includes('test'), obj = path.join(out, TEST ? 'obj-test' : 'obj');
+const here = path.dirname(fileURLToPath(import.meta.url)), out = path.join(here, 'out'), TEST = process.argv.includes('test'), UPDATE = process.argv.includes('update'), obj = path.join(out, UPDATE ? 'obj-update' : TEST ? 'obj-test' : 'obj');
 const CXX = path.join(process.env.LLVM_MINGW ?? 'C:/Tools/llvm-mingw-20261215-ucrt-x86_64', 'bin/i686-w64-mingw32-clang++.exe');
 const GAME = process.env.RAYMAN_LEGENDS ?? 'C:/Program Files (x86)/Steam/steamapps/common/Rayman Legends';
-const FLAGS = ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-DNOMINMAX', '-DWINVER=0x0A00', '-D_WIN32_WINNT=0x0A00', '-fno-omit-frame-pointer', '-mstackrealign', `-DLAYOUT_FILE="${path.join(here, '../src/scene/schema.json').replaceAll('\\', '/')}"`, `-DCATALOG_FILE="${path.join(here, 'catalog.tsv').replaceAll('\\', '/')}"`, `-DBOXES_FILE="${path.join(here, 'boxes.tsv').replaceAll('\\', '/')}"`, `-DLOOKS_FILE="${path.join(here, '../relay/looks.tsv').replaceAll('\\', '/')}"`, ...(TEST ? ['-DEDITOR_TEST'] : [])];
+const FLAGS = ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-DNOMINMAX', '-DWINVER=0x0A00', '-D_WIN32_WINNT=0x0A00', '-fno-omit-frame-pointer', '-mstackrealign', `-DLAYOUT_FILE="${path.join(here, '../src/scene/schema.json').replaceAll('\\', '/')}"`, `-DCATALOG_FILE="${path.join(here, 'catalog.tsv').replaceAll('\\', '/')}"`, `-DBOXES_FILE="${path.join(here, 'boxes.tsv').replaceAll('\\', '/')}"`, `-DLOOKS_FILE="${path.join(here, '../relay/looks.tsv').replaceAll('\\', '/')}"`, ...(TEST ? ['-DEDITOR_TEST'] : []), ...(UPDATE ? ['-DRELEASE_TEST'] : [])];
 fs.mkdirSync(obj, { recursive: true });
 const src = path.join(here, 'src'), files = fs.readdirSync(src), newest = Math.max(...files.filter((f) => f.endsWith('.h')).map((f) => fs.statSync(path.join(src, f)).mtimeMs), fs.statSync(fileURLToPath(import.meta.url)).mtimeMs, ...['catalog.tsv', 'boxes.tsv', '../relay/looks.tsv', '../src/scene/schema.json'].map((f) => fs.statSync(path.join(here, f)).mtimeMs)); // these are inside the mod
 const jobs = files.filter((f) => f.endsWith('.cpp')).map((f) => {

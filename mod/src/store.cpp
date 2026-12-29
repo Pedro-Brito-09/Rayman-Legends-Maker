@@ -50,5 +50,14 @@ bool Store::remove(const std::wstring& file) const {
   std::wstring twice = file + L'\0'; SHFILEOPSTRUCTW op{}; op.wFunc = FO_DELETE; op.pFrom = twice.c_str(); op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
   return SHFileOperationW(&op) == 0;
 }
-Value Store::settings() const { std::string t; Value v; if (read(own_ + L"settings.json", t)) Value::parse(t, v); return v; }
-void Store::saveSettings(const Value& v) const { write(own_ + L"settings.json", v.dump(true)); }
+Value Store::settings(bool keep) const {
+  const std::wstring file = own_ + L"settings.json"; std::string t; Value v; bool got = false; if (keep) known_ = false;
+  for (int k = 0; k < 20; k++, ::Sleep(25)) { // another program may hold it for a moment
+    if (!read(file, t)) { const DWORD e = GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES ? GetLastError() : 0; if (e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND) continue; known_ |= keep; return Value(); } got = true;
+    if (Value::parse(t, v)) { known_ |= keep; return v; }
+  }
+  if (keep && got && CopyFileW(file.c_str(), (own_ + L"settings.broken.json").c_str(), FALSE)) known_ = true; // nothing to be read from it: begin anew, but keep it
+  return Value();
+}
+/** Never over settings that were not read, or the player's account and times would be gone. */
+void Store::saveSettings(const Value& v) const { if (known_) write(own_ + L"settings.json", v.dump(true)); }

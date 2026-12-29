@@ -2,13 +2,20 @@
 #include <algorithm>
 #include <cmath>
 
-void Race::frame(double s) {
-  if (!running_) { running_ = true; lines_.clear(); poses_ = 0; lost_ = false; even_ = s; pace_ = 1. / Replay::RATE; added_ = -1; }
-  else { // The game steps evenly, but we are called a little early or late. An evened out clock keeps the steps of a recording even too.
-    double dt = s - last_; if (dt > pace_ * .5 && dt < pace_ * 1.5) pace_ += (dt - pace_) * .05; double t = even_ + pace_, off = s - t; even_ = std::fabs(off) > .025 ? std::max(s, even_) : std::max(even_, t + off * .05);
-  }
-  record(even_); show(even_); last_ = s;
+double Steady::next(double s) {
+  double dt = s - last; last = s; if (dt > pace * .5 && dt < pace * 1.5) pace += (dt - pace) * .05;
+  double t = even + pace, off = s - t; return even = std::fabs(off) > .025 ? std::max(s, even) : std::max(even, t + off * .05);
 }
+bool Race::against(Replay r) {
+  size_t n = r.tracks.size(); for (auto& o : rivals_) n += o.tracks.size(); if (r.empty() || n > Replay::MOST) return false;
+  rivals_.push_back(std::move(r)); return true;
+}
+void Race::frame(double s) {
+  if (!running_) { running_ = true; lines_.clear(); poses_ = 0; lost_ = false; clock_.begin(s); added_ = -1; } else clock_.next(s); // with even steps those of a recording are even too
+  record(clock_.even); show(clock_.even + clock_.pace, false); // what is set now shows with the next picture
+  bridge::hush(true, false);
+}
+void Race::look(double s) { if (!running_) { running_ = true; lines_.clear(); lost_ = true; added_ = -1; } show(s, true); bridge::hush(false, true); }
 /** One pose for every 60th of a second, however often the game draws: what lies between two pictures is worked out. */
 void Race::record(double s) {
   if (lost_) return;
@@ -28,14 +35,15 @@ void Race::record(double s) {
     l->was = std::move(r.pose); l->at = s;
   }
 }
-void Race::show(double s) {
-  if (rival_.empty()) return;
-  if (added_ < 0) { if (!bridge::Phantoms::begin()) return; added_ = 0; number_.assign(rival_.tracks.size(), -1); }
-  double next = s + pace_; // what is set now shows with the next picture
-  for (size_t k = 0; k < number_.size(); k++) {
-    const Track& t = rival_.tracks[k]; double at = next * Replay::RATE - t.start; if (at < 0) continue;
-    if (number_[k] < 0) { if (at < double(t.poses.size()) && bridge::Phantoms::add(t)) { number_[k] = added_++; logf("ghost %d of %u poses joins at %.2f s", number_[k], unsigned(t.poses.size()), s); } else continue; }
-    bridge::Phantoms::show(number_[k], t, at);
+void Race::show(double s, bool stay) {
+  if (rivals_.empty()) return;
+  if (added_ > 0) { if (bridge::Phantoms::playing()) ran_ = true; else if (ran_) { logf("the game stopped the ghosts at %.2f s, they start again", s); added_ = -1; } } // none are added again whose run is over
+  if (added_ < 0) { if (!bridge::Phantoms::begin()) return; added_ = 0; ran_ = false; number_.clear(); }
+  size_t k = 0; for (auto& r : rivals_) for (auto& t : r.tracks) {
+    if (k == number_.size()) number_.push_back(-1); int& number = number_[k++]; double at = s * Replay::RATE - t.start; const double end = double(t.poses.size());
+    if (at < 0) { if (!stay || number < 0) continue; at = 0; } if (stay && at > end - 2) at = std::max(0., end - 2); // the game takes a character away after its last pose
+    if (number < 0) { if (at < end && bridge::Phantoms::add(t)) { number = added_++; logf("ghost %d of %u poses joins at %.2f s", number, unsigned(t.poses.size()), s); } else continue; }
+    bridge::Phantoms::show(number, t, at);
   }
 }
 bool Race::stop() { running_ = false; if (added_ < 0) return true; if (!bridge::Phantoms::end()) return false; added_ = -1; return true; }

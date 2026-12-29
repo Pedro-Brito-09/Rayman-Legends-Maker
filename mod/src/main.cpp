@@ -105,7 +105,7 @@ void deviceReady(IDirect3DDevice9* made, HWND w, const D3DPRESENT_PARAMETERS* p,
     if (auto f = swapSlot(&vtable(device)[132], onResetEx)) realResetEx = f;
   }
   if (editor) return;
-  editor = new Editor(folder);
+  editor = new Editor(folder); editor->lookForUpdate();
   window = p->hDeviceWindow ? p->hDeviceWindow : w;
   windowProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(onMessage)));
 }

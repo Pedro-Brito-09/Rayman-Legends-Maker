@@ -238,6 +238,7 @@ int bridge::activeViews() { int c = 0; uint32_t n = *at<uint32_t*>(VIEW_COUNT); 
 void bridge::holdCamera(const Camera& c) { held = c; }
 void bridge::freeCamera() { held.reset(); }
 void bridge::still(bool on) { if (void* c = *at<void**>(CLOCK)) field<float>(c, CLOCK_SPEED) = on ? slowest : 1.f; }
+void bridge::pace(float speed) { if (void* c = *at<void**>(CLOCK)) field<float>(c, CLOCK_SPEED) = std::clamp(speed, slowest, 4.f); }
 float bridge::slowest = 1e-4f; // with none at all, moved characters keep being drawn at their old place
 unsigned bridge::loads() { return loadCount; }
 const std::string& bridge::level() { return current; }
@@ -312,6 +313,20 @@ static std::set<void*> phantoms() {
   for (uint32_t k = 0, n = field<uint32_t>(g, G_SHOWN); k < n && n < 16; k++) if (void* p = playerAt(field<uint32_t>(field<char*>(g, G_SHOWN_LIST), k * 0x20 + 0x18))) if (void* o = bodyOf(p)) out.insert(o);
   return out;
 }
+/** The bodies of the people playing. */
+static std::vector<void*> people() {
+  std::vector<void*> out; char* g = *at<char**>(GAME); char* conf = g ? field<char*>(g, G_CONFIG) : nullptr; if (!conf) return out;
+  for (uint32_t k = 0; k < field<uint32_t>(conf, C_PEOPLE) && k < 8; k++) if (void* p = playerAt(k); p && field<int>(p, P_JOINED) && field<uint32_t>(p, P_BODIES) && field<int>(p, P_KIND) != 2) if (void* o = bodyOf(p)) out.push_back(o);
+  return out;
+}
+/** Every sound a character makes is started by one part of it, which first looks whether it may. Also steps and hits, which come with an effect. */
+static void hushBody(void* o, bool on) {
+  constexpr uint32_t SPEAKER = 0xd9e2a8, MAY = 0x158; static std::set<void*> hushed; // those we silenced: a part that is not ready yet looks the same
+  const uint32_t n = field<uint32_t>(o, PART_COUNT); void** parts = field<void**>(o, PART_LIST); if (!parts || n > 64) return;
+  for (uint32_t k = 0; k < n; k++) if (void* c = parts[k]; c && field<void*>(c, 0) == at<void*>(SPEAKER)) { int& may = field<int>(c, MAY); if (on && may) { may = 0; hushed.insert(c); } else if (!on && hushed.erase(c) && !may) may = 1; }
+}
+void bridge::hush(bool ghosts, bool players) { for (void* o : phantoms()) hushBody(o, ghosts); for (void* o : people()) hushBody(o, players); }
+void bridge::park(Vec2 p) { for (void* o : people()) move(o, p, field<float>(o, OBJ_POS + 8), 0); }
 std::vector<bridge::Runner> bridge::runners() {
   std::vector<Runner> out; char* g = *at<char**>(GAME); if (!g) return out; char* conf = field<char*>(g, G_CONFIG); if (!conf) return out;
   for (uint32_t k = 0; k < field<uint32_t>(conf, C_PEOPLE) && k < 8; k++) {
@@ -342,6 +357,10 @@ std::string ghostFile(const Track& t) {
 }
 }
 #ifdef EDITOR_TEST
+void bridge::logHushed() { // who may be heard
+  auto tell = [](void* o, const char* who) { uint32_t n = field<uint32_t>(o, PART_COUNT); void** parts = field<void**>(o, PART_LIST); int seen = 0; for (uint32_t k = 0; parts && k < n && n < 65; k++) if (parts[k] && field<void*>(parts[k], 0) == at<void*>(0xd9e2a8)) { seen++; logf("  %s at %.1f %.1f may be heard: %d", who, double(field<Vec2>(o, OBJ_POS).x), double(field<Vec2>(o, OBJ_POS).y), field<int>(parts[k], 0x158)); } if (!seen) logf("  %s has no sound part among %u", who, n); };
+  for (void* o : phantoms()) tell(o, "ghost"); for (void* o : people()) tell(o, "player");
+}
 void bridge::logPhantoms() {
   char* g = *at<char**>(GHOSTS); if (!g) return logf("no ghosts"); uint32_t n = field<uint32_t>(g, G_TRACKS); logf("ghosts: ready %p, loading %d, playing %d, frame %d, %u tracks, %u shown", field<void*>(g, G_READY), field<int>(g, G_LOADING), field<int>(g, 0x14c), field<int>(g, 0x330), n, field<uint32_t>(g, G_SHOWN));
   logf("  failed %d done %d version %d compressed %x size %x engine %x waiting %d", field<int>(g, 0x31c), field<int>(g, 0x318), field<uint8_t>(g, 0xd60), field<int>(g, 0xd8c), field<int>(g, 0xd90), *at<uint32_t*>(ENGINE_VERSION), field<int>(g, 0xda8));
@@ -361,6 +380,7 @@ void bridge::Phantoms::show(int number, const Track& t, double when) {
   auto* f = field<float**>(track, T_FRAMES)[k]; if (!f) return; const Pose60 &a = t.poses[k], &b = t.poses[std::min(k + 1, n - 1)]; float part = float(std::max(0., when) - whole); if (Vec2{b.x - a.x, b.y - a.y}.length() > 1.5f) part = 0; // it was put somewhere else
   f[0] = a.x + (b.x - a.x) * part; f[1] = a.y + (b.y - a.y) * part;
 }
+bool bridge::Phantoms::playing() { char* g = *at<char**>(GHOSTS); return g && field<int>(g, 0x14c); }
 bool bridge::Phantoms::end() { void* g = *at<void**>(GHOSTS); if (!g) return true; if (field<int>(g, G_LOADING)) return false; at<void(__thiscall*)(void*)>(GHOST_STOP)(g); at<void(__thiscall*)(void*)>(GHOST_FREE)(g); return true; }
 /** The level's main scene. Loading screens live in a world of their own, far from the origin. */
 static void* mainScene() {

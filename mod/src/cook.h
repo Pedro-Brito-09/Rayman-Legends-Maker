@@ -17,6 +17,8 @@ public:
   /** The number in such a name, or 0. */
   static int idOf(const std::string& name);
   /** The whole level; its sky and light are called `mood`_sky and so on. For playing, moving things move and links work; for editing, everything stays put. Play begins at `from`, if given. */
+  /** Whether a level played from another place still shows its start where the maker put it. */
+  bool keepStart = false;
   bool level(const Level& l, bool play, const Vec2* from, Bytes& out, const std::string& mood = "level");
   /** A scene with only this thing in it, for adding it to the running level. */
   bool piece(const Item& i, const std::string& name, Bytes& out);

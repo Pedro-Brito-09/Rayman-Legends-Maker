@@ -25,7 +25,7 @@ static void watch(IDirect3DDevice9* dev, const char* when) {
   auto* f = static_cast<uint32_t*>(bridge::anything("uifadescreen")); char t[200]; snprintf(t, 200, "%s light %d fade %x%s", when, sum / 256 / 16 * 16, f ? f[3] : 0, bridge::views().c_str()); if (seen != t) { seen = t; logf("%s", t); }
 }
 void Editor::testCommands(IDirect3DDevice9* dev) {
-  if (watching) watch(dev, "w");
+  if (watching) ::watch(dev, "w");
   static std::deque<std::string> queue; static int hold; static DWORD until, last; DWORD now = GetTickCount();
   if (now - last > 100) {
     last = now; std::wstring file = folder_ + L"\\LevelEditor\\test.txt";
@@ -70,7 +70,7 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
       for (auto& t : r.tracks) logf("  track from %u, %u poses, %u values, costume %08x", t.start, unsigned(t.poses.size()), unsigned(t.knobs.size()), t.costume); if (!to.empty()) keepRun(to, r);
     }
     else if (c == "against") { std::string n, b; size_t most = 4; w >> n >> most; if (!most) most = 4; Replay r; if (Store::read(runFile(n), b) && Replay::unpack(b, r)) { if (r.tracks.size() > most) r.tracks.resize(most); logf("against %u ms", r.ms); raceWith(std::move(r), n); } else logf("no such run"); }
-    else if (c == "phantoms") { bridge::logPhantoms(); const Replay& r = stage_->race.rival(); for (auto& t : r.tracks) { size_t k = size_t(std::max(0., stage_->clock() * Replay::RATE - t.start)); if (k < t.poses.size()) logf("  should be at %.3f %.3f doing %08x", t.poses[k].x, t.poses[k].y, t.poses[k].action); } }
+    else if (c == "phantoms") { bridge::logPhantoms(); for (auto& r : stage_->race.rivals()) for (auto& t : r.tracks) { size_t k = size_t(std::max(0., stage_->clock() * Replay::RATE - t.start)); if (k < t.poses.size()) logf("  should be at %.3f %.3f doing %08x", t.poses[k].x, t.poses[k].y, t.poses[k].action); } }
     else if (c == "haul") { auto b = bridge::haul(); auto h = stage_->haul(); logf("haul: the game says %d lums, %d freed; this run %d lums, all %d", b.lums, b.freed, h.lums, h.all); }
     else if (c == "visit") { std::string id; int p = 0; w >> id >> p; if (ready()) { connect(); fetchLevel(id, p != 0); } }
     else if (c == "chosen") { std::string t; for (int i : chosen_) t += " " + std::to_string(i); logf("chosen:%s", t.c_str()); }
@@ -90,6 +90,13 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "walk") { // to the right with D until there
       static bool going; static DWORD began; w >> x; float at = x; for (auto& o : bridge::objects()) if (o.name == "rayman") at = o.pos.x; testPlays = true; if (!going) { going = true; began = now; } bool on = at < x - .4f && now - began < 15000; testKeys[0x44] = on; if (on) { queue.push_front("walk " + std::to_string(x)); return; } going = false; logf("walked to %.2f", at);
     }
+    else if (c == "lookat") { // the online level with this id and run files of ours, each 0.4 s behind the one before: looks on
+      if (!ready()) { logf("not ready"); continue; } std::string id, f; w >> id; std::vector<Run> runs; while (w >> f) { std::string b; Replay r; if (!Store::read(store_.runs() + std::wstring(f.begin(), f.end()), b) || !Replay::unpack(b, r)) { logf("no run %s", f.c_str()); continue; } for (auto& t : r.tracks) t.start += uint32_t(24 * runs.size()); r.ms += uint32_t(400 * runs.size()); runs.push_back({"Ghost " + std::to_string(runs.size() + 1), r}); }
+      connect(); fetchLevel(id, true, runs);
+    }
+    else if (c == "cutghosts") bridge::Phantoms::end(); // as the game does
+    else if (c == "hushed") bridge::logHushed();
+    else if (c == "looking") { logf("looking %d at %.2f of %.2f, stage %d, with %d, speed %g, paused %d, view %.1f %.1f %.1f", watching_, watchAt_, watching_ ? watchEnd() : 0, int(stage_->state()), watched_, double(watchSpeed_), watchPaused_, double(cam_.x), double(cam_.y), double(cam_.z)); }
     else if (c == "press") { testPlays = true; for (bool& k : testKeys) k = false; std::string k; while (w >> k) testKeys[std::stoi(k, nullptr, 16) & 255] = true; } // keys to hold in the game, none lets go. Also works behind other windows
     else if (c == "end") logf("END");
     else if (c == "real") faking_ = false;

@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node mod/build.mjs",
     "install-mod": "node mod/build.mjs install",
+    "installer": "node installer/build.mjs",
     "test": "node --test \"test/*.test.mjs\"",
     "package": "node tools/package.mjs"
   }

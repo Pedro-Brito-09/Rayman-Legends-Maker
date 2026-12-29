@@ -1,0 +1,21 @@
+// What is new in each version, newest first, for the What's new page. Short plain lines. The package needs an entry for its own version.
+#pragma once
+#include <vector>
+struct Change { const char* version; std::vector<const char*> lines; };
+inline const std::vector<Change> CHANGES = {
+  {"1.9.9", {"Race or watch several ghosts at once", "New replay watcher: pause, skip, change the speed, follow any ghost", "Ghosts are silent while you race them", "The mod now updates itself (Settings turns that off)", "Added an installer", "Added this page"}},
+  {"1.9.8", {"Your ghost is now saved for every leaderboard, not only for the fastest time"}},
+  {"1.9.7", {"Added leaderboards for All Teensies and Most lums", "Levels can now have any number of Teensies", "Level pages now show the Teensy count and the lums needed for each cup", "You can now choose if others can remix your level (off by default)", "Hold X to click locked objects", "Level info and leaderboards now use icons", "Restarting a level now restarts the ghost too", "Fixed Teensies from your last run counting as already freed"}},
+  {"1.9.5", {"Added handles to move, rotate and scale", "Added a 3D camera", "You can now set the lums for each cup and the number of Teensies", "Mood light now has a background, a middle and a foreground", "Added fog color for objects", "Added a switch for Murphy", "Added music from Back to Origins", "Objects without a picture now show a symbol", "Depth now goes from -1000 to 1000", "The grid can be hidden", "Levels no longer give Lucky Tickets", "Giving up no longer counts as finishing"}},
+  {"1.9.4", {"Fixed leaderboards that did not update", "Added a Discord button", "The menu now offers to log in with Discord", "Fixed the sideways check mark"}},
+  {"1.9.3", {"Now works together with mods that change the game's .exe"}},
+  {"1.9.2", {"Security fixes"}},
+  {"1.9.0", {"Added replay ghosts: race your own best run or anyone else's"}},
+  {"1.8.0", {"Tested every object again and fixed many of them", "The Tested tab is now called Main"}},
+  {"1.7.0", {"Added a Level editor button to the game's pause menu", "Added a pause menu to the editor", "Added difficulties, voted by the players who finish a level", "Online levels are now the first page"}},
+  {"1.6.0", {"You can now import levels made with other tools", "Shared levels can now be up to 4 MB"}},
+  {"1.5.0", {"Added presets", "Fixed heart and lum bubbles that never showed up"}},
+  {"1.4.0", {"Added player profiles", "Fixed adding points with a double click", "Vines and lum chains can now be drawn as curves"}},
+  {"1.3.0", {"Many more objects", "Added a color picker", "Object settings are now easier to understand"}},
+  {"1.0.0", {"First version"}},
+};

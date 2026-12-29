@@ -2,7 +2,7 @@ RAYMAN LEGENDS LEVEL EDITOR {version}
 
 Build your own levels inside the game, play levels by others and share yours.
 A free fan-made mod. Not made or approved by Ubisoft. You need your own copy
-of the game; no part of it is in this download.
+of the game; none of its files are in this download.
 
 
 YOU NEED
@@ -14,6 +14,9 @@ YOU NEED
 
 
 INSTALL
+The installer does this for you:
+github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/latest
+By hand:
 1. Close the game.
 2. In Steam, right click Rayman Legends > Manage > Browse local files.
    A folder with "Rayman Legends.exe" in it opens.
@@ -48,7 +51,7 @@ The level server ({server}) keeps:
   profile together with your levels, how many levels you finished and since
   when you have the account. Click any player's name to see theirs
 - the levels you share, your likes, your best times and most lums, and your
-  best run on each level, which everyone can race as a ghost
+  best runs on each level, which everyone can race or watch as ghosts
 - a scrambled number in place of your Discord ID, and one in place of your
   internet address when you report a level
 When you share a level, a screenshot of the level's view is uploaded too.
@@ -64,7 +67,10 @@ Copy them to keep them safe or to give them to someone.
 
 
 UPDATE
-Close the game and replace dinput8.dll with the new one. Your levels stay.
+The mod does it by itself: with every start of the game it asks GitHub for a
+newer version and puts it in place for the next start. To turn that off, open
+Menu > Settings in the editor and untick "Update by itself". By hand: close
+the game and replace dinput8.dll with the new one. Your levels stay either way.
 
 
 REMOVE

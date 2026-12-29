@@ -22,8 +22,10 @@ public:
   /** To the recycle bin. */
   bool remove(const std::wstring& file) const;
   /** A small note kept between sessions, such as the author's name. */
-  Value settings() const;
+  /** `keep`: what is read here will be saved again. Saving waits for that. */
+  Value settings(bool keep = true) const;
   void saveSettings(const Value& v) const;
+  mutable bool known_ = false; // the settings were read, or there are none
   std::wstring folder() const { return folder_; }
   /** For recorded runs. */
   std::wstring runs() const { return own_ + L"ghosts\\"; }
