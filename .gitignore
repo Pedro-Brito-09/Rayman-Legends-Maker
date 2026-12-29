@@ -1,0 +1,6 @@
+mod/out/
+dist/
+node_modules/
+relay/settings.json
+LevelEditor/
+*.ipk

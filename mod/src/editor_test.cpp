@@ -1,0 +1,129 @@
+// Test builds obey LevelEditor/test.txt: one command per line, run once, then the file is removed.
+#ifdef EDITOR_TEST
+bool testPlays = false, testKeys[256] = {};
+#include <mmdeviceapi.h>
+#include <audiopolicy.h>
+#include <cstdio>
+#include <deque>
+#include <sstream>
+#include "editor.h"
+struct Meter : IUnknown { virtual HRESULT WINAPI GetPeakValue(float* v) = 0; };  // IAudioMeterInformation, which this compiler only half knows
+void Editor::takeShot(IDirect3DDevice9* dev) {
+  if (!shot_.empty()) {
+    using Save = HRESULT(WINAPI*)(const char*, int, IDirect3DSurface9*, const PALETTEENTRY*, const RECT*);
+    static Save save = reinterpret_cast<Save>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("d3dx9_43.dll"), "D3DXSaveSurfaceToFileA")));
+    IDirect3DSurface9* s = nullptr; dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &s);
+    if (save && s) logf("shot %s %08lx", shot_.c_str(), save(shot_.c_str(), 1, s, nullptr, nullptr)); if (s) s->Release(); shot_.clear();
+  }
+}
+static bool watching;
+static void watch(IDirect3DDevice9* dev, const char* when) {
+  static IDirect3DSurface9 *small, *mem; static std::string seen; IDirect3DSurface9* b = nullptr; dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b);
+  if (!small) { dev->CreateRenderTarget(8, 8, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &small, nullptr); dev->CreateOffscreenPlainSurface(8, 8, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &mem, nullptr); }
+  int sum = 0; if (small && mem && b) { dev->StretchRect(b, nullptr, small, nullptr, D3DTEXF_LINEAR); dev->GetRenderTargetData(small, mem); D3DLOCKED_RECT r; if (SUCCEEDED(mem->LockRect(&r, nullptr, D3DLOCK_READONLY))) { for (int y = 0; y < 8; y++) for (int x = 0; x < 32; x++) sum += static_cast<uint8_t*>(r.pBits)[y * r.Pitch + x]; mem->UnlockRect(); } }
+  if (b) b->Release();
+  auto* f = static_cast<uint32_t*>(bridge::anything("uifadescreen")); char t[200]; snprintf(t, 200, "%s light %d fade %x%s", when, sum / 256 / 16 * 16, f ? f[3] : 0, bridge::views().c_str()); if (seen != t) { seen = t; logf("%s", t); }
+}
+void Editor::testCommands(IDirect3DDevice9* dev) {
+  if (watching) watch(dev, "w");
+  static std::deque<std::string> queue; static int hold; static DWORD until, last; DWORD now = GetTickCount();
+  if (now - last > 100) {
+    last = now; std::wstring file = folder_ + L"\\LevelEditor\\test.txt";
+    if (FILE* f = _wfopen(file.c_str(), L"rb")) { std::string all; char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f))) all.append(b, n); fclose(f); DeleteFileW(file.c_str()); std::istringstream lines(all); std::string line; while (std::getline(lines, line)) { if (!line.empty() && line.back() == '\r') line.pop_back(); queue.push_back(line); } }
+  }
+  if (benchFrame(dev) || measureFrame(dev) || monkeyFrame()) return;
+  if (hold > 0) { hold--; return; }
+  while (!queue.empty() && now >= until) {
+    std::istringstream w(queue.front()); std::string c; w >> c; if (c != "info" && c != "ready" && c != "end" && c != "walk") logf("> %s", queue.front().c_str()); queue.pop_front();
+    float x = 0, y = 0; if (c != "end") faking_ = true;
+    if (c == "shot") { w >> std::ws; std::getline(w, shot_); return; }
+    else if (c == "monkey") { std::string s; std::getline(w, s); monkeyStart(s); return; }
+    else if (c == "watch") watching = !watching;
+    else if (c == "speed") { w >> x; bridge::speed(x); }
+    else if (c == "hold") { bridge::Camera k; if (w >> k.x >> k.y >> k.z) bridge::holdCamera(k); else bridge::freeCamera(); }
+    else if (c == "gallery") { // every thing of a group, on shelves
+      w >> std::ws; float lift = 0; w >> lift >> std::ws; std::string g; std::getline(w, g); if (!ready()) continue;
+      Level l; l.name = "Gallery " + g; l.mood.sky = 0xff6a87a8; int n = 0; const Entry* floor = catalog_.named(g == "Ground" ? "Forge" : "Enchanted forest");
+      auto place = [&](const Entry& e, Vec2 at) { Item i = make(e, at); if (i.ground) { i.closed = true; i.points = {{at + Vec2{-4, 6}}, {at + Vec2{4, 6}}, {at + Vec2{4, 1}}, {at + Vec2{-4, 1}}}; } l.add(i); };
+      for (auto& e : catalog_.entries()) if (e.group == g) { Vec2 at{float(n % 7) * 13, -float(n / 7) * 13}; if (n % 7 == 0) { Item f = make(*floor, {}); f.points = {{at + Vec2{-7, 0}}, {at + Vec2{85, 0}}, {at + Vec2{85, -2}}, {at + Vec2{-7, -2}}}; l.add(f); } place(e, at + Vec2{0, lift}); n++; }
+      place(*catalog_.named("Start"), {-5, 2}); level_ = kept_ = l; page_ = Page::None; open_ = true; cam_ = {39, 6 - float((n - 1) / 7) * 6.5f, 62}; startEditing();
+    }
+    else if (c == "each") { // every picture of some scenery sets, a row per set: each <between> name|name
+      float by = 6; w >> by >> std::ws; std::string t; std::getline(w, t); if (!ready()) continue; std::istringstream names(t); std::string one; Level l; l.name = "Each"; l.mood.sky = 0xff6a87a8; int row = 0;
+      l.add(make(*catalog_.named("Start"), {-500, 500})); while (std::getline(names, one, '|')) { if (auto* e = catalog_.named(one.c_str())) for (int k = 0; k < std::max(1, e->pictures); k++) { Item i = make(*e, {float(k) * by, -float(row) * by}); i.z = 0; if (e->kind == Entry::Scenery) i.set("/AtlasIndex", k); l.add(i); } row++; }
+      level_ = kept_ = l; page_ = Page::None; open_ = true; startEditing();
+    }
+    else if (c == "bench") { w >> std::ws; std::string t; std::getline(w, t); if (!ready()) { logf("not ready"); continue; } benchStart(t); return; }
+    else if (c == "measure") { w >> std::ws; std::string t; std::getline(w, t); if (!ready()) { logf("not ready"); continue; } measureStart(t); return; }
+    else if (c == "pictures") wantPictures_ = true;
+    else if (c == "music") { w >> level_.music; }
+    else if (c == "prove") { level_.cleared = level_.fingerprint(); level_.time = 42; }
+    else if (c == "cost") { logf("cost: %.2f ms on average, %.2f at most, over %d frames", costN_ ? cost_ / costN_ : 0, costMost_, costN_); cost_ = costMost_ = 0; costN_ = 0; }
+    else if (c == "meter") { // the loudest the game's own output got since the last time it was asked
+      static Meter* m = [] { CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); IMMDeviceEnumerator* e = nullptr; IMMDevice* d = nullptr; void* q = nullptr; if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), reinterpret_cast<void**>(&e))) && SUCCEEDED(e->GetDefaultAudioEndpoint(eRender, eConsole, &d))) { IAudioSessionManager* all = nullptr; IAudioSessionControl* own = nullptr; if (SUCCEEDED(d->Activate(__uuidof(IAudioSessionManager), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&all))) && SUCCEEDED(all->GetAudioSessionControl(nullptr, 0, &own))) own->QueryInterface(GUID{0xc02216f6, 0x8c67, 0x4b5b, {0x9d, 0x00, 0xd0, 0x08, 0xe7, 0x3e, 0x00, 0x64}}, &q); } return static_cast<Meter*>(q); }();
+      static int left = 0; static float top = 0; if (!left) { w >> x; left = std::max(1, int(x * 60)); top = 0; } float v = 0; if (m) m->GetPeakValue(&v); top = std::max(top, v); if (--left) { queue.push_front("meter"); return; } logf("meter %.4f, effects volume %.2f, music %d", double(top), double(bridge::effectsVolume()), !bridge::musicMuted());
+    }
+    else if (c == "noise") { int k = 0; w >> k; sounds_.play(Sound(k)); }
+    else if (c == "late") { w >> x; late_ = size_t(x); }
+    else if (c == "taken") { // the run so far: how big, how it was recorded, and into which file of the ghosts
+      std::string to; w >> to; Replay r = stage_->race.taken(stage_->clock()); LARGE_INTEGER a, b, f; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a); std::string s = r.pack(); QueryPerformanceCounter(&b); logf("taken: %.2f s, %u tracks, %u bytes, %.0f a minute, packed in %.1f ms", r.ms / 1000., unsigned(r.tracks.size()), unsigned(s.size()), r.ms ? double(s.size()) * 60000 / r.ms : 0., double(b.QuadPart - a.QuadPart) * 1000 / double(f.QuadPart));
+      for (auto& t : r.tracks) logf("  track from %u, %u poses, %u values, costume %08x", t.start, unsigned(t.poses.size()), unsigned(t.knobs.size()), t.costume); if (!to.empty()) keepRun(to, r);
+    }
+    else if (c == "against") { std::string n, b; size_t most = 4; w >> n >> most; if (!most) most = 4; Replay r; if (Store::read(runFile(n), b) && Replay::unpack(b, r)) { if (r.tracks.size() > most) r.tracks.resize(most); logf("against %u ms", r.ms); raceWith(std::move(r), n); } else logf("no such run"); }
+    else if (c == "phantoms") { bridge::logPhantoms(); const Replay& r = stage_->race.rival(); for (auto& t : r.tracks) { size_t k = size_t(std::max(0., stage_->clock() * Replay::RATE - t.start)); if (k < t.poses.size()) logf("  should be at %.3f %.3f doing %08x", t.poses[k].x, t.poses[k].y, t.poses[k].action); } }
+    else if (c == "haul") { auto b = bridge::haul(); auto h = stage_->haul(); logf("haul: the game says %d lums, %d freed; this run %d lums, all %d", b.lums, b.freed, h.lums, h.all); }
+    else if (c == "visit") { std::string id; int p = 0; w >> id >> p; if (ready()) { connect(); fetchLevel(id, p != 0); } }
+    else if (c == "chosen") { std::string t; for (int i : chosen_) t += " " + std::to_string(i); logf("chosen:%s", t.c_str()); }
+    else if (c == "clock") logf("clock %.3f", double(stage_->playTime()));
+    else if (c == "won") { w >> x; if (detail_["id"].str() == level_.online) page_ = Page::Details; finishedOnline(level_.online, x, visitRev_); }
+    else if (c == "back") { backToGame(); }
+    else if (c == "open") { w >> std::ws; std::string t; std::getline(w, t); levels_ = store_.list(); for (auto& e : levels_) if (e.name == t && ready()) { openLevel(e.file); break; } }
+    else if (c == "sky") { unsigned v = 0, l = 0; w >> std::hex >> v >> l; level_.mood.sky = v | 0xff000000; if (l) level_.mood.light = l | 0xff000000; }
+    else if (c == "fx") { std::string k; float v = 0; w >> k >> v; auto& m = level_.mood; if (k == "glow") m.glow = v; if (k == "tv") m.oldTv = v != 0; if (k == "sat") m.saturation = v; if (k == "blur") m.blur = v; }
+    else if (c == "watchmusic") bridge::watchMusic();
+    else if (c == "again") bridge::musicAgain();
+    else if (c == "players") bridge::musicState();
+    else if (c == "musicvolume") { w >> x; bridge::musicVolume(x); }
+    else if (c == "shift") { std::string n; Vec2 d; w >> n >> d.x >> d.y; for (auto& o : bridge::objects()) if (o.name == n) bridge::move(o.at, o.pos + d, o.z, o.angle); }
+    else if (c == "who") { for (auto& o : bridge::objects()) if (o.name == "rayman") logf("rayman at %.2f %.2f", o.pos.x, o.pos.y); }
+    else if (c == "nodes") bridge::nodes();
+    else if (c == "walk") { // to the right with D until there
+      static bool going; static DWORD began; w >> x; float at = x; for (auto& o : bridge::objects()) if (o.name == "rayman") at = o.pos.x; testPlays = true; if (!going) { going = true; began = now; } bool on = at < x - .4f && now - began < 15000; testKeys[0x44] = on; if (on) { queue.push_front("walk " + std::to_string(x)); return; } going = false; logf("walked to %.2f", at);
+    }
+    else if (c == "press") { testPlays = true; for (bool& k : testKeys) k = false; std::string k; while (w >> k) testKeys[std::stoi(k, nullptr, 16) & 255] = true; } // keys to hold in the game, none lets go. Also works behind other windows
+    else if (c == "end") logf("END");
+    else if (c == "real") faking_ = false;
+    else if (c == "wait") { w >> x; until = now + DWORD(x * 1000); return; }
+    else if (c == "ready") { static DWORD since; if (!since) since = now; if (stage_ && stage_->state() != Stage::Editing && stage_->state() != Stage::Playing && now - since < 20000) { queue.push_front("ready"); hold = 5; return; } if (shooting_ && now - since < 170000) { queue.push_front("ready"); hold = 5; return; } since = 0; }
+    else if (c == "key") { std::string k; while (w >> k) { if (k == "ctrl") fake_.ctrl = true; else if (k == "shift") fake_.shift = true; else if (k == "alt") fake_.alt = true; else if (k == "reach") fake_.reach = true; else if (k == "up") fake_.reach = fake_.ctrl = fake_.shift = fake_.alt = false; else fake_.keys.push_back(k.size() == 1 ? k[0] : int(strtol(k.c_str(), nullptr, 16))); } hold = 1; return; }
+    else if (c == "type") { w >> std::ws; std::getline(w, fake_.typed); hold = 1; return; }
+    else if (c == "wheel") { w >> fake_.wheel; hold = 1; return; }
+    else if (c == "at" || c == "click" || c == "down" || c == "up" || c == "dbl" || c == "right") { // places in units of 1/720 of the height, or "w x y" in level metres
+      std::string a; if (w >> a) { if (a == "w") { w >> x >> y; Vec2 p = screen({x, y}); x = p.x; y = p.y; } else { x = strtof(a.c_str(), nullptr); w >> y; } fake_.x = x * ui_.s; fake_.y = y * ui_.s; }
+      if (c == "click" || c == "dbl") { queue.push_front("up"); queue.push_front("down"); if (c == "dbl") queue.push_front("double"); }
+      if (c == "down") fake_.down = fake_.pressed = true; if (c == "up") { fake_.down = false; fake_.released = true; }
+      if (c == "right") { fake_.rdown = fake_.rpressed = true; queue.push_front("rup"); }
+      hold = 1; return;
+    }
+    else if (c == "double") fake_.dbl = true;
+    else if (c == "rup") { fake_.rdown = false; hold = 1; return; }
+    else if (c == "do") { w >> std::ws; std::string t; std::getline(w, t); const Entry* e = catalog_.named(t.c_str()); if (!e) for (auto& k : catalog_.entries()) if (k.name == t) { e = &k; break; } if (e) usePalette(*e); else logf("no such thing"); }
+    else if (c == "preset") { w >> std::ws; std::string t; std::getline(w, t); if (auto* e = levelStyle()) readyPresets(*e); bool found = false; for (auto* v : {&own_, &ready_}) for (auto& p : *v) if (!found && p.name == t) { found = true; usePreset(p); break; } if (!found) logf("no such preset"); }
+    else if (c == "new") { int n = 0; w >> n >> std::ws; std::string t; std::getline(w, t); if (ready()) { open_ = true; newLevel(n, t); } }
+    else if (c == "import") { std::string s; w >> s; if (!ready()) continue; open_ = true; import_.open(folder_, {folder_ + L"\\patch_PC.ipk", s, "", true}); importing_ = true; }
+    else if (c == "imported") { bool done; { auto& s = import_.state(); std::lock_guard g(s.lock); done = s.done; if (done) logf("import: %d objects, %d ground %s", s.report.objects, s.report.grounds, s.error.c_str()); } if (done) openImport(); else { queue.push_front("imported"); hold = 5; return; } }
+    else if (c == "page") { int n = 0; w >> n; page_ = Page(n); levels_ = store_.list(); }
+    else if (c == "group") { w >> std::ws; std::getline(w, group_); }
+    else if (c == "cam") { w >> cam_.x >> cam_.y >> cam_.z; }
+    else if (c == "sel") { int id = 0; w >> id; select(id, false); }
+    else if (c == "set") { std::string k; w >> k; Item* i = only(); if (i) { if (k == "motion") { w >> i->motion.kind >> i->motion.to.x >> i->motion.to.y >> i->motion.seconds >> i->motion.offset >> i->motion.waits; } else if (k == "at") { w >> i->pos.x >> i->pos.y; } else if (k == "link") { int id = 0; w >> id; i->links.push_back(id); } else { w >> x; i->set(k, x); } } }
+    else if (c == "items") for (auto& i : level_.items) { Vec2 a{}, b{}; bool ok = stage_->box(i, a, b); logf("item %d %s%s at %.2f %.2f points %u live %d middle %.2f %.2f half %.2f %.2f", i.id, i.name.c_str(), selected(i.id) ? " [selected]" : "", i.centre().x, i.centre().y, unsigned(i.points.size()), ok, a.x, a.y, b.x, b.y); }
+    else if (c == "count") { int spawned = 0; for (auto& o : bridge::objects()) spawned += o.piece != nullptr; logf("count: %u objects, %d added", unsigned(bridge::objects().size()), spawned); }
+    else if (c == "info") logf("state %d open %d page %d tool %d items %u undo %u cam %g %g %g level %s message '%s'", int(stage_ ? stage_->state() : 0), open_, int(page_), int(tool_), unsigned(level_.items.size()), unsigned(undo_.size()), cam_.x, cam_.y, cam_.z, bridge::level().c_str(), message_.c_str());
+    else if (c == "list") { std::string f; w >> f; for (auto& o : bridge::objects()) if (f.empty() || o.name.find(f) != std::string::npos) logf("object %d '%s' at %.2f %.2f z %.2f angle %.2f scale %.2f %.2f flip %d box %.1f %.1f %.1f %.1f", int(o.kind), o.name.c_str(), o.pos.x, o.pos.y, o.z, o.angle, o.scale.x, o.scale.y, o.flip, o.lo.x, o.lo.y, o.hi.x, o.hi.y); }
+    else if (c == "cast") bridge::logCast();
+    else if (c == "load") { std::string p; w >> p; bridge::loadLevel(p); }
+    else logf("unknown command");
+  }
+}
+#endif

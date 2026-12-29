@@ -1,0 +1,11 @@
+{
+  "name": "rayman-legends-maker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node mod/build.mjs",
+    "install-mod": "node mod/build.mjs install",
+    "test": "node --test \"test/*.test.mjs\"",
+    "package": "node tools/package.mjs"
+  }
+}

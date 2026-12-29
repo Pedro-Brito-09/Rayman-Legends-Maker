@@ -1,0 +1,95 @@
+#include "level.h"
+#include <algorithm>
+
+Vec2 Item::centre() const {
+  if (!ground || points.empty()) return pos;
+  Vec2 lo = points[0].at, hi = lo;
+  for (auto& p : points) { lo = {std::min(lo.x, p.at.x), std::min(lo.y, p.at.y)}; hi = {std::max(hi.x, p.at.x), std::max(hi.y, p.at.y)}; }
+  return (lo + hi) * .5f;
+}
+void Item::shift(Vec2 by) { if (!ground) pos = pos + by; for (auto& p : points) p.at = p.at + by; }
+void Item::set(const std::string& path, Value v) { for (auto& [k, x] : settings) if (k == path) { x = std::move(v); return; } settings.emplace_back(path, std::move(v)); }
+
+namespace {
+/** Light glow. Up to 1.4.1 it was drawn like ground, though it only ever showed at its first point. */
+constexpr const char* GLOW = "world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_graph.isc#f114";
+Value pair(Vec2 v) { return Value::array({v.x, v.y}); }
+struct Bad { const char* why; };
+float number(const Value& v, float other, float lo = -100000, float hi = 100000) { float f = v.isNull() ? other : v.f(other); if (!(f >= lo && f <= hi)) throw Bad{"a number is out of range"}; return f; }
+Vec2 vec(const Value& v, Vec2 other) { return v.size() < 2 ? other : Vec2{number(v[0], 0), number(v[1], 0)}; }
+std::string text(const Value& v, size_t most) { std::string s = v.str().substr(0, most); for (char& c : s) if (uint8_t(c) < 32 || uint8_t(c) > 126) c = '?'; return s; }
+uint32_t colour(const Value& v, uint32_t other) { return v.isNumber() ? uint32_t(std::clamp(v.num(), 0., 16777215.)) | 0xff000000 : other; }
+}
+
+std::string Level::save() const {
+  Value list = Value::array();
+  for (auto& i : items) {
+    Value v = Value::object({{"id", i.id}, {"ref", i.ref}, {"name", i.name}});
+    if (i.ground) {
+      std::vector<Value> p; for (auto& q : i.points) p.push_back(q.edge ? Value::array({q.at.x, q.at.y, q.edge}) : pair(q.at));
+      v.at("points") = Value::array(std::move(p)); if (!i.closed) v.at("open") = true;
+    } else {
+      v.at("at") = pair(i.pos); if (i.angle != 0) v.at("angle") = i.angle; if (i.scale != Vec2{1, 1}) v.at("scale") = pair(i.scale); if (i.flip) v.at("flip") = true;
+    }
+    if (i.z != 0) v.at("z") = i.z;
+    if (!i.settings.empty()) { std::vector<Value::Member> m; for (auto& [k, x] : i.settings) m.emplace_back(k, x); v.at("set") = Value::object(std::move(m)); }
+    if (!i.links.empty()) { std::vector<Value> l(i.links.begin(), i.links.end()); v.at("links") = Value::array(std::move(l)); }
+    if (i.motion.kind) v.at("moves") = Value::object({{"kind", i.motion.kind}, {"to", pair(i.motion.to)}, {"seconds", i.motion.seconds}, {"offset", i.motion.offset}, {"waits", i.motion.waits}});
+    if (i.group) v.at("group") = i.group;
+    if (i.locked) v.at("locked") = true;
+    list.items().push_back(std::move(v));
+  }
+  const Mood& m = mood; Value look = Value::object({{"sky", m.sky & 0xffffff}, {"light", m.light & 0xffffff}, {"back", m.back & 0xffffff}, {"glow", m.glow}, {"saturation", m.saturation}, {"contrast", m.contrast}, {"brightness", m.brightness}, {"blur", m.blur},
+    {"oldTv", m.oldTv}, {"noise", m.noise}, {"fisheye", m.fisheye}, {"negative", m.negative}, {"mosaic", m.mosaic}});
+  auto lamp = [&](const char* k, uint32_t c, uint32_t plain) { if (c != plain) look.at(k) = c & 0xffffff; }; lamp("midLight", m.midLight, Mood::PLAIN); lamp("midBack", m.midBack, Mood::NONE); lamp("foreLight", m.foreLight, Mood::PLAIN); lamp("foreBack", m.foreBack, Mood::NONE);
+  // The goals lie with the look: the server keeps whatever is in there, and older versions of the mod skip it.
+  if (goals.cups()) look.at("bronze") = goals.bronze, look.at("silver") = goals.silver, look.at("gold") = goals.gold;
+  if (goals.teensies != 10) look.at("teensies") = goals.teensies; if (!goals.murphy) look.at("noMurphy") = 1; if (remix) look.at("remix") = 1;
+  Value v = Value::object({{"format", 1}, {"game", "Rayman Legends"}, {"name", name}, {"author", author}, {"about", about}, {"hard", hard}, {"online", online}, {"music", music}, {"cleared", cleared}, {"time", time},
+    {"mood", std::move(look)},
+    {"items", std::move(list)}});
+  if (lums >= 0) v.at("lums") = lums, v.at("all") = all;
+  return v.dump(true);
+}
+
+std::string Level::fingerprint() const {
+  Level l; l.items = items; l.goals.murphy = goals.murphy; for (auto& i : l.items) { i.name.clear(); i.group = 0; i.locked = false; }
+  uint64_t h = 14695981039346656037ull; for (char c : l.save()) h = (h ^ uint8_t(c)) * 1099511628211ull;
+  char t[20]; snprintf(t, 20, "%016llx", static_cast<unsigned long long>(h)); return t;
+}
+
+bool Level::load(const std::string& source, std::string& error) {
+  Value v; Level l;
+  if (source.size() > MOST) { error = "it is bigger than 8 MB"; return false; }
+  if (!Value::parse(source, v) || !v.isObject()) { error = "this is not a level file"; return false; }
+  if (v["format"].i() != 1) { error = "this level needs a newer version of the editor"; return false; }
+  try {
+    l.name = text(v["name"], 60); if (l.name.empty()) l.name = "Untitled"; l.author = text(v["author"], 40); l.about = text(v["about"], 300); l.hard = std::clamp(v["hard"].i(), 0, 5); l.online = text(v["online"], 40);
+    l.music = text(v["music"], 40); l.cleared = text(v["cleared"], 16); l.time = number(v["time"], 0, 0, 1e6f); l.lums = v["lums"].isNumber() ? int(number(v["lums"], 0, 0, 999999)) : -1; l.all = v["all"].truthy();
+    const Value& m = v["mood"]; Mood& d = l.mood;
+    d.sky = colour(m["sky"], d.sky); d.light = colour(m["light"], d.light); d.back = colour(m["back"], d.back); d.midLight = colour(m["midLight"], d.midLight); d.midBack = colour(m["midBack"], d.midBack); d.foreLight = colour(m["foreLight"], d.foreLight); d.foreBack = colour(m["foreBack"], d.foreBack);
+    d.glow = number(m["glow"], 0, 0, 5); d.saturation = number(m["saturation"], 1, 0, 5); d.contrast = number(m["contrast"], 0, -5, 5); d.brightness = number(m["brightness"], 0, -5, 5); d.blur = number(m["blur"], 0, 0, 20);
+    d.oldTv = m["oldTv"].truthy(); d.noise = m["noise"].truthy(); d.fisheye = m["fisheye"].truthy(); d.negative = m["negative"].truthy(); d.mosaic = m["mosaic"].truthy();
+    Goals& g = l.goals; g.bronze = int(number(m["bronze"], 150, 1, 99999)); g.silver = int(number(m["silver"], 300, 1, 99999)); g.gold = int(number(m["gold"], 600, 1, 99999)); g.teensies = int(number(m["teensies"], 10, 0, 999)); g.murphy = !m["noMurphy"].truthy(); g.tidy(); l.remix = m["remix"].truthy();
+    if (v["items"].items().size() > 5000) throw Bad{"it has more than 5,000 objects in it"};
+    for (auto& x : v["items"].items()) {
+      Item i; i.id = x["id"].i(); i.ref = text(x["ref"], 300); i.name = text(x["name"], 60);
+      if (i.id <= 0 || i.id > 1000000 || l.find(i.id)) throw Bad{"two objects share a number"};
+      if (i.ref.find('#') == std::string::npos) throw Bad{"it uses something unknown"};
+      if (x.find("points")) {
+        i.ground = true; i.closed = !x["open"].truthy();
+        for (auto& p : x["points"].items()) i.points.push_back({vec(p, {}), std::clamp(p[2].i(), 0, 4)});
+        if (i.points.size() < 2 || i.points.size() > 1000) throw Bad{"a piece of ground has too few or too many points"};
+      }
+      i.pos = vec(x["at"], {}); i.z = number(x["z"], 0, -1000, 1000); i.angle = number(x["angle"], 0, -1000, 1000); i.scale = vec(x["scale"], {1, 1}); if ((std::fabs(i.scale.x) > 201 || std::fabs(i.scale.y) > 201) && i.name == "Lum chain") i.scale = {1, 1}; /* 1.4.1 could stretch a lum chain without end */ i.flip = x["flip"].truthy();
+      if (i.ground && i.ref == GLOW) { i.ground = false; i.pos = i.points[0].at; i.points.clear(); i.closed = true; }
+      for (auto& [k, s] : x["set"].members()) if (i.settings.size() < 200 && !s.isObject() && !s.isArray()) i.settings.emplace_back(k.substr(0, 200), s);
+      for (auto& k : x["links"].items()) if (i.links.size() < 200) i.links.push_back(k.i());
+      const Value& q = x["moves"]; if (q.isObject()) i.motion = {std::clamp(q["kind"].i(), 0, 3), vec(q["to"], {8, 0}), number(q["seconds"], 3, .1f, 600), number(q["offset"], 0, 0, 1), q["waits"].truthy()};
+      i.group = std::max(0, x["group"].i()); i.locked = x["locked"].truthy();
+      l.nextId = std::max(l.nextId, i.id + 1); l.items.push_back(std::move(i));
+    }
+    for (auto& i : l.items) std::erase_if(i.links, [&](int id) { return !l.find(id) || id == i.id; });
+  } catch (const Bad& b) { error = std::string("the file is damaged: ") + b.why; return false; }
+  *this = std::move(l); return true;
+}

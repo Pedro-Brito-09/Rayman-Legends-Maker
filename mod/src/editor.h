@@ -1,0 +1,360 @@
+// The level editor: what the mouse and keys do, and the panels around it.
+#pragma once
+#include <memory>
+#include <optional>
+#include "doors.h"
+#include "online.h"
+#include "photo.h"
+#include "pictures.h"
+#include "stage.h"
+#include "import.h"
+#include "store.h"
+#include "ui.h"
+
+class Editor {
+public:
+  explicit Editor(const std::wstring& gameFolder);
+  bool open() const { return open_; }
+  bool wantsKeys() const { return open_; }
+  void frame(IDirect3DDevice9* dev, const Input& in, float clientW, float clientH);
+  void deviceLost() { ui_.release(); gfx_.release(); pictures_.release(); photos_.release(); dropper_.release(); }
+
+private:
+  enum class Tool { Select, Draw, Place, Link };
+  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello };
+  enum class Drag { None, Pan, Move, Box, Point, Turn, Size, Path, Chain, Rect, Resize, Orbit, Depth, Whole };
+  /** Which handles the selection has. Usual: the small ones for turning and resizing on its frame. The others: big ones for one job, also for several objects at once and for ground. */
+  enum class Grips { Usual, Move, Turn, Size };
+  enum Grip { NoGrip, Across, Upward, Middle, Ring };
+  struct Gizmo { Vec2 at; float z = 0, angle = 0, length = 0; const char* no = nullptr; /* why it has none */ Vec2 way(int grip) const { return (grip == Across ? Vec2{1, 0} : Vec2{0, 1}).turned(angle); } };
+  bool gizmo(Gizmo& g) const;
+  Grip gripAt(const Gizmo& g, Vec2 mouse) const;
+  void pullWhole(Vec2 w), drawGizmo(), gripBar(), setGrips(Grips g);
+  Vec2 middle() const; // of all that is selected
+  Grips grips_ = Grips::Usual; int grip_ = NoGrip; float pulled_ = 0; Gizmo held3_;
+  struct Bounds { Vec2 lo, hi; };
+
+  // editor.cpp: the level and the view on it
+  void step(IDirect3DDevice9* dev, const Input& in, float clientW, float clientH);
+  bool ready();
+  void toggle();
+  void welcome();           // the ways in from the game itself
+  void startEditing();
+  void backToGame();
+  void settle(Item& i);
+  Vec2 heart(const Item& i) const;                                  // from its place to the middle of what shows, for scenery whose picture stands beside its place
+  template <class F> void steady(Item& i, F change) { Vec2 was = heart(i); change(); i.pos = i.pos + was - heart(i); } // turns, mirrors or resizes it around that middle
+  bool floor(const Item& g) const;
+  std::vector<float> floors(float x) const;
+  void drop(); std::set<int> falling_;
+  void findStart();
+  void play(bool here);
+  static std::string clock(double seconds);  // like 1:02.345
+  Level themed(int theme);                 // a short level in one of the looks
+  void newLevel(int theme, const std::string& name);
+  bool openLevel(const std::wstring& file);
+  void save(bool copy = false);
+  void say(const std::string& s, bool bad = false) { message_ = s; messageBad_ = bad; messageTime_ = 4; messageAge_ = 0; ui_.noise(bad ? Sound::Bad : Sound::Toast); if (bad) logf("! %s", s.c_str()); }
+  void toast(float dt);
+  /** Big letters across the screen, with the time counting up, and paper flying. */
+  void cheer(const std::string& title, double time) { cheer_ = title; cheerTime_ = time; cheerAge_ = 0; }
+  void drawCheer(float dt);
+  bool countTeensies(float dt);
+  void teensyCount(int n, int of, float in, float hop);
+  float teensyIn_ = 0, teensyHop_ = 0; int teensySeen_ = 0;
+  void remember();
+  void undo(bool redo);
+  Vec2 world(float x, float y) const;
+  Vec2 screen(Vec2 w) const { return screen(w, cam_.depth); }
+  /** cam_ is the place the view turns around, at a depth of its own in the 3D view, and how far away from it the eye is. This is the eye itself.
+      The "main plane" of the sums here stands at that depth, so in the normal view it is the one the players are on. */
+  bridge::Camera eye() const;
+  /** Turns the view to the side, or straight again. */
+  void aside(bool on);
+  /** Where the handle is that moves the selected thing nearer or further away; false when that cannot be seen from here. */
+  bool depthHandle(Vec2& from, Vec2& to) const;
+  // Things behind or before the main plane are drawn smaller or bigger, and closer to or further from the middle of the view.
+  float deep(float z) const { float e = eye().z; return (e - cam_.depth) / std::max(1.f, e - z); }
+  Vec2 onto(Vec2 p, float z) const { bridge::Camera e = eye(); Vec2 c{e.x, e.y}; return c + (p - c) * deep(z); }        // where something at depth z shows, on the main plane
+  Vec2 under(Vec2 w, float z) const { bridge::Camera e = eye(); Vec2 c{e.x, e.y}; return c + (w - c) * (1 / deep(z)); }  // what is there at depth z, for a place on the main plane
+  Vec2 screen(Vec2 p, float z) const;
+  /** How far in front of the eye something is; less than nothing when it lies behind. */
+  float ahead(Vec2 p, float z) const;
+  /** A line at depth z, only the part that lies in front of the eye. */
+  void edge(Vec2 a, Vec2 b, float z, float width, uint32_t c);
+  float unit() const;                      // screen units per metre
+  Vec2 snap(Vec2 w) const;
+  /** The box around a thing, turned as it is. For ground, whose points are absolute, it stands upright. */
+  struct Box { Vec2 at, half; float angle; Vec2 point(float x, float y) const { return at + Vec2{half.x * x, half.y * y}.turned(angle); } }; // point: -1 to 1 in both directions
+  Box box(const Item& i) const; Box home(const Item& i) const;
+  Bounds bounds(const Item& i) const; // upright, around that
+  bool hits(const Item& i, Vec2 w, float& size) const;
+  int pick(Vec2 w, bool next);
+  bool reaching() const { return ui_.in.reach && !ui_.typing(); } // X held: locked objects can be clicked too, and come first
+  void keys();
+  void mouse();
+  void camera();
+  void look(Bounds b, float z = 0);
+  void overlay();
+  void drawItem(const Item& i, bool selected, bool hovered);
+  void arrow(Vec2 a, Vec2 b, uint32_t c, float width);
+  void outline(const Item& i, uint32_t c, float width);
+  Vec2 turner(const Box& b, float z) const; // the handle that turns it, on the screen
+  bool selected(int id) const;
+  void select(int id, bool add);
+  Item* only();
+  void eraseSelected();
+  void copy();
+  void paste();
+  void duplicate(); bool called(const Entry& e, const std::string& q) const; bool sprinkle(Vec2 w); std::vector<int> twins_; Vec2 twinsOf_; std::optional<Vec2> sprinkled_;
+  void group(bool on);
+  void align(int how);
+  /** Mirrors, turns or resizes all that is selected as if it were one thing. */
+  void whole(bool mirror, float turn, float size);
+  void alike(); float placedRow(float x, float y);
+  std::vector<Store::Entry> older_; void goLevelPage(); void olderRows(float x, float y, float w); void usedNow(const Entry& e); std::vector<const Entry*> lately() const; void pickUp(); int picture(const Item& i); void flick(int by); static int layer(const Item& i); bool tucked(const Item& i) const; void hiding(); void drawHidden(); void drawGoing(const Item& i, bool sel); // view.cpp
+  int veils_ = 0; std::set<int> veiled_; // hidden while editing: layers, one bit each, and single things
+
+  // presets.cpp: groups of things placed with one click
+  struct Preset { std::string name, tip; std::wstring file; std::vector<Item> items; };
+  const Entry* levelStyle() const;
+  void readyPresets(const Entry& style);
+  void readPresets();
+  void askPreset();
+  void presetPage(Rect r);
+  void usePreset(const Preset& p);
+  void moveStamp(Vec2 w);
+  void numberStamp();
+  void placeStamp();
+  float presetRows(float x, float y, const std::string& find);
+
+  void usePalette(const Entry& e);
+  Item make(const Entry& e, Vec2 at);
+  /** Its settings as they are on a thing just placed. */
+  void freshen(Item& i, const Entry& e);
+  void finishDrawing();
+  void cancel();
+  std::vector<std::string> problems();
+  /** How many Teensies a player can free: placed ones, and those that come with a cage. */
+  int teensies() { return int(teensyPlaces().size()); }
+  /** The same as the game counts them: two with one place are one. */
+  int teensiesToFree() { std::set<int> at; for (auto& [id, n] : teensyPlaces()) at.insert(n); return int(at.size()); }
+  bool holdsTeensy(const Item& i);
+  /** The place in the counter of each Teensy, by the object that is it or brings it. */
+  std::map<int, int> teensyPlaces();
+  void numberTeensies(const std::vector<int>& fresh); // gives new ones the places after the last
+  void roomFor(int teensies);                         // changes the counter, and moves the places along
+  void teensyRow(Item& i, float x, float& y, float w);
+  struct Doubt { std::string text; int id; }; std::vector<Doubt> doubts_; std::vector<Doubt> doubts(); // likely mistakes, which stop nobody from sharing
+
+  // panels.cpp
+  void topBar();
+  void palette();
+  void inspector();
+  void inspectGround(Item& i, float x, float& y, float w);
+  void inspectObject(Item& i, float x, float& y, float w);
+  void inspectMotion(Item& i, float x, float& y, float w);
+  void inspectLinks(Item& i, float x, float& y, float w);
+  void inspectSettings(Item& i, float x, float& y, float w);
+  // friendly.cpp: rows with a name, a number and a way back to normal
+  bool field(Item& i, const char* path, const char* name, const char* tip, float x, float& y, float w, float per, float lo, float hi, const char* format = "%.2f");
+  int amount(const std::string& id, const std::string& name, const std::string& tip, float x, float& y, float w, float& v, float per, float lo, float hi, const char* format, bool changed = false); // 1: it changes, 2: back to normal
+  bool undone(const std::string& id, float x, float y);
+  int choose(const std::string& id, float x, float& y, float w, std::initializer_list<const char*> names, int now, const char* tip = nullptr); // the one just clicked, or -1
+  void depthButtons(float& z, float x, float& y, float w);
+  std::string placeOf(const Item& i, const std::string& path); // where this thing keeps a setting, or empty
+  float valueOf(const Item& i, const std::string& path);
+  static void unset(Item& i, const std::string& path) { std::erase_if(i.settings, [&](auto& s) { return s.first == path; }); }
+  bool triggered(int id) const;            // something is linked to it
+  void inspectBehaviour(Item& i, float x, float& y, float w);
+  void allSettings(Item& i, float x, float& y, float w);
+  void effects(const Item& i);
+
+  // dress.cpp: scenery along the top of a ground
+  struct Rooting { int id; Vec2 at; float waited; };
+  std::map<int, std::vector<int>> dressed_; std::vector<Rooting> rooting_;
+  bool dresses(const Item& g) const, dressed(int ground) const; void dress(int ground), undress(int ground), root(float dt); enum class Foot { Unknown, Other, Down }; Foot foot(Item& i, float y); bool stands(const Item& i) const; std::set<int> rooted_;
+
+  // trail.cpp: where players went in the last test
+  struct Pace { Vec2 at; bool jump; int still; };
+  std::map<std::string, std::vector<Pace>> steps_; std::vector<Vec2> ends_; std::set<std::string> mourned_; float stepTime_ = 0; bool following_ = false, showWay_ = true;
+  void follow(float dt), drawTrail();
+  void drawReach(); // reach.cpp: how far players jump from the mouse
+  /** For another level: nothing of the last one can be undone or shown. */
+  void forget() { undo_.clear(); redo_.clear(); steps_.clear(); ends_.clear(); dressed_.clear(); rooting_.clear(); veils_ = 0; veiled_.clear(); guest_ = false; }
+
+  // chain.cpp: the curve a root grows or a lum chain flies along
+  /** `at`, `way`: the path's points and how it leaves them, seen from the thing. `line`: the path in the level. `need`: how long it has to be for the space between the lums. `lums`: none for a root. */
+  struct Chain { std::vector<Vec2> at, way, line; int lums = 0, groups = 1; float space = 0, gap = 0, need = 0, length = 0; bool rope = false; int tied = 0; /* to this thing */ int handles() const { return tied ? 1 : int(at.size()) + (at.size() == 2 && !rope); } };
+  bool chain(const Item& i, Chain& c);
+  static Vec2 place(const Item& i, Vec2 p);
+  static Vec2 unplace(const Item& i, Vec2 w);
+  void setPath(Item& i, const Chain& c);
+  void lengthen(Item& i, float length);
+  /** Point `k` of the path. One past the last is the middle, which bends it. */
+  Vec2 chainHandle(const Item& i, const Chain& c, int k) const;
+  void pullChain(Item& i, const Item& before, int k, Vec2 w);
+  bool addPathPoint(Item& i, Vec2 w, float reach);
+  bool dropPathPoint(Item& i, int k);
+  void drawChain(const Item& i, bool sel);
+  void statusBar();
+  void pages();
+  void page(Rect r);
+  bool importReport(Rect r);
+  void importPage(Rect r), openImport(), levelsPage(Rect r);
+  // pause.cpp
+  void pauseMenu(), leaveEditor(), pausePage(Rect r), settingsPage(Rect r);
+  int pauseAt_ = 0; float pauseX_ = 0, pauseY_ = 0;
+  // browse.cpp
+  void browsePage(Rect r), onlineList(Rect r, float y); // onlineList: the shared levels from `y` down, and what is under them
+  bool mineShown() const { return sort_ == 3; }         // the player's own shared levels, under "My levels"
+  void goBrowse(), goLevels(bool shared), backToList(); // the first page; the player's levels, on this PC or shared; whichever of the two a shared level was opened from
+  void detailsPage(Rect r);                // one shared level: report it, hide it, and what moderators can do
+  void hiddenPage(Rect r);
+  void picture(const Value& l, Rect r, Rect inside); // a shared level, small; cut off at `inside`
+  bool hiddenHere(const Value& l) const;   // this player does not want to see it
+  void hide(const char* list, const std::string& key, const std::string& name);
+  void judge(const std::string& act);
+  void leaveFor(std::function<void()> go); // asks first when changes would be lost
+  void connect();
+  void fetchList();
+  void fetchLevel(const std::string& id, bool playNow);
+  bool mineOnline(const std::string& id) const;
+  static bool canEdit(const Value& l) { return l["mine"].truthy() || !l.find("remix") || l["remix"].truthy(); } // an older server does not say; then the level itself does
+  void endVisit();
+  bool editing() const;                    // a level of ours, or one we may change, is open
+  void share();
+  void send(const std::string& photo);
+  // account.cpp
+  void readAccount();
+  void forgetAccount();
+  bool needsAccount(int status);
+  void startLink();
+  bool offered_ = false; void helloPage(Rect r); // once per start, for somebody who has not linked Discord
+  void openLink(), openWeb(const std::string& url), discordButton(Rect page);
+  void watchLink();
+  void learnTimes(const Value& v), forgetTime(const std::string& id, const Value& off);
+  void syncTimes();
+  struct Best { double time = 0; int rev = 0, vote = 0; }; // vote: how many skulls they gave it
+  Best bestOf(const std::string& id) const; // this player's best time on a shared level, and on which version of it
+  void keepBest(const std::string& id, Best b);
+  void finishedOnline(const std::string& id, float seconds, int rev, const Replay& run = {}, Stage::Haul haul = {});
+  // Beside the best time there are two more bests for each level: the fastest with every Teensy, and the most lums, where the time decides between equals.
+  enum List { Fastest, AllTeensies, MostLums }; enum Better { NewTime = 1, NewAll = 2, NewLums = 4 };
+  struct Special { double time = 0; int rev = 0, lums = 0; };
+  Special specialOf(const std::string& id, List list) const;
+  void keepSpecial(const std::string& id, List list, const Special& s);
+  int noteSpecials(const std::string& id, double time, int rev, Stage::Haul haul); // which of the two got better
+  void sendSpecials(const std::string& id, std::function<void()> done = {});
+  void learnSpecials(const std::string& id, const Value& v);
+  void fetchTimes(const std::string& id, int tell = 0);
+  void openDetails(const Value& l);
+  void leaderboard(Rect r);
+  // rival.cpp
+  struct Rival { std::string who, name; };
+  std::wstring runFile(const std::string& name) const;
+  bool keepRun(const std::string& name, const Replay& run);
+  void owe(const std::string& id, int rev), sendRun(const std::string& id, std::function<void(int status)> done), sendUnsent();
+  void raceNobody(), raceWith(Replay run, const std::string& name), sayRival();
+  void fetchRun(const std::string& id, const std::string& who, const std::string& name, std::function<void()> failed = {});
+  void chooseRival(const std::string& id);
+  int raceMode() const; // 0 nobody, 1 one's own best, 2 the fastest
+  void raceButton(Rect r);
+  Rival pick_; int raceAsk_ = 0; uint32_t rivalMs_ = 0; std::string rivalName_; bool ghosts_ = false, categories_ = false, sendingRuns_ = false; List list_ = Fastest; // pick_: whom to race the next time, in place of the usual. rivalName_: empty for the player's own. ghosts_: the server keeps runs
+  // skulls.cpp
+  int skulls(const std::string& id, float x, float y, float size, int n);
+  void skull(Rect r);
+  /** A small picture of the game in place of a word, the number after it, and the word when the mouse is on it. Returns where the next one goes. */
+  enum class Mark { Plays, Likes, Teensies, Objects, Time, Best, Bronze, Silver, Gold, Lums }; void mark(Mark m, Rect r);
+  float fact(Mark m, const std::string& number, float x, float y, float size, uint32_t color, const std::string& tip);
+  static std::string amount(int n, const char* one, const char* more) { return std::to_string(n) + " " + (n == 1 ? one : more); }
+  float difficulty(const Value& l, float x, float y, float w);
+  void rate(const std::string& act, int n, bool again = false), ratePage(Rect r);
+  std::string skullOver_; bool skullsOn_ = false; int only_ = 0; // skullsOn_: the server knows difficulties. only_: the list shows only levels with that many
+  void linkPage(Rect r);
+  void accountPage(Rect r);
+  // One player (profile.cpp).
+  struct Step { Page page; Value about; };
+  void follow();
+  void goBack();
+  void nameLink(const std::string& id, const std::string& who, const std::string& text, float x, float y, float w, float size, uint32_t colour, float align = 0);
+  void openProfile(const std::string& who);
+  void fetchProfile(const std::string& who);
+  void showProfile(const Value& v);
+  void face(const Value& p, float x, float y, float radius);
+  void profilePage(Rect r);
+  // studio.cpp
+  void startPictures(IDirect3DDevice9* dev);
+  void shootNext(IDirect3DDevice9* dev);
+  void shootLook(IDirect3DDevice9* dev);
+  std::wstring lookFile(int theme) const;
+  const Texture* lookPicture(int theme);
+  bool picturesMissing();                  // of the objects or of the looks
+  void stopPictures(bool keep);
+  void newPage(Rect r);
+  void moodPage(Rect r);
+  void helpPage(Rect r);
+  void levelPage(Rect r);
+#ifdef EDITOR_TEST
+  void testCommands(IDirect3DDevice9* dev);
+  void benchStart(const std::string& line); bool benchFrame(IDirect3DDevice9* dev); void measureStart(const std::string& line); bool measureFrame(IDirect3DDevice9* dev); /* bench_test.cpp */ void monkeyStart(const std::string& line); bool monkeyFrame(); // monkey_test.cpp
+  void takeShot(IDirect3DDevice9* dev);
+  std::string shot_; double cost_ = 0, costMost_ = 0; int costN_ = 0;
+  Input fake_; bool faking_ = false; float cw_ = 1, ch_ = 1;
+#endif
+
+  std::wstring folder_;
+  GameFiles files_;
+  Gfx gfx_;
+  Sounds sounds_;
+  Ui ui_;
+  Store store_;
+  Catalog catalog_;
+  std::unique_ptr<Cook> cook_;
+  std::unique_ptr<Stage> stage_;
+  bool open_ = false;
+  Doors doors_;
+  std::string home_;                       // where the game was before the editor took over
+  LARGE_INTEGER last_{};
+
+  Level level_, kept_;                     // kept_: as of the last undo step
+  std::vector<Level> undo_, redo_;
+  std::vector<int> chosen_, keptChosen_;
+  std::wstring file_; bool dirty_ = false; float sinceSave_ = 0;
+  Value settings_;
+
+  bridge::Camera cam_{0, 0, 30};
+  Tool tool_ = Tool::Select;
+  Page page_ = Page::Browse, asked_ = Page::Browse; // asked_: where a yes or no question came from
+  Drag drag_ = Drag::None;
+  Vec2 from_, last_w_; float fromX_ = 0, fromY_ = 0; bool moved_ = false, addPick_ = false; int handle_ = 0, clicked_ = 0; Level before_;
+  int hover_ = 0, hoverPoint_ = -1, point_ = -1;
+  std::optional<Item> ghost_;              // what is about to be placed or being drawn
+  std::vector<Item> stamp_, saving_; std::string stampName_, readyFor_; std::vector<Preset> own_, ready_; // stamp_: the preset about to be placed. saving_: what goes into a new one. ready_: those that come with the editor, in the style `readyFor_`
+  const Entry* brush_ = nullptr; bool restyle_ = false;
+  bool snap_ = true, grid_ = true, gridList_ = false; int lit_ = 1; /* whose light the mood page shows */ float step_ = 1; // gridList_: the list under the Grid button is open
+  void showGrid(bool on); void gridList();
+
+  std::string group_ = "Ground", search_, settingSearch_, newName_; int theme_ = 0; bool advanced_ = false, showSettings_ = false, songs_ = false;
+  std::wstring confirmFile_; std::string confirmText_; std::function<void()> confirm_, other_; // other_: what "No" does when that is more than staying; there is a third button then
+  std::string message_; bool messageBad_ = false; float messageTime_ = 0, messageAge_ = 0;
+  std::string cheer_; double cheerTime_ = 0; float cheerAge_ = 0;
+  std::vector<bridge::Camera> held_; size_t late_ = 1; // cameras given to the game, the newest last. Its picture is this many behind
+  std::optional<bridge::Camera> glide_;    // where the view is going
+  bool solid_ = false; float turnTo_ = 0, tiltTo_ = 0, grabTurn_ = 0, grabTilt_ = 0; // the view from the side, and where it turns to
+  float zoomTo_ = 0; Vec2 zoomAt_;
+  std::vector<int> marked_; float markAge_ = 9, grow_ = 0; // the selection's frame closes in on it
+  Page shownPage_ = Page::None;
+  std::vector<std::string> problems_; float checked_ = 0;
+  std::vector<Store::Entry> levels_;
+  Pictures pictures_; bool wantPictures_ = false, shooting_ = false; Level studio_; std::vector<std::pair<int, std::string>> shots_; DWORD cameAt_ = 0; bridge::Camera camWas_; size_t shot_n_ = 0, shotsOnce_ = 0; DWORD shotAt_ = 0; int shotFrames_ = 0, shotStep_ = 0; bool shootObjects_ = false; int look_n_ = 0, looksThere_ = -1; DWORD lookSince_ = 0;
+  Online online_;
+  std::string server_, find_, listNote_; Value listed_, detail_, times_; std::string timesOf_, timesNote_; bool tools_ = false; int visitRev_ = 0; Photos photos_; Dropper dropper_; bool sharing_ = false; bool moderator_ = false; int sort_ = 0, sortWas_ = 0, listPage_ = 0, listAsk_ = 0; float listWait_ = -1;
+  std::string who_, accountOf_, maker_; bool accounts_ = false, synced_ = false; // the linked Discord name, for the server in `accountOf_`; whether that server has accounts
+  Value profile_; std::string profileNote_, me_; float profileAt_ = -9; int profileAsk_ = 0; bool profiles_ = false, backwards_ = false; std::vector<Step> trail_; // me_: what others know this player by; profiles_: whether the server has them; trail_: pages to go back to
+  ImportJob import_; std::string importFind_; bool importing_ = false; // importing_: one scene was chosen, and its report is shown
+  std::string link_, linkCode_; DWORD linkNext_ = 0; int linkAsk_ = 0; Page linkFrom_ = Page::Browse;
+  bool fromHere_ = false;                  // playing from the cursor, not from the start
+  bool guest_ = false;                     // the open level is one that its maker does not let others change
+  bool visiting_ = false;                  // playing someone's level from the browser
+};

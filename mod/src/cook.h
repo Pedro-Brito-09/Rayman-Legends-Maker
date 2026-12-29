@@ -1,0 +1,71 @@
+// Turns a level into scene files the game can load.
+#pragma once
+#include "catalog.h"
+#include "level.h"
+
+class Cook {
+public:
+  explicit Cook(Catalog& c) : catalog_(c) {}
+  /** Name the game knows a thing by. */
+  /** Which place in the counter a Teensy has. Cages keep it too, for the one that comes with them. */
+  static constexpr const char* PLACE = "2fba13a8/prisonerIndexType";
+  static constexpr int lastPlace(int room) { return room == 3 || room == 10 ? 9 : 998; } // the game's own counter has ten
+  /** The places of all Teensies: those chosen, and for the others (-1) the first free ones from left to right. Counters for 3 use the last three places. */
+  static std::vector<int> places(int room, const std::vector<std::pair<float, int>>& all);
+  static int firstPlace(int room) { return room == 3 ? 7 : 0; }
+  static std::string liveName(int id) { return "le_" + std::to_string(id); }
+  /** The number in such a name, or 0. */
+  static int idOf(const std::string& name);
+  /** The whole level; its sky and light are called `mood`_sky and so on. For playing, moving things move and links work; for editing, everything stays put. Play begins at `from`, if given. */
+  bool level(const Level& l, bool play, const Vec2* from, Bytes& out, const std::string& mood = "level");
+  /** A scene with only this thing in it, for adding it to the running level. */
+  bool piece(const Item& i, const std::string& name, Bytes& out);
+  /** A scene with sky, light and picture effects, called name_sky and so on. */
+  bool mood(const Mood& m, const std::string& name, Bytes& out);
+  /** What the thing looks like in a scene file; null if the game has no such thing. */
+  Value thing(const Item& i);
+  /** The value at "component/field/field" of a stock thing, or null. A path starting with "/" means the thing itself. */
+  /** The setting that holds the curve of a root or lum chain: "x,y,tangent x,tangent y" for each point, with ";" between them, seen from the thing. */
+  static constexpr const char* PATH = "760b164e/path"; static constexpr size_t PATH_MOST = 11; // as text it has to stay below the 300 characters the server takes
+  /** Whether a thing stays where it was made until it is made again, like the lums of a chain. */
+  /** Whether the game shows a thing right after it is moved, turned or resized in place: 0 yes, 1 nobody checked, 2 no, its picture stays behind and it has to be made anew. */
+  int stays(const Item& i);
+  bool rooted(const Item& i) { if (const Entry* q = catalog_.find(i.ref); q && rope(q->file)) return true; const Value* e = catalog_.example(i.ref); if (e && !i.ground) for (auto& c : (*e)["COMPONENTS"].items()) if (c["$class"].str() == "7a3f8663") return true; return false; }
+  /** Things that wait to be set off: 0 if a player has to touch them, else how close one has to come when nothing is linked to them. -1 for all others. */
+  static float wakes(const std::string& file);
+  /** The area where that happens. */
+  bool wakeArea(const Item& i, Vec2& at, Vec2& size, const Level* in = nullptr);
+  /** What a thing does without links, in words; with a "!" in front when it needs one. Null for most. */
+  static const char* alone(const std::string& file);
+  /** Ropes that are tied to something at their other end. Alone, they are tied to a point of the air. */
+  /** True for things only Murphy can work. */
+  static bool forMurphy(const std::string& file);
+  bool digs(const std::string& ref) const { const Entry* q = catalog_.find(ref); return q && q->dig(); }
+  static Vec2 digs(const Item& i);
+  static bool rope(const std::string& file) { return file.find("chainrope_attach") != std::string::npos || file.find("/splitrope_drc_cut") != std::string::npos; }
+  /** Where that end is, seen from the thing: its own setting, or as such ropes usually hang. */
+  static Vec2 ropeEnd(const Item& i, const std::string& file) { std::vector<Vec2> at, way; if (const Value* s = i.setting(PATH); s && readPath(s->str(), at, way)) return at.back(); return file.find("zipline") != std::string::npos ? Vec2{10, -2} : Vec2{0, -6}; }
+  static bool readPath(const std::string& text, std::vector<Vec2>& at, std::vector<Vec2>& way);
+  /** The curve a stock thing has. */
+  static void pathOf(const Value& thing, std::vector<Vec2>& at, std::vector<Vec2>& way);
+  /** The biggest number a setting may be given where the stock thing has `stock`. Levels come from strangers, and the game believes whatever it is told. */
+  static double most(double stock);
+  static const Value* peek(const Value& thing, const std::string& where);
+  const std::string& error() const { return error_; }
+  /** The things left out of the last level because the game files do not have them. */
+  const std::vector<int>& missing() const { return missing_; }
+  /** How many Teensies there are to free in the level last made for playing. */
+  int teensies() const { return teensies_; }
+
+private:
+  Value actor(const char* ref, const std::string& name, Vec2 at, float z = 0);
+  Value mover(const Item& i);
+  Value ropePoint(Value& t, const Item& i, const std::string& name);
+  static int countTeensies(const Level& l, std::vector<Value>& actors);
+  bool addMood(const Mood& m, const std::string& name, std::vector<Value>& actors);
+  bool finish(const Value& scene, Bytes& out);
+  Catalog& catalog_;
+  int teensies_ = 0;
+  std::string error_, point_;
+  std::vector<int> missing_;
+};

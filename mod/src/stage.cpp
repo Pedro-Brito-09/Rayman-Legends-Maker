@@ -1,0 +1,191 @@
+#include "stage.h"
+#include <algorithm>
+#include <set>
+#include <cmath>
+
+namespace {
+constexpr const char* DIR = "world/leveleditor/";
+constexpr DWORD FADE = 350; constexpr int FADE_FRAMES = 40; // from the end of the loading screen until the level is fully visible; both, as the game slows down behind other windows
+
+/** The parts of an item that show while editing. */
+bool looksSame(const Item& a, const Item& b) { return a.ref == b.ref && a.closed == b.closed && a.settings == b.settings && a.ground == b.ground; }
+}
+
+Stage::Stage(Cook& cook, std::wstring folder) : cook_(cook), folder_(folder + L"\\cache\\itf_cooked\\pc\\world\\leveleditor\\") {
+  std::wstring at = folder; for (const wchar_t* p : {L"\\cache", L"\\itf_cooked", L"\\pc", L"\\world", L"\\leveleditor"}) { at += p; CreateDirectoryW(at.c_str(), nullptr); }
+  WIN32_FIND_DATAW f; HANDLE h = FindFirstFileW((folder_ + L"le_*.isc.ckd").c_str(), &f); // leftovers of the last session
+  if (h != INVALID_HANDLE_VALUE) { do DeleteFileW((folder_ + f.cFileName).c_str()); while (FindNextFileW(h, &f)); FindClose(h); }
+}
+bool Stage::write(const char* name, const Bytes& b) {
+  FILE* f = _wfopen((folder_ + std::wstring(name, name + strlen(name)) + L".isc.ckd").c_str(), L"wb");
+  bool ok = f && fwrite(b.data(), 1, b.size(), f) == b.size(); if (f) ok &= fclose(f) == 0;
+  if (!ok) error_ = "Cannot write into the game folder"; return ok;
+}
+void Stage::sweep() {
+  std::set<std::string> wanted; for (auto& [id, v] : live_) { wanted.insert(v.name); if (!v.coming.empty()) wanted.insert(v.coming); }
+  std::set<void*> done;
+  for (auto& o : bridge::objects()) {
+    if (!o.piece || gone_.count(o.name)) continue;
+    if (o.name.rfind("le_", 0) == 0 && o.name.find('v') == std::string::npos) continue; // part of the level file itself, like ground on a moving platform
+    bool thing = o.name.rfind("le_", 0) == 0 && !wanted.count(o.name), mood = o.name.rfind("level", 0) == 0 && o.name.rfind(moodName_ + "_", 0) != 0 && (moodNext_.empty() || o.name.rfind(moodNext_ + "_", 0) != 0);
+    if (!thing && !mood) continue;
+    gone_.insert(o.name); if (done.insert(o.piece).second) bridge::remove(o.piece);
+  }
+}
+void Stage::endRace() { for (int k = 0; k < 300 && !race.stop(); k++) ::Sleep(1); }
+bool Stage::load(const Level& l, bool play, const Vec2* from) {
+  Bytes b; std::string name = (play ? "le_play" : "le_edit") + std::to_string(++serial_ % 2);
+  std::string mood = "level" + std::to_string(serial_); // tells this load from the one before, which may still be showing
+  if (!cook_.level(l, play, from, b, mood)) { error_ = cook_.error(); return false; }
+  if (!write(name.c_str(), b)) return false;
+  endRace(); bridge::still(false); bridge::allowSaving(false);
+  for (auto& [id, v] : live_) if (v.piece) for (void* p : v.parts) bridge::remove(p);
+  live_.clear(); moodName_ = mood; moodNext_.clear(); sweep();
+  file_ = DIR + name + ".isc"; loads_ = bridge::loads(); bridge::stayIn(file_);
+  bridge::goals(l.goals.bronze, l.goals.silver, l.goals.gold, play ? l.goals.teensies : -1); bridge::loadLevel(file_);
+  live_.clear(); partOf_.clear(); ready_ = 0; began_ = last_ = GetTickCount(); sawLoading_ = false; finished_ = false; playTime_ = 0; mood_ = l.mood;
+  placed_ = false; if (!play) for (auto& i : l.items) { Live v; v.shown = i; v.name = Cook::liveName(i.id); live_[i.id] = std::move(v); }
+  return true;
+}
+bool Stage::edit(const Level& l) { if (!load(l, false, nullptr)) return false; state_ = Loading; return true; }
+/** The game starts from nothing with every level. Should it not, what is left of an earlier run does not count. After the exit was reached, the most seen counts: the game takes everything away again once it has added it up. */
+void Stage::count(bool running) {
+  const bridge::Haul h = bridge::haul(); if (h.lums < before_.lums) before_.lums = 0; if (h.freed < before_.freed) before_.freed = 0; if (!running) return;
+  const bridge::Haul now{h.lums - before_.lums, h.freed - before_.freed}; if (reached_) got_ = {std::max(got_.lums, now.lums), std::max(got_.freed, now.freed)}; else got_ = now;
+}
+bool Stage::play(const Level& l, const Vec2* from, std::vector<int> exits) { exits_.clear(); for (int id : exits) exits_.push_back(Cook::liveName(id)); reached_ = there_ = sure_ = again_ = false; if (!load(l, true, from)) return false; teensies_ = cook_.teensies(); got_ = {}; before_ = bridge::haul(); state_ = Starting; bridge::freeCamera(); return true; }
+void Stage::leave() { endRace(); state_ = Off; live_.clear(); partOf_.clear(); moodName_ = "level"; moodNext_.clear(); sweep(); bridge::still(false); bridge::freeCamera(); bridge::stayIn(""); }
+
+bool Stage::measured(const Item& i) const { auto s = shapes_.find(i.id); return state_ == Editing && s != shapes_.end() && s->second.ref == i.ref && s->second.settings == i.settings; }
+bool Stage::box(const Item& i, Vec2& mid, Vec2& half) const {
+  auto s = shapes_.find(i.id); if (s == shapes_.end() || s->second.ref != i.ref) return false;
+  Vec2 k{std::fabs(i.scale.x), std::fabs(i.scale.y)}; mid = {s->second.mid.x * k.x * (i.flip ? -1.f : 1.f), s->second.mid.y * k.y}; half = {s->second.half.x * k.x, s->second.half.y * k.y}; return true;
+}
+Vec2 Stage::drift(const Item& i) const { auto v = live_.find(i.id); return state_ == Editing && v != live_.end() && v->second.at ? v->second.drift : Vec2{}; }
+void Stage::learn(const Item& i, const bridge::Object& o) {
+  Vec2 size = o.hi - o.lo, k{std::fabs(o.scale.x), std::fabs(o.scale.y)}; if (i.ground || !(size.x >= 0 && size.y >= 0 && size.x < 400 && size.y < 400) || k.x < .001f || k.y < .001f) return;
+  float quarter = std::round(o.angle / 1.5707963f), off = std::fabs(o.angle - quarter * 1.5707963f); bool straight = off < .005f; Shape& s = shapes_[i.id]; if (s.ref != i.ref || s.settings != i.settings) s = {i.ref, i.settings, {}, {}, false};
+  if (!straight && s.sure) return; // turning does not change what it is
+  Vec2 half = size * .5f, mid = ((o.lo + o.hi) * .5f - o.pos).turned(-o.angle); float c = std::fabs(std::cos(o.angle)), n = std::fabs(std::sin(o.angle)), d = c * c - n * n;
+  if (straight) { if (int(quarter) % 2) std::swap(half.x, half.y); }
+  else if (std::fabs(d) > .35f) half = {std::clamp((half.x * c - half.y * n) / d, .1f, half.x / c), std::clamp((half.y * c - half.x * n) / d, .1f, half.y / c)};
+  else { float all = (half.x + half.y) / 2 / (c + n); half = {all, all}; } // around 45 degrees every shape gives nearly the same box
+  s.mid = {mid.x / k.x * (o.flip ? -1.f : 1.f), mid.y / k.y}; s.half = {half.x / k.x, half.y / k.y}; s.sure = straight;
+}
+
+void Stage::drop(const std::string& name, void* at, void* piece, const std::vector<void*>& parts) {
+  gone_.insert(name);
+  for (void* p : parts) { bridge::remove(p); partOf_.erase(p); }
+  if (piece) bridge::remove(piece); else if (at) bridge::remove(at);
+}
+void Stage::respawn(Live& v, const Item& i) {
+  std::string name = Cook::liveName(i.id) + "v" + std::to_string(++serial_); Bytes b;
+  v.since = GetTickCount(); v.comingItem = i; v.failed = v.stale = false;
+  if (!cook_.piece(i, name, b)) { v.shown = i; v.failed = true; logf("cannot make %s: %s", i.ref.c_str(), cook_.error().c_str()); return; } // e.g. an outline without area
+  if (!write(name.c_str(), b) || !bridge::spawn(DIR + name + ".isc")) return;
+  v.coming = name;
+}
+void Stage::moved(Live& v, const Item& i) {
+  if (i.ground) {
+    bool sameCount = i.points.size() == v.shown.points.size(), edges = sameCount;
+    for (size_t k = 0; sameCount && k < i.points.size(); k++) edges &= i.points[k].edge == v.shown.points[k].edge;
+    if (!sameCount || !edges) return respawn(v, i);
+    if (i.points != v.shown.points) {
+      std::vector<Vec2> p; for (auto& q : i.points) p.push_back(q.at);
+      if (!bridge::reshape(v.at, p, i.closed)) return respawn(v, i);
+    }
+    if (i.z != v.shown.z) bridge::moveDepth(v.at, i.z);
+  } else {
+    if (i.scale != v.shown.scale || i.flip != v.shown.flip) { if (!v.parts.empty()) return respawn(v, i); bridge::setScale(v.at, i.scale); bridge::setFlip(v.at, i.flip); }
+    if (i.pos != v.shown.pos || i.angle != v.shown.angle || i.z != v.shown.z) {
+      bridge::move(v.at, i.pos, i.z, i.angle);
+      float turn = i.angle - v.shown.angle;
+      for (auto& o : bridge::objects()) if (std::find(v.parts.begin(), v.parts.end(), o.at) != v.parts.end()) bridge::move(o.at, i.pos + (o.pos - v.shown.pos).turned(turn), o.z + i.z - v.shown.z, o.angle + turn);
+    }
+  }
+  v.shown = i;
+}
+
+void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool busy) {
+  if (state_ == Off) return;
+  DWORD now = GetTickCount(); last_ = now;
+  static const double tick = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return 1.0 / double(f.QuadPart); }(); LARGE_INTEGER q; QueryPerformanceCounter(&q); double exact = double(q.QuadPart) * tick, step = std::clamp(exact - exact_, 0.0, .1); exact_ = exact; // GetTickCount only moves every 16 ms
+  auto all = bridge::objects();
+  if (state_ == Loading || state_ == Starting) {
+    bool here = false; for (auto& o : all) here |= o.name == moodName_ + "_sky";
+    bool player = false; for (auto& o : all) player |= o.name == "rayman" || o.name == "camera";
+    sawLoading_ |= bridge::activeViews() > 1 || now - began_ > 20000; // until then the previous level is still showing
+    if (bridge::loads() == loads_ || !sawLoading_ || !here || !player || bridge::activeViews() > 1) ready_ = 0; else if (!ready_) { ready_ = now; frames_ = 0; }
+    if (ready_ && ++frames_ > FADE_FRAMES && now - ready_ > FADE) { state_ = state_ == Loading ? Editing : Playing; logf("level ready after %.1f s", float(now - began_) / 1000); }
+  }
+  sweep(); if (state_ == Starting) count(false);
+  if (state_ == Playing) {
+    if (bridge::restarting()) { if (!again_) before_ = bridge::haul(); got_ = {}; count(false); again_ = true; ready_ = now; frames_ = 0; race.stop(); return; }
+    count(!again_);
+    if (again_ && !bridge::leftLevel()) { // a new run, which begins when the level can be seen, as the first one did
+      if (++frames_ <= FADE_FRAMES || now - ready_ <= FADE) return;
+      again_ = reached_ = there_ = sure_ = false; logf("the player restarted after %.3f s", playTime_); playTime_ = reachedAt_ = 0;
+    } else if (again_) { finished_ = true; reached_ = false; return; }
+    bool there = false; for (auto& e : all) if (std::find(exits_.begin(), exits_.end(), e.name) != exits_.end()) for (auto& o : all) if (o.name == "rayman" || o.name == "globox") there |= std::fabs(o.pos.x - e.pos.x) < 4 && std::fabs(o.pos.y - e.pos.y) < 6;
+    if (bridge::Exit e = bridge::exits(); e != bridge::Exit::None) { sure_ = true; there = e == bridge::Exit::Entered; } else if (sure_) there = there_; // only if the level has none of the game's exits does it matter who stands where
+    if (there && !there_ && !(sure_ && reached_)) { reachedAt_ = std::max(playTime_, .001); if (sure_) logf("a player went into the exit after %.3f s", reachedAt_); } // the score screen after it does not count
+    there_ = there; reached_ |= there; playTime_ += step; if (bridge::leftLevel()) { finished_ = true; if (!sure_ && bridge::gaveUp()) reached_ = false; logf("picked up %d lums, freed %d of %d Teensies", got_.lums, got_.freed, teensies_); } else race.frame(playTime_); return; }
+  if (state_ == Starting) return;
+
+  // Match the game's objects with our items.
+  std::map<std::string, const bridge::Object*> named; std::set<void*> present;
+  for (auto& o : all) { present.insert(o.at); if (o.name.rfind("le_", 0) == 0 || o.name.rfind("level", 0) == 0) named[o.name] = &o; }
+  for (auto& [id, v] : live_) {
+    if (!v.coming.empty()) if (auto n = named.find(v.coming); n != named.end()) {
+      drop(v.name, v.at, v.piece, v.parts); v.parts.clear(); v.name = v.coming; v.coming.clear(); v.shown = v.comingItem; v.at = nullptr; v.born = now;
+      DeleteFileW((folder_ + std::wstring(v.name.begin(), v.name.end()) + L".isc.ckd").c_str());
+    }
+    auto n = named.find(v.name); v.at = n == named.end() ? nullptr : n->second->at; v.piece = v.at ? n->second->piece : nullptr;
+    if (v.at) { learn(v.shown, *n->second); Vec2 d = n->second->pos - v.shown.pos; v.drift = !v.shown.ground && cook_.stays(v.shown) == 2 && d.length() > .15f && d.length() < 40 ? d : Vec2{}; }
+    std::erase_if(v.parts, [&](void* p) { return !present.count(p); });
+  }
+  for (auto i = partOf_.begin(); i != partOf_.end();) i = present.count(i->first) ? std::next(i) : partOf_.erase(i);
+  // Some things bring others along, like a door its cups. The game does not say whose they are, but they appear right at their owner.
+  static const std::set<std::string> SYSTEM{"rayman", "globox", "camera", "drcplayer", "scorelum", "prisonermedal", "trail_tiny", "dialogballoon_character"};
+  for (auto& o : all) {
+    if (partOf_.count(o.at) || o.name.rfind("le_", 0) == 0 || o.name.rfind("level", 0) == 0 || SYSTEM.count(o.name) || o.name.rfind("scorehud", 0) == 0 || o.name.rfind("teensy_", 0) == 0) continue;
+    Live* owner = nullptr; float best = 12; int who = 0;
+    for (bool recent : {true, false}) if (!owner) for (auto& [id, v] : live_) if (!v.shown.ground && v.at && (!recent || now - v.born < 1500)) if (float d = (v.shown.pos - o.pos).length(); d < best) { best = d; owner = &v; who = id; }
+    partOf_[o.at] = who; if (owner) owner->parts.push_back(o.at);
+  }
+  if (state_ != Editing) return;
+  bridge::still(true);
+
+  for (auto i = live_.begin(); i != live_.end();) {
+    if ((l.find(i->first) && !hidden.count(i->first)) || std::any_of(extra.begin(), extra.end(), [&](const Item* e) { return e->id == i->first; }) || !i->second.coming.empty()) { ++i; continue; }
+    drop(i->second.name, i->second.at, i->second.piece, i->second.parts); i = live_.erase(i);
+  }
+  if (!placed_) { // things walked, fell or died while the level was opening
+    placed_ = true; for (auto& [id, v] : live_) if (!v.shown.ground && v.coming.empty()) { if (v.at && cook_.stays(v.shown) != 2) bridge::move(v.at, v.shown.pos, v.shown.z, v.shown.angle); else respawn(v, v.shown); }
+  }
+  int made = 0;
+  auto follow = [&](const Item& i) {
+    auto n = live_.find(i.id);
+    if (n == live_.end()) { if (made++ < 8) respawn(live_[i.id], i); return; } // a few per frame, so pasting much does not freeze the game
+    Live& v = n->second;
+    if (!v.coming.empty()) { if (now - v.since > 5000) v.coming.clear(); return; }
+    if (!v.at && v.failed && !(i == v.shown)) { if (now - v.since > 60) respawn(v, i); return; } // e.g. a line whose first two points were at the same place
+    if (!v.at) { if (now - v.since > 5000 && now - ready_ > 5000 && v.since) respawn(v, i); return; }
+    if (!looksSame(i, v.shown)) { if (!busy && now - v.since > 120) respawn(v, i); return; }
+    if (i.pos != v.shown.pos || i.z != v.shown.z || i.angle != v.shown.angle || i.scale != v.shown.scale || i.flip != v.shown.flip || i.points != v.shown.points) {
+      int stays = cook_.rooted(i) || cook_.digs(i.ref) ? 2 : cook_.stays(i); if (stays == 2) { if (now - v.since > 100) respawn(v, i); return; }
+      if (now - v.since > 60 || !busy) { moved(v, i); if (stays) { v.stale = true; v.since = now; } }
+    } else if (v.stale && !busy && now - v.since > 250) respawn(v, i);
+  };
+  for (auto& i : l.items) if (!hidden.count(i.id)) follow(i);
+  for (const Item* e : extra) follow(*e);
+  // Sky, light and picture effects come and go as one.
+  if (!moodNext_.empty() && named.count(moodNext_ + "_sky")) {
+    std::set<void*> old; for (auto& [name, o] : named) if (name.rfind(moodName_ + "_", 0) == 0) { gone_.insert(name); if (old.insert(o->piece ? o->piece : o->at).second) bridge::remove(o->piece ? o->piece : o->at); }
+    moodName_ = moodNext_; moodNext_.clear(); mood_ = moodComing_;
+  }
+  if (moodNext_.empty() && !(l.mood == mood_) && now - moodSince_ > 200) {
+    Bytes b; std::string name = "level" + std::to_string(++serial_); moodSince_ = now; moodComing_ = l.mood;
+    if (cook_.mood(l.mood, name, b) && write(("le_" + name).c_str(), b) && bridge::spawn(DIR + ("le_" + name) + ".isc")) moodNext_ = name;
+  }
+}

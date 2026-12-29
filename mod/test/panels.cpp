@@ -1,0 +1,103 @@
+// Draws the editor's own panels in a hidden window, without the game, and tries them with a made-up mouse. See panels.mjs.
+#include <sstream>
+#define private public
+#include "../src/editor.h"
+#undef private
+#include <cstdarg>
+void logf(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); puts(""); }
+namespace bridge { // a game in which nothing happens
+std::vector<std::pair<std::string, Vec2>> cast() { return {}; } bool supported() { return true; } bool started() { return true; } bool install() { return true; } Camera camera() { return {}; } float viewSlope() { return .5773f; } float viewAspect() { return 1.78f; } int activeViews() { return 1; } void holdCamera(const Camera&) {} void freeCamera() {}
+void still(bool) {} float slowest = 0; void loadLevel(const std::string&) {} void stayIn(const std::string&) {} bool leftLevel() { return false; } void goals(int, int, int, int) {} bool gaveUp() { return false; } Teensies teensies() { return {}; } Haul haul() { return {}; } bool restarting() { return false; } Exit exits() { return Exit::None; } bool musicMuted() { return false; } float effectsVolume() { return 0; } void allowSaving(bool) {} unsigned loads() { return 0; } const std::string& level() { static std::string s; return s; }
+void swapFiles(std::string (*)(const std::string&)) {}
+void onPause(bool (*)(uint32_t)) {}
+void onPainting(void (*)(const char*, bool)) {}
+bool givePicture(const char*, const char*) { return true; }
+bool paused() { return false; }
+std::vector<Vec2> players() { return {}; }
+std::vector<Runner> runners() { return {}; } bool Phantoms::begin() { return true; } bool Phantoms::add(const Track&) { return true; } void Phantoms::show(int, const Track&, double) {} bool Phantoms::end() { return true; }
+std::vector<Object> objects() { return {}; } void move(void*, Vec2, float, float) {} void setScale(void*, Vec2) {} void setFlip(void*, bool) {} void remove(void*) {} void* spawn(const std::string&) { return nullptr; }
+std::vector<Ground> grounds() { return {}; } bool setPoints(void*, const std::vector<Vec2>&) { return true; } bool reshape(void*, std::vector<Vec2>, bool) { return true; } void moveDepth(void*, float) {}
+}
+int wmain(int argc, wchar_t** argv) {
+  if (argc < 4) return 1; // the game's folder, a script, a folder for the pictures
+  const int W = getenv("PANELS_W") ? atoi(getenv("PANELS_W")) : 1920, H = getenv("PANELS_H") ? atoi(getenv("PANELS_H")) : 1080;
+  HWND w = CreateWindowA("STATIC", "", WS_OVERLAPPEDWINDOW, 0, 0, W, H, nullptr, nullptr, nullptr, nullptr);
+  D3DPRESENT_PARAMETERS p{}; p.Windowed = 1; p.SwapEffect = D3DSWAPEFFECT_DISCARD; p.BackBufferWidth = W; p.BackBufferHeight = H; p.BackBufferFormat = D3DFMT_X8R8G8B8; p.hDeviceWindow = w;
+  IDirect3DDevice9* dev = nullptr; IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
+  if (FAILED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, w, D3DCREATE_HARDWARE_VERTEXPROCESSING, &p, &dev))) { puts("no device"); return 1; }
+  auto save = reinterpret_cast<HRESULT(WINAPI*)(LPCWSTR, int, IDirect3DSurface9*, const void*, const void*)>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryA("d3dx9_43.dll"), "D3DXSaveSurfaceToFileW")));
+  static Editor e(argv[1]); if (!e.catalog_.open(argv[1])) { puts("no archive"); return 1; } e.page_ = Editor::Page::None; e.cam_ = {0, 0, 30}; e.settings_ = Value::object(); e.dirty_ = false;
+  Input in; bool mood = false, full = false; int bad = 0;
+  auto frame = [&](const wchar_t* shot) {
+    dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff3a5a88, 1, 0); if (!e.gfx_.begin(dev)) { puts("cannot draw"); bad++; return; } e.ui_.begin(in, 1 / 60.f);
+    if (full) { e.online_.poll(); e.open_ = true; e.overlay(); e.topBar(); if (e.page_ == Editor::Page::None) { e.palette(); if (!e.chosen_.empty()) e.inspector(); if (e.gridList_) e.gridList(); } else e.gridList_ = false; e.statusBar(); e.pages(); if (e.page_ == Editor::Page::None) e.mouse(); e.toast(1 / 60.f); }
+    else { e.overlay(); if (mood) { Rect r{e.ui_.w() - 330, 54, 324, 624}; e.ui_.panel(r); e.moodPage(r); } else e.inspector(); e.statusBar(); }
+    if (!e.ui_.in.down && !e.ui_.typing()) e.remember();
+    e.ui_.end(); e.gfx_.end(); in.pressed = in.released = false; in.wheel = 0; in.keys.clear(); in.typed.clear();
+    if (shot) { IDirect3DSurface9* b; dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b); printf("%ls %s\n", shot, save && SUCCEEDED(save(shot, 1, b, nullptr, nullptr)) ? "saved" : "failed"); b->Release(); }
+  };
+  auto frames = [&](int n) { while (n--) frame(nullptr); };
+  FILE* f = _wfopen(argv[2], L"rb"); if (!f) return 1; std::string all; char buf[4096]; size_t n; while ((n = fread(buf, 1, sizeof buf, f))) all.append(buf, n); fclose(f);
+  std::istringstream lines(all); std::string line; float s = H / 720.f;
+  while (std::getline(lines, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back(); std::istringstream q(line); std::string c; q >> c; if (c.empty() || c[0] == '/') continue;
+    std::string rest; float x = 0, y = 0;
+    if (c == "clear") { e.level_ = e.kept_ = Level{}; e.undo_.clear(); e.chosen_.clear(); mood = false; }
+    else if (c == "add") { q >> x >> y >> std::ws; std::getline(q, rest); const Entry* t = e.catalog_.named(rest.c_str()); if (!t) { for (auto& k : e.catalog_.entries()) if (k.file.find(rest) != std::string::npos) t = &k; } if (!t) { printf("no thing %s\n", rest.c_str()); bad++; continue; } Item i = e.make(*t, {x, y}); if (i.ground) i.points = {{{x, y}}, {{x + 8, y}}, {{x + 8, y - 4}}, {{x, y - 4}}}; e.numberTeensies({e.level_.add(i).id}); e.chosen_ = {e.level_.items.back().id}; e.kept_ = e.level_; e.point_ = -1; e.ui_.scrollTo("inspect", 0); frames(40); }
+    else if (c == "press") { int k; q >> k; auto was = e.stage_->state_; e.stage_->state_ = Stage::Editing; e.ui_.in.keys = {k}; e.keys(); e.ui_.in.keys.clear(); e.stage_->state_ = was; frames(10); } // through the keys of the editor, needs full
+    else if (c == "sheet") { // one picture as large as fits
+      q >> rest; std::string p; q >> p; dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff3a5a88, 1, 0); e.gfx_.begin(dev); const Texture& t = e.gfx_.texture(p); const float k = 1080.f / std::max(1.f, float(std::max(t.w, t.h))); e.gfx_.image(t, {0, 0, float(t.w) * k, float(t.h) * k}, {0, 0, t.w, t.h}); e.gfx_.end(); IDirect3DSurface9* b; dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b); save((std::wstring(argv[3]) + L"\\" + std::wstring(rest.begin(), rest.end()) + L".jpg").c_str(), 1, b, nullptr, nullptr); b->Release(); }
+    else if (c == "pictures") { // pictures of the game by path, side by side, into one shot
+      q >> rest; dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff3a5a88, 1, 0); e.gfx_.begin(dev); std::string p; float px = 10, py = 10; while (q >> p) { const Texture& t = e.gfx_.texture(p); float k = 300.f / std::max(1.f, std::max(float(t.w), float(t.h))); e.gfx_.image(t, {px, py, float(t.w) * k, float(t.h) * k}, {0, 0, t.w, t.h}); printf("%s %d x %d\n", p.c_str(), int(t.w), int(t.h)); if ((px += 310) > float(W) - 300) px = 10, py += 310; }
+      e.gfx_.end(); IDirect3DSurface9* b; dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b); save((std::wstring(argv[3]) + L"\\" + std::wstring(rest.begin(), rest.end()) + L".jpg").c_str(), 1, b, nullptr, nullptr); b->Release();
+    }
+    else if (c == "counter") { int a, b; float hop = 0; q >> a >> b >> hop; auto old = e.ui_.w(); (void)old; e.gfx_.begin(dev); e.ui_.begin(in, 1 / 60.f); e.teensyCount(a, b, 1, hop); e.ui_.end(); e.gfx_.end(); IDirect3DSurface9* t; dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &t); save((std::wstring(argv[3]) + L"\\counter.jpg").c_str(), 1, t, nullptr, nullptr); t->Release(); }
+    else if (c == "listing") { std::string t; std::getline(q, t); Value::parse(t, e.listed_); e.listNote_.clear(); }
+    else if (c == "guest") { e.guest_ = true; e.page_ = Editor::Page::None; }
+    else if (c == "teensies") { int k; q >> k; e.roomFor(k); }
+    else if (c == "hold") { q >> in.reach; frames(5); }
+    else if (c == "lock") { int id; q >> id; e.level_.find(id)->locked = true; }
+    else if (c == "chosen") { printf("chosen"); for (int id : e.chosen_) printf(" %d", id); puts(""); }
+    else if (c == "sel") { int id; q >> id; e.chosen_ = {id}; frames(40); }
+    else if (c == "point") q >> e.point_;
+    else if (c == "motion") { auto& m = e.level_.items.back().motion; q >> m.kind >> m.to.x >> m.to.y >> m.seconds >> m.offset >> m.waits; }
+    else if (c == "link") { int a, b; q >> a >> b; e.level_.find(a)->links.push_back(b); }
+    else if (c == "mood") { mood = true; frames(40); }
+    else if (c == "at") { q >> in.x >> in.y; in.x *= s; in.y *= s; frames(20); }
+    else if (c == "click") { q >> in.x >> in.y; in.x *= s; in.y *= s; frames(2); in.down = in.pressed = true; frames(2); in.down = false; in.released = true; frames(30); }
+    else if (c == "drag") { q >> in.x >> in.y >> x >> y; in.x *= s; in.y *= s; frames(2); in.down = in.pressed = true; frames(2); for (int k = 0; k < 10; k++) { in.x += (x * s - in.x) / float(10 - k); in.y += (y * s - in.y) / float(10 - k); frames(1); } in.down = false; in.released = true; frames(30); }
+    else if (c == "type") { q >> std::ws; std::getline(q, in.typed); frames(1); in.keys = {VK_RETURN}; frames(20); }
+    else if (c == "scroll") { q >> x; e.ui_.scrollTo(mood ? "mood" : "inspect", x); frames(20); }
+    else if (c == "all") { q >> e.showSettings_; frames(30); }
+    else if (c == "server") { std::string to, me; q >> to >> me; e.settings_.at("server") = to; e.settings_.at("id") = me; e.goBrowse(); for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } } // a level server on this PC, and who to be
+    else if (c == "key") { int k; q >> k; in.keys = {k}; frames(1); in.keys.clear(); frames(40); }
+    else if (c == "account") { std::string t; q >> e.who_ >> t; e.online_.signIn(t); }
+    else if (c == "dirty") e.dirty_ = true;
+    else if (c == "finish") { q >> x; Replay run; Track t; t.knobs = {{1, false}, {2, true}}; for (int k = 0; k < int(x * 60); k++) { Pose60 p; p.x = float(k) * .1f; p.knobs = {0x3f800000, uint32_t(k / 9)}; t.poses.push_back(p); } run.ms = uint32_t(std::llround(double(x) * 1000)); run.tracks = {t}; Stage::Haul h; int whole = 0; if (q >> h.lums >> whole) h.all = whole; else h.lums = -1; e.finishedOnline(e.detail_["id"].str(), x, 0, run, h); frames(40); }
+    else if (c == "rival") { e.connect(); e.chooseRival(e.detail_["id"].str()); for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } printf("rival '%s' %u ms, %u tracks\n", e.rivalName_.c_str(), e.rivalMs_, unsigned(e.stage_->race.rival().tracks.size())); }
+    else if (c == "wait") { for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } }
+    else if (c == "page") { int n; q >> n; e.levels_ = e.store_.list(); e.page_ = Editor::Page(n); if (n == 5) e.goLevelPage(); frames(60); }
+    else if (c == "imported") { for (int k = 0; k < 1200; k++) { { auto& i = e.import_.state(); std::lock_guard g(i.lock); if (!i.busy) break; } Sleep(50); } frames(60); }
+    else if (c == "time") { LARGE_INTEGER a, b, f; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a); frames(60); QueryPerformanceCounter(&b); printf("%.1f ms a frame\n", double(b.QuadPart - a.QuadPart) * 1000 / double(f.QuadPart) / 60); }
+    else if (c == "shot") { q >> rest; frame((std::wstring(argv[3]) + L"\\" + std::wstring(rest.begin(), rest.end()) + L".jpg").c_str()); }
+    else if (c == "dump") { const Item& i = *e.level_.find(e.chosen_[0]); printf("%s undo %u:", i.name.c_str(), unsigned(e.undo_.size())); for (auto& [k, v] : i.settings) printf(" %s=%s", k.c_str(), v.dump().c_str()); printf(" z=%g m=%d,%g,%g w%d\n", double(i.z), i.motion.kind, double(i.motion.seconds), double(i.motion.offset), i.motion.waits); }
+    else if (c == "undo") e.undo(false);
+    else if (c == "where") for (auto& i : e.level_.items) { printf("%s %.2f,%.2f z %.1f turn %.0f size %.2f,%.2f", i.name.c_str(), double(i.pos.x), double(i.pos.y), double(i.z), double(i.angle * 57.29578f), double(i.scale.x), double(i.scale.y)); for (auto& p : i.points) printf(" (%.2f,%.2f)", double(p.at.x), double(p.at.y)); puts(""); }
+    else if (c == "both") { e.chosen_.clear(); for (auto& i : e.level_.items) e.chosen_.push_back(i.id); frames(40); }
+    // The whole editor, with its own folder for what it saves: argv[4]
+    else if (c == "full") { if (argc < 5) { puts("needs a folder"); return 1; } full = true; e.store_ = Store(argv[4]); e.readPresets(); e.group_ = "Presets"; e.cook_ = std::make_unique<Cook>(e.catalog_); e.stage_ = std::make_unique<Stage>(*e.cook_, argv[4]); frames(60); }
+    else if (c == "stamp") { q >> std::ws; std::getline(q, rest); if (auto* t = e.levelStyle()) e.readyPresets(*t); bool found = false; for (auto* v : {&e.own_, &e.ready_}) for (auto& k : *v) if (!found && k.name == rest) { found = true; e.usePreset(k); break; } if (!found) { printf("no preset %s\n", rest.c_str()); bad++; } frames(10); }
+    else if (c == "turn") { // looks from the side, and checks that places and spots on the screen still belong together
+      e.cam_.depth = 0; q >> e.turnTo_ >> e.tiltTo_ >> e.cam_.depth; e.solid_ = e.turnTo_ != 0 || e.tiltTo_ != 0; for (int k = 0; k < 90; k++) { frames(1); e.camera(); } float worst = 0;
+      for (float back : {-20.f, -3.f, 0.f, 2.f}) if (float z = back + e.cam_.depth; true) for (float px : {-6.f, 0.f, 7.f}) for (float py : {-4.f, 0.f, 5.f}) { Vec2 p{px, py}, a = e.screen(p, z), b = e.under(e.world(a.x, a.y), z); worst = std::max(worst, (b - p).length()); }
+      printf("turned %.2f %.2f, off by %.5f\n", double(e.cam_.turn), double(e.cam_.tilt), double(worst)); if (worst > .01f) bad++; }
+    else if (c == "esc") { e.cancel(); frames(5); }
+    else if (c == "every") { e.chosen_.clear(); for (auto& i : e.level_.items) e.chosen_.push_back(i.id); frames(30); }
+    else if (c == "find") { e.search_.clear(); q >> e.search_; frames(20); }
+    else if (c == "say") printf("%s | page %d, %u things, %u about to be placed, %u undo steps, %u own presets, %u ready ones\n", e.message_.c_str(), int(e.page_), unsigned(e.level_.items.size()), unsigned(e.stamp_.size()), unsigned(e.undo_.size()), unsigned(e.own_.size()), unsigned(e.ready_.size()));
+    else if (c == "send") { e.level_.cleared = "0123456789abcdef"; e.level_.time = 20; e.send(""); frames(60); } // shares the open level, without a picture
+    else if (c == "things") for (auto& i : e.level_.items) { printf("  %d %s at %g %g group %d wait %d links", i.id, i.name.c_str(), double(i.centre().x), double(i.centre().y), i.group, i.motion.waits); for (int k : i.links) printf(" %d", k); puts(""); }
+    else { printf("unknown: %s\n", line.c_str()); bad++; }
+  }
+  fflush(stdout); TerminateProcess(GetCurrentProcess(), UINT(bad)); // no goodbye to the graphics card
+}

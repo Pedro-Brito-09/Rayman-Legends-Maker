@@ -38,4 +38,22 @@ To remove the mod, delete `dinput8.dll`. Your levels are in the `LevelEditor` fo
 - Antivirus programs can set off false alarms, because the mod loads together with the game.
 - Something wrong? Send `LevelEditor\log.txt` along when you report it.
 
+## Build it yourself
+
+You only need this to change the mod. Players can use the [download](https://github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/latest).
+
+1. Install [Node.js](https://nodejs.org) 24 and [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases) (the `ucrt-x86_64` zip).
+2. Set `LLVM_MINGW` to the llvm-mingw folder. If the game is not in Steam's usual folder, set `RAYMAN_LEGENDS` to its folder.
+3. Run `npm run build`. The mod is then `mod/out/dinput8.dll`. `npm run install-mod` also copies it into the game.
+
+| Folder | What is in it |
+|---|---|
+| `mod/src` | The mod, in C++ |
+| `mod/test`, `test` | Tests. Most of them need the game installed |
+| `src/scene` | Reads and writes the game's scene files |
+| `tools` | Makes the object list and the download |
+| `relay/looks.tsv` | Sizes and colours of objects, for the small level pictures |
+
+The level server is not part of this repo.
+
 A free fan-made mod. Not made or approved by Ubisoft. You need your own copy of the game; no part of it is in this download.

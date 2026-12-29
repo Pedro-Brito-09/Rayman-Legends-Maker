@@ -1,0 +1,495 @@
+world/mountain_retro/level/mo_b2/subscene/mo_b2_ld.isc#147/1	-
+world/ocean_retro/level/oc_shooter_b/subscene/oc_shooter_b_ld.isc#383/4	-
+world/jungle/level/ju_rl_1b_scooby/page/subscene/ld/ju_rl_1b_scooby_page3_ld.isc#23/1	o	5.34	-0.05	2.151	1
+world/food_retro/level/fo_b3/subscene/fo_b3_ld.isc#181/6	-
+world/music_retro/level/cages/subscene/mu_guitar_ld.isc#9	-
+world/music/level/pal/subscene/ld/mu_rl_pal_am_jugglingbumper_ld.isc#5	o	0.664	0.078	-0.062	1
+world/music_retro/level/mu_shooter_b/subscene/mu_shooter_b_ld.isc#501/0	o	2.165	1.795	1.762	1
+world/jungle_retro/level/cages/subscene/ju_angryrayman_ld.isc#22	-
+world/mountain_retro/level/mo_shooter_a/subscene/mo_shooter_a_ld.isc#189	-
+world/jungle_retro/level/cages/subscene/ju_angryrayman_ld.isc#21	-
+world/mountain/level/pal/subscene/ld/mo_rl_pal_nodrc_antshell_ld.isc#7	o	1.135	0.062	-0.092	1
+world/food/level/pal/subscene/ld/fo_rl_pal_nodrc_metrocity_ld.isc#1/1	o	1.404	-0.088	0.021	1
+world/jungle/level/pal/subscene/ld/ju_rl_pal_theconvoy_am_ld.isc#4	o	1.342	0.046	0.231	1
+world/challenge/shaolinplaza/brick/medium/subscene/ld/shaolin_brick_medium_007_teensyqueen_ld.isc#2	o	1.367	0.044	1.052	0.9
+world/mountain/level/pal/subscene/ld/mo_rl_pal_nodrc_antshell_ld.isc#2	-
+world/food_retro/level/cages/subscene/fo_darkkitchen_ld.isc#5	o	0.647	0.252	0.124	0.9
+world/music_retro/level/mu_shooter_b/subscene/mu_shooter_b_ld.isc#484	o	0.972	0.023	0.857	1
+world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#244	o	0.631	0.025	-0.114	1.2
+world/mountain/level/mo_rl_c2_goingup_2/mo_rl_c2_goingup_2.isc#12	-
+world/food/level/fo_rl_6_bossluchador_inv/page/subscene/ld/fo_rl_6_bossluchador_page1_inv_ld.isc#58/3	o	1.811	-0.292	1.531	1
+world/challenge/goingup/brick/respiration/subscene/ld/brick_002_ld.isc#1	o	1.141	-0.023	-0.324	4
+world/challenge/shaolinplaza/brick/easy/subscene/ld/shaolin_brick_easy_013_ld.isc#1	o	1.188	0.032	0.001	4
+world/challenge/run/challengerun/brick/medium/subscene/ld/runbrick_medium_12_ld.isc#1	o	0.945	0.036	-0.004	1
+world/food_retro/level/fo_b3/subscene/fo_b3_ld.isc#24	o	1.365	-0.014	0.588	1
+world/challenge/goingup/brick/last_brick/subscene/ld/last_brick_02_ld.isc#7	o	2.137	-0.059	-0.133	1
+world/challenge/run/challengerun/brick/easy/subscene/ld/runbrick_easy_29_ld.isc#1	o	0.815	0.052	-0.262	1
+world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#137	o	0.947	-0.047	0.155	0.7
+world/jungle/level/pal/subscene/ld/ju_rl_pal_theconvoy_am_ld.isc#5/0	o	5.611	0.018	-5.018	1
+world/challenge/run/challengerun/brick/very_easy/subscene/ld/runbrick_very_easy_08_ld.isc#2/0	o	5.591	0	-5	1
+world/jungle/level/ju_rl_2_movingroots/page/subscene/ld/ju_rl_2_movingroots_page1_ld.isc#11/7/14/0	o	2.04	0.021	-1.807	2
+world/challenge/goingdown/spikyroad/brick/easy_danger/subscene/ld/brick_easy_danger_04_ld.isc#7/0/0/0/0	o	1.785	-1.01	-0.03	1
+world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#207	o	0.762	0.066	0.508	1
+world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#197	o	2.068	-0.021	0.809	2
+world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#11	o	0.4	-0.103	0.33	2
+world/jungle_retro/level/cages/subscene/ju_walljumpwillwork_ld.isc#6	o	1.152	-0.025	-0.882	1
+world/music_retro/level/mu_b5/subscene/mu_b5_doublesnake_ld.isc#202	o	2.615	-2.408	-0.267	6
+world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#0	o	2.28	-2.02	-0.111	9.5
+world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#165	o	4.3	-3.78	-0.463	9.5
+world/challenge/drc/drc_run/brick/medium/subscene/ld/brick_medium_105_ld.isc#6/0	-
+world/challenge/drc/drc_run/brick/medium/subscene/ld/brick_small_004_ld.isc#3/0	o	3.144	0	4.328	1
+world/mountain/level/mo_rl_3_hellgate_am/page/subscene/ld/mo_rl_3_hellgate_page2_ld_am.isc#0/7/0	-
+world/mountain_retro/level/cages/subscene/mo_soufflemortel_ld.isc#2	o	3.662	0	-0.355	1
+world/challenge/musical/ocean/subscene/musical_4_gloogloo_ld.isc#275	o	2.302	0.074	0.248	1
+world/jungle_retro/level/ju_shooter_b/subscene/ju_shooter_b_ld.isc#107	-
+world/food/level/pal/subscene/ld/fo_rl_pal_nodrc_metrocity_ld.isc#18	-
+world/challenge/run/challengerun/brick/easy/subscene/ld/runbrick_easy_34_ld.isc#2	-
+world/challenge/goingdown/spikyroad/brick/insane/subscene/ld/brick_insane_17_ld.isc#3	-
+world/mountain/level/mo_rl_3_hellgate_inv/page/subscene/ld/mo_rl_3_hellgate_page2_ld_inv.isc#14	-
+world/challenge/drc/drc_run/brick/easy/subscene/ld/brick_small_017_ld.isc#1	-
+world/music_retro/level/cages/subscene/mu_warptower_ld.isc#4	o	2.585	0.099	-0.591	1
+world/challenge/run/challengerun/brick/medium/subscene/ld/runbrick_medium_42_ld.isc#3	o	2.098	-0.013	-0.15	1
+world/food/level/fo_rl_2_cyclingtrash_inv/subscene/ld/fo_rl_2_cyclingtrash_inv_ld.isc#15/0/0	o	1.018	-0.016	0.005	2
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/ld/ju_rl_1_castleinv_page2_ld.isc#19/1/2	o	2.727	-0.052	0.024	1
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/ld/ju_rl_1_castleinv_page2_ld.isc#51/1/1/1	o	4.694	-0.277	-0.156	9.5
+world/challenge/musical/forest/subscene/musical_3_forest_ld.isc#197/1	o	1.087	-0.025	0.279	1
+world/ocean/level/oc_rl_4_lab_am/subscene/ld/oc_rl_4_lab_page1_ld.isc#1	o	1.217	0.176	0.279	1
+world/mountain/level/mo_rl_4_darkcpursuit_inv/subscene/ld/mo_rl_4_darkcpursuit_inv_ld.isc#18	o	1.39	0.342	0.521	1
+world/mountain/level/mo_rl_4_darkcpursuit_inv/subscene/ld/mo_rl_4_darkcpursuit_inv_ld.isc#91	o	1.39	0.436	0.502	1
+world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_37_ld.isc#2	o	0.825	-0.109	-0.052	1
+world/mountain/level/pal/subscene/ld/mo_rl_pal_drc_protect_missile_shield_ld_am.isc#10/2	o	0.825	-0.109	-0.052	1
+world/food/level/pal/subscene/ld/fo_rl_pal_fritessurf_ld.isc#4	o	1.792	0.13	-0.141	1
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/ld/ju_rl_1_castleinv_page0_ld.isc#43/2/0	o	1.006	0.106	0.399	1
+world/music/level/mu_rl_4_goinguppursuit_inv/page/subscene/ld/mu_rl_4_goinguppursuit_page1_inv_ld.isc#1	o	1.006	0.106	0.399	1
+world/mountain_retro/level/mo_a2/subscene/mo_a2_ld.isc#111	o	0.72	-0.01	0.066	1
+world/food/level/fo_rl_6_bossluchador_inv/page/subscene/ld/fo_rl_6_bossluchador_page1_inv_ld.isc#34	-
+world/food_retro/level/cages/subscene/fo_imback_ld.isc#10	o	1.035	-0.034	0.295	1
+world/jungle/level/ju_rl_4_babeltower/page/subscene/ld/ju_rl_4_babeltower_page4_ld.isc#12/1	o	2.445	-1.049	-0.001	1
+world/mountain/level/mo_rl_3_hellgate/page/subscene/ld/mo_rl_3_hellgate_page2_ld_dragons.isc#0/1	o	10.238	1.557	2.365	0.6
+world/jungle_retro/level/ju_shooter_a/subscene/ju_shooter_a_ld.isc#16	-
+world/ocean_retro/level/oc_b3/subscene/oc_b3_ld.isc#96/1	o	0.797	0.04	3.015	1
+world/food_retro/level/fo_chest_b/subscene/fo_chest_b_ld.isc#1/0	o	0.802	0.092	0.077	2
+world/ocean_retro/level/cages/subscene/oc_asteroidfish_ld.isc#10	o	0.794	0.12	0.48	1
+world/ocean_retro/level/cages/subscene/oc_f22_raymanraptor_ld.isc#1	o	0.719	0.071	0.159	1
+world/jungle/level/ju_rl_1b_scooby_inv/page/subscene/ld/ju_rl_1b_scooby_page1inv_ld.isc#40	o	1.389	0.203	0.13	1
+world/music/level/pal/subscene/ld/mu_rl_pal_nodrc_twister_ld.isc#9/0	o	1.414	0.041	0.337	3.2
+world/challenge/goingdown/spikyroad/brick/easy_danger/subscene/ld/brick_easy_danger_01_ld.isc#3	o	1.17	-0.032	0.029	6.2
+world/challenge/run/challengerun/brick/insane/subscene/ld/runbrick_insane_12_ld.isc#6	o	4.115	0.208	-4.096	1
+world/jungle/level/ju_rl_1b_scooby/page/subscene/graph/ju_rl_1b_scooby_page2_graph.isc#12	o	6.344	6.432	-3.034	1
+world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_23_ld.isc#7	o	0.984	-0.234	0.006	1
+world/mountain/level/mo_rl_2_mazecube_inv/subscene/ld/room/mo_rl_2_mazecube_room_14_inv_ld.isc#2/0	o	1.052	0.027	-0.035	1
+world/mountain/level/mo_rl_1b_darkcreatures_inv/page/subscene/ld/mo_rl_1b_darkcreatures_page2_inv_ld.isc#101	o	1.147	-0.006	-0.008	2.5
+world/ocean_retro/level/cages/subscene/oc_eccothedolphin_ld.isc#4/0	o	0.906	-0.589	0.176	1.1
+world/food/level/fo_rl_3_igotafilling_inv/page/subscene/ld/fo_rl_3_igotafilling_page1_inv_ld.isc#17	-
+world/challenge/shaolinplaza/brick/very_hard/subscene/ld/shaolin_brick_very_hard_011_ld.isc#7	o	0.51	0.263	0.004	0.3
+world/mountain/level/pal/subscene/ld/mo_rl_pal_drc_protect_missile_shield_ld_am.isc#1/12	o	0.529	0.245	0.01	0.3
+world/mountain/level/mo_rl_1b_darkcreatures_inv/page/subscene/ld/mo_rl_1b_darkcreatures_page2_inv_ld.isc#100/0	-
+world/ocean/level/oc_rl_3_missionelevator/page/subscene/ld/oc_rl_3_missionelevator_page1_ld.isc#45/15/0	o	1.867	0	-0.057	0.54
+world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_cine.isc#2	-
+world/mountain/level/pal/subscene/ld/mo_rl_pal_drc_tomahawklaunch_ld_am.isc#1	-
+world/mountain/level/mo_rl_4_darkcpursuit_inv/subscene/ld/mo_rl_4_darkcpursuit_inv_ld.isc#10	o	1.384	-0.098	0.686	1
+world/jungle_retro/level/cages/subscene/ju_fromabove_ld.isc#1	o	0.755	-0.042	0.18	3
+world/mountain_retro/level/mo_shooter_a/subscene/mo_shooter_a_ld.isc#100/1	o	2.91	-0.371	1.425	1
+world/jungle/level/ju_rl_1_castle_am/page/subscene/ld/ju_rl_1_castle_am_page2_ld.isc#18	o	1.658	0.028	1.447	1
+world/ocean/level/oc_rl_3_missionelevator_inv/page/subscene/ld/oc_rl_3_missionelevator_page1_ld_inv.isc#2/2	o	1.437	0.036	1.116	1
+world/mountain/level/pal/subscene/ld/mo_rl_pal_nodrc_antshell_ld.isc#6	o	1.75	0.28	0.834	1
+world/challenge/run/challengerun/brick/medium/subscene/ld/runbrick_medium_23_ld.isc#1	-
+world/mountain_retro/level/cages/subscene/mo_pool_ld.isc#16	o	0.647	-0.005	-0.005	1
+world/food_retro/level/fo_shooter_a/subscene/fo_shooter_a_ld.isc#170/1	o	1.164	-0.042	0.005	1
+world/mountain_retro/level/mo_shooter_b/subscene/mo_shooter_b_ld.isc#109/1	o	1.147	0	-0.005	1
+world/mountain/level/mo_rl_1b_darkcreatures/page/subscene/ld/mo_rl_1b_darkcreatures_page2_ld.isc#2/7	o	2.143	0.01	-0.005	1
+world/jungle/level/pal/subscene/ld/oc_rl_pal_nodrc_hellpursuit_ld.isc#11	o	2.132	0.005	-0.021	1
+world/ocean/level/oc_rl_2_inv/page/subscene/ld/oc_rl_2_page1_ld_inv.isc#51	o	2.137	0	0	1
+world/challenge/goingup/brick/easy/subscene/ld/brick_015_ld.isc#3	o	3.104	0.113	2.915	1
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/ld/ju_rl_1_castleinv_page0_ld.isc#2	o	1.761	1.078	0.021	1
+world/music_retro/level/cages/subscene/mu_snakelabyrinthe_ld.isc#15	o	1.817	0.021	0.035	3
+world/mountain_retro/level/cages/subscene/mo_crushingcog_ld.isc#0	o	0.687	-0.044	0.513	1.8
+world/challenge/run/challengerun/brick/medium/subscene/ld/runbrick_medium_15_ld.isc#2	-
+world/jungle/level/ju_rl_5_goingdown/page/subscene/ld/final.isc#5	-
+world/home/level/costumes/costume_main.isc#4	-
+world/challenge/shaolinplaza/brick/medium/subscene/ld/shaolin_brick_medium_022_ld.isc#8	-
+world/mountain/level/mo_rl_3_hellgate/page/subscene/cine/mo_rl_3_hellgate_page2_cine.isc#2	-
+world/music/level/mu_rl_arena/subscene/sound/mu_rl_arena_sound.isc#15	-
+world/mountain/level/mo_rl_3_hellgate_inv/page/subscene/sound/mo_rl_3_hellgate_inv_sound.isc#10	-
+world/music/level/pal/subscene/ld/mu_rl_pal_am_pipemania_ld.isc#11/1/0	-
+world/scorerecap/level/base/scorerecap.isc#0	-
+world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_11_ld.isc#10	-
+world/challenge/drc/drc_run/brick/wait/subscene/graph/wait_small_003_graph.isc#0/0	o	3.825	1.016	2.812	0.39
+world/challenge/musical/castle/subscene/musical_1_granniesworldtour_graph.isc#106/1/0	-
+world/food/level/fo_rl_5_wrestlemania_inv/page/subscene/graph/fo_rl_5_wrestlemania_page1_inv_graph.isc#46	-
+world/home/level/ocean/subscene/ocean_graph.isc#3	-
+world/jungle/level/ju_rl_5_goingdown/page/subscene/graph/ju_rl_5_goingdown_page3_cin_graph.isc#3/3	-
+world/food/level/pal/subscene/graph/fo_rl_pal_drc_lavaeasy_graph.isc#7	-
+world/mountain_retro/level/cages/subscene/mo_precisecrush_graph.isc#0	-
+world/jungle/level/ju_rl_1b_scooby/page/subscene/graph/ju_rl_1b_scooby_page3_graph.isc#32	-
+world/mountain/level/mo_rl_2_mazecube_inv/subscene/ld/room/mo_rl_2_mazecube_room_3_inv_ld.isc#8/2	-
+world/food/level/fo_rl_2_cyclingtrash/subscene/fx/fo_rl_2_cyclingtrash_fx.isc#18	-
+world/ocean/level/pal/subscene/ld/oc_rl_pal_splintercellinvasion_nodrc_ld.isc#10/0	-
+world/ocean_retro/level/cages/subscene/oc_lookatmeanddie_graph.isc#3	-
+world/challenge/shaolinplaza/brick/medium/subscene/graph/shaolin_brick_medium_028_graph.isc#0/10	-
+world/music/level/mu_rl_arena/subscene/ld/mu_rl_arena_ld.isc#48/1/1	o	2.177	0.001	3.645	1
+world/jungle_retro/level/cages/subscene/ju_dropzone_graph.isc#4	-
+world/food/level/fo_rl_1_digging/page/subscene/fx/fo_rl_1_digging_page1_fx.isc#0	-
+world/jungle/level/ju_rl_5_goingdown_am/page/subscene/graph/ju_rl_5_goingdown_am_page2_graph.isc#17	o	9.359	2.095	0.01	1
+world/jungle/level/ju_rl_1b_scooby/page/subscene/ld/ju_rl_1b_scooby_page3_ld.isc#61	-
+world/food/level/fo_rl_arena/subscene/graph/fo_rl_arena_graph.isc#18/0	o	8.028	1.004	0.954	1
+world/jungle/level/ju_rl_1b_scooby/page/subscene/ld/ju_rl_1b_scooby_page3_ld.isc#23/f0	g	5.138	-0.018	-0.073	0	334e2a	517234
+world/jungle/level/ju_rl_3_ropesnroll_inv/page/subscene/ld/ju_rl_3_ropesnroll_page2_inv_ld.isc#f1	g	4.66	0.016	0.016	0	253d1e	5b914a
+world/music/level/pal/subscene/ld/mu_rl_pal_nodrc_superman_ld.isc#f0	g	5.158	0	-0.091	0	3a573e	3d7944
+world/jungle_retro/level/cages/subscene/shoot_unstable_cave_ld.isc#100/f0	g	4.678	-0.033	0.066	0	2f4836	1d6a31
+world/jungle_retro/level/ju_b4/subscene/ju_b4_climbout_ld.isc#209/f0	g	4.678	-0.033	-0.016	0	164e21	34932a
+world/jungle_retro/level/ju_boss/subscenes/ju_boss_ld.isc#f0	g	4.625	-0.016	-0.033	0	041510	30ae9a
+world/challenge/drc/drc_run/brick/last_brick/subscene/ld/last_brick_02_ld.isc#f0	g	5.437	-0.019	0.115	0	352f31	77887e
+world/mountain/level/mo_rl_5_missileairlines_inv/subscene/ld/mo_rl_5_missileairlines_ld_inv.isc#1/f3	g	5.437	0.019	0.057	0	1b111b	75638d
+world/mountain/level/pal/subscene/ld/mo_rl_pal_nodrc_antshell_ld.isc#5/f0	g	4.284	0	0	0	181018	1a111a
+world/mountain/level/mo_rl_2_mazecube/subscene/graph/mo_rl_2_mazecube_groundglobal_graph.isc#f0	g	4.401	0.015	0.031	0	0d121b	516da9
+world/mountain_retro/level/cages/subscene/mo_dk_ld.isc#5/f0	g	4.284	0	0	0	323e53	333e54
+world/mountain_retro/level/cages/subscene/mo_rotate_nautilus_ld.isc#5/f0	g	4.766	0.016	-0.033	0	452423	ca5f4b
+world/challenge/run/challengerun/brick/last_brick/subscene/ld/last_brick_01_ld.isc#f0	g	4.801	0.035	-0.035	0	212629	778185
+world/jungle/level/pal/subscene/ld/ju_rl_pal_runes2_inv_ld.isc#f0	g	4.678	0	0.082	0	302d33	69786e
+world/food/level/pal/subscene/ld/fo_rl_pal_drc_lavaeasy_am_ld.isc#f0	g	4.306	0.016	-0.197	0	3a351f	8e844f
+world/food_retro/level/fo_b3/subscene/fo_b3_ld.isc#f1	g	4.507	0.017	0	0	100100	300b02
+world/food_retro/level/cages/subscene/fo_imback_ld.isc#f0	g	4.589	0.016	0	0	20d5f7	a2f3fb
+world/challenge/musical/ocean/subscene/musical_4_gloogloo_musicafx.isc#15/1/f0	g	4.66	0.016	0.049	0	061f28	74d1cd
+world/ocean_retro/level/cages/subscene/oc_breakitall_ld.isc#f1	g	4.713	0.033	0.066	0	010b10	73d2ce
+world/ocean/level/pal/subscene/ld/oc_rl_pal_missionimpossible_drc_ld.isc#21/0/f0	g	4.742	0.017	0	0	122219	1a3918
+world/ocean/level/oc_rl_2_inv/page/subscene/ld/oc_rl_2_page1_ld_inv.isc#15/f0	g	4.761	0.034	-0.017	0	263218	3b3f1a
+world/ocean/level/pal/subscene/ld/oc_rl_pal_splintercellinvasion_nodrc_ld.isc#f9	g	4.589	0.016	0.049	0	00110e	0f322a
+world/music/level/mu_rl_arena/subscene/ld/mu_rl_arena_ld.isc#53/0/3/2/f0	g	4.725	0	0.234	0	575f3b	93a240
+world/music/level/mu_rl_1_upright/page/subscene/ld/mu_rl_1_upright_page1_ld.isc#f2	g	5.333	0.038	0.057	0	202318	6a7c47
+world/music/level/mu_rl_5_getdown/page/subscene/ld/mu_rl_5_getdown_page2_ld.isc#1/12/f0	g	5.416	0	0.306	0	464825	677136
+world/challenge/run/challengerun/subscene/challenge_run_ld.isc#f0	-
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/ld/ju_rl_1_castleinv_page2_ld.isc#51/1/1/f1	-
+world/music/level/mu_rl_2_goingup_inv/subscene/ld/mu_rl_2_goingup_inv_ld.isc#0/24/1/f0	-
+enginedata/defaultloadingscreen/interactiveloadingscreen/ocean_interior_rl/loading_ocean_interior.isc#f24	-
+world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_38_ld.isc#f3	-
+world/ocean_retro/level/cages/subscene/oc_lookatmeanddie_ld.isc#f0	-
+world/challenge/musical/ocean/subscene/musical_4_gloogloo_ld.isc#f19	g	6.016	0	-0.015	0	b0c59d	b2cdad
+world/jungle_retro/level/cages/subscene/ju_walljumpwillwork_ld.isc#f1	g	4.253	0	0	0	bdaa72	8f9a67
+world/challenge/drc/drc_run/brick/medium/subscene/ld/brick_small_004_ld.isc#3/1/f0	g	5.385	0.057	0.419	0		88765c
+world/food/level/fo_rl_2_cyclingtrash_inv/subscene/graph/fo_rl_2_cyclingtrash_graph.isc#f246	g	5.375	0.485	0	0	6d552f	a18451
+world/challenge/shaolinplaza/brick/medium/subscene/ld/shaolin_brick_medium_026_ld.isc#f1	g	5.364	0.038	-0.019	0		a79373
+world/jungle/level/ju_rl_3_ropesnroll_inv/page/subscene/graph/ju_rl_3_ropesnroll_page1_inv_graph.isc#f14	g	5.321	0.021	-0.106	0	1e3821	223e22
+world/challenge/drc/drc_run/brick/hard/subscene/graph/brick_small_004_graph.isc#f0	g	4.083	-0.048	-0.144	0	333a3f	363e44
+world/mountain/level/mo_rl_5_missileairlines_inv/subscene/graph/mo_rl_5_missileairlines_inv_graph.isc#f106	g	5.111	-0.08	0	0	372538	3f2d42
+world/ocean/level/oc_rl_arena/subscene/ld/oc_rl_arena_ld.isc#56/f0	g	3.864	0.015	0	0	034141	023f40
+world/jungle_retro/level/ju_shooter_b/subscene/ju_shooter_b_ld.isc#f35	g	4.649	0	0	0	154625	707a4f
+world/challenge/goingdown/spikyroad/brick/veryhard/subscene/graph/brick_veryhard_13_graph.isc#f3	g	4.686	-0.036	-0.091	0	4f583b	545e3e
+world/mountain/level/mo_rl_2_mazecube/subscene/graph/mo_rl_2_mazecube_room_35_graph.isc#f0	g	3.861	0.015	0	0	344157	39485f
+world/food/level/fo_rl_1_digging_inv/page/subscene/graph/fo_rl_1_digging_page1_inv_graph.isc#f64	g	4.451	0	-0.017	0	8f5f52	905f53
+world/food/level/fo_rl_5_wrestlemania_inv/page/subscene/graph/fo_rl_5_wrestlemania_page1_inv_graph.isc#f138	g	4.377	-0.035	-0.052	0	694d32	6c5035
+world/food/level/pal/subscene/graph/fo_rl_pal_nodrc_metrocity_graph.isc#f22	g	4.451	0	0.017	0	433128	4c332a
+world/food/level/pal/subscene/ld/fo_rl_pal_ylava_drc_am_ld.isc#f6	g	4.288	0	0	0	7c5410	805917
+world/challenge/shaolinplaza/brick/hard/subscene/graph/shaolin_brick_hard_019_graph.isc#0/f3	g	3.859	0.015	0	0	492719	3e2419
+world/ocean/level/pal/subscene/graph/oc_rl_pal_nodrc_medusaaquarium_graph.isc#f37	g	3.864	0.015	-0.015	0	041d18	041c18
+world/mountain_retro/level/cages/subscene/mo_precisecrush_graph.isc#f16	g	3.875	0	0	0	535c7c	424d69
+world/challenge/run/challengerun/brick/easy/subscene/graph/runbrick_easy_03_graph.isc#f8	g	3.868	0.015	-0.015	0	242324	262526
+world/home/level/food_costumes/food_costumes.isc#f52	-
+world/challenge/drc/drc_run/brick/easy/subscene/graph/brick_small_015_graph.isc#0/f1	-
+world/mountain/level/mo_rl_2_mazecube/subscene/graph/mo_rl_2_mazecube_room_28_graph.isc#f7	-
+enginedata/defaultloadingscreen/interactiveloadingscreen/food_ice_retro/loading_food_ice_retro.isc#f17	-
+world/music/level/mu_rl_5_bosstoad_inv/subscene/graph/mu_rl_5_bosstoad_inv_graph.isc#f24	-
+world/ocean/level/pal/subscene/ld/oc_rl_pal_drc_openroad_ld.isc#f22	-
+world/mountain/level/mo_rl_2_mazecube_inv/subscene/ld/actors/maze_system.isc#f4	-
+world/jungle_retro/level/cages/subscene/ju_platformpanic_graph.isc#f149	-
+world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_graph.isc#f114	-
+world/challenge/musical/eyeofthetrigger/subscene/musical_3_eyeofthetrigger_graph.isc#f256	-
+world/food/level/pal/subscene/graph/fo_rl_pal_drc_lavaeasy_graph.isc#f13	-
+world/jungle/level/pal/subscene/graph/ju_rl_pal_sosplumber_nodrc_graph.isc#1/f1	o	2.572	0.213	2.283	1
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/graph/ju_rl_1_castleinv_page0_graph.isc#29/f0	o	0.495	-0.005	-0.042	1
+world/jungle/level/pal/subscene/graph/ju_rl_pal_nodrc_climbingsuicide_graph.isc#1/f1	o	2.78	0.027	0	1
+world/jungle/level/pal/subscene/graph/ju_rl_pal_nodrc_climbingsuicide_graph.isc#4/f11	o	6.881	-0.671	0.612	1
+world/jungle/level/ju_rl_2_movingroots_inv/page/subscene/graph/ju_rl_2_movingroots_page1inv_graph.isc#20/f9	o	1.041	-0.068	0.711	1
+world/jungle/level/ju_rl_3_ropesnroll/page/subscene/graph/ju_rl_3_ropesnroll_page1_graph.isc#34/f1	o	2.042	0.008	0.081	1
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/graph/ju_rl_1_castleinv_page0_graph.isc#50/f3	o	0.489	0.12	0.094	1
+world/jungle_retro/level/cages/subscene/ju_platformpanic_graph.isc#f92	o	0.866	0.808	0.065	1
+world/ocean/level/oc_rl_1_inv/subscene/graph/oc_rl_1_page1_inv_graph.isc#17/f0	o	1.055	0.044	0.01	1
+world/challenge/musical/ocean/subscene/musical_4_gloogloo_graph.isc#f425	o	1.151	0.074	0	1
+world/ocean/level/oc_rl_6_seadragon_inv/page/subscene/graph/oc_rl6_seadragon_page1_inv_graph.isc#f290	o	4.254	-0.016	-0.093	1
+world/ocean/level/pal/subscene/graph/oc_rl_pal_nodrc_soccer_graph.isc#4/f1	o	0.827	0.052	-0.064	1
+world/ocean/level/oc_rl_arena/subscene/graph/oc_rl_arena_graph.isc#109/f0	o	5.003	-0.387	0.037	1
+world/ocean/level/pal/subscene/graph/oc_rl_pal_drc_battlearena_graph.isc#10/f0	o	0.607	0.043	0.007	1
+world/food/level/pal/subscene/graph/fo_rl_pal_ylava_drc_am_graph.isc#f6	o	2.917	0.056	0.45	1
+world/challenge/musical/eyeofthetrigger/subscene/musical_3_eyeofthetrigger_graph.isc#100/f0	o	0.804	0.008	0.015	1
+world/food/level/fo_rl_1_digging_inv/page/subscene/graph/fo_rl_1_digging_page1_inv_graph.isc#21/9/f0	o	1.131	-0.005	0.303	1
+world/food/level/fo_rl_5_wrestlemania_inv/page/subscene/graph/fo_rl_5_wrestlemania_page1_inv_graph.isc#f118	o	1.886	0	0	1
+world/food/level/pal/subscene/graph/fo_rl_pal_drc_lavaeasy_graph.isc#f32	o	0.737	-0.05	-0.048	1
+world/challenge/drc/drc_run/brick/easy/subscene/graph/brick_small_021_graph.isc#f1	o	0.4	0.007	-0.013	1
+world/challenge/drc/drc_run/brick/wait/subscene/graph/wait_longue_001_graph.isc#f4	o	0.4	0.046	-0.018	1
+world/challenge/run/challengerun/brick/easy/subscene/graph/runbrick_easy_31_graph.isc#1/f2	o	0.681	0.134	-0.061	1
+world/jungle/level/pal/subscene/ld/ju_rl_pal_nodrc_bascketballparty_ld.isc#7/f2	o	1.349	0.039	0.044	1
+world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_graph.isc#f141	o	2.748	0.229	0.62	1
+world/jungle/level/ju_rl_4_babeltower/page/subscene/graph/ju_rl_4_babeltower_page3_graph.isc#0/f3	o	0.456	0.03	0.034	1
+world/music/level/pal/mu_rl_pal_nodrc_sosstorm/subscene/ld/mu_rl_pal_nodrc_sosstorm_ld.isc#12/2/f0	o	1.754	0.101	0.04	1
+world/challenge/goingdown/spikyroad/brick/insane/subscene/graph/brick_insane_19_graph.isc#f16	o	9.279	-0.975	7.216	1
+world/music/level/pal/subscene/graph/mu_rl_pal_nodrc_supermaneasy_graph.isc#13/f0	o	1.3	-0.024	1.106	1
+world/challenge/shaolinplaza/brick/hard/subscene/graph/shaolin_brick_hard_019_graph.isc#0/0/f0	o	1.131	-0.036	0.036	1
+world/home/brick/costumes/costume_tile_02.isc#f4	o	1.286	-0.011	-0.044	1
+world/ocean/level/pal/subscene/graph/oc_rl_pal_nodrc_baby_moray_graph.isc#f72	o	2.843	-0.604	-0.424	1
+world/challenge/shaolinplaza/brick/medium/subscene/graph/shaolin_brick_medium_028_graph.isc#0/f12	o	13.973	1.276	-1.602	1
+world/music/level/pal/subscene/graph/fo_rl_pal_nodrc_bascketballparty1_graph.isc#f0	o	1.114	-0.039	-0.197	1
+world/jungle/level/ju_rl_1b_scooby/page/subscene/graph/ju_rl_1b_scooby_page3_graph.isc#72/f5	o	2.115	0.005	0.073	1
+world/jungle/level/pal/subscene/graph/ju_rl_pal_nodrc_bascketballparty_graph.isc#f14	o	4.944	-0.123	0.197	1
+world/ocean/level/pal/subscene/graph/oc_rl_pal_drc_battlearena_graph.isc#13/f2	o	2.143	-0.003	-0.014	1
+world/music/level/pal/subscene/ld/mu_rl_pal_am_pipemania_ld.isc#5	o	1.536	-0.068	-0.547	7
+world/mountain/level/mo_rl_1_flyingshield_inv/page/subscene/ld/mo_rl_1_flyingshield_page1_ld_inv.isc#53	o	2.304	-0.084	-0.627	8
+world/credits/credits.isc#13/2	o	1.026	0.079	0.661	2.5
+world/food_retro/level/fo_shooter_b/subscene/fo_shooter_b_ld.isc#130	o	1.365	-0.014	0.588	1
+world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_29_ld.isc#1	o	1.048	0.031	-0.444	1
+world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_29_ld.isc#0	o	1.569	-0.092	-0.274	1
+world/mountain/level/mo_rl_arena/subscene/ld/mo_rl_arena_ld.isc#1/1	o	1.417	0.054	-0.006	1.5
+world/challenge/musical/castle/subscene/musical_1_granniesworldtour_ld.isc#50	o	2.883	-0.797	-1.873	1
+world/mountain/level/mo_rl_arena/subscene/ld/mo_rl_arena_ld.isc#10/36	o	1.188	-0.05	-0.011	1.3
+world/mountain/level/mo_rl_arena/subscene/ld/mo_rl_arena_ld.isc#10/79/3	o	1.371	-0.058	-0.008	1.5
+world/music_retro/level/mu_chest_b/subscene/mu_chest_b_ld.isc#28	o	1.183	-0.029	0.307	1
+world/challenge/drc/drc_run/brick/medium/subscene/ld/brick_small_001_ld.isc#3/1/0	o	5.631	0.068	-5.016	1
+world/food_retro/level/fo_b1/subscene/fo_b1_ld.isc#10	o	2.006	0.027	-1.781	2
+world/jungle/level/pal/subscene/ld/ju_rl_pal_speedbabel_nodrc_ld.isc#2/3	o	1.814	0.033	-1.779	1
+world/food_retro/level/fo_b2/subscene/fo_b2_ld.isc#4	o	1.103	-0.004	-0.579	1
+world/food_retro/level/fo_b1/subscene/fo_b1_ld.isc#4	o	1.166	-0.121	-0.579	1
+world/food_retro/level/fo_b2/subscene/fo_b2_ld.isc#23	o	1.088	0.014	0.086	1
+world/food_retro/level/fo_b1/subscene/fo_b1_ld.isc#251	o	1.116	0.002	-0.004	0.9
+world/food_retro/level/fo_a3/subscene/fo_a3_ld.isc#13	o	0.873	0.012	-0.104	1.5
+world/food_retro/level/fo_a3/subscene/fo_a3_ld.isc#25	o	1.489	0.012	0.015	1.5
+world/food_retro/level/cages/subscene/fo_destroyer_ld.isc#10/22	o	2.149	0.01	0	1
+world/food_retro/level/fo_b2/subscene/fo_b2_ld.isc#22/11	o	1.187	-0.005	0	1
+world/food_retro/level/cages/subscene/fo_destroyer_ld.isc#10/62	o	2.137	0	0.016	1
+world/food_retro/level/fo_a2/subscene/fo_a2_ld.isc#7	o	5.447	-0.184	-0.048	2
+world/food_retro/level/fo_b2/subscene/fo_b2_ld.isc#58	o	5.59	-0.184	0.084	2
+world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#148	o	1.704	-0.005	0.01	1
+world/food_retro/level/fo_b1/subscene/fo_b1_ld.isc#7	o	2.634	0	1.852	1
+world/food/level/pal/subscene/graph/fo_rl_pal_drc_lavaeasy_graph.isc#8	o	1.985	-0.022	0.285	1
+world/ocean/level/oc_rl_1_inv/subscene/ld/oc_rl_1_page1_inv_ld.isc#114/0	o	8.91	0.013	1.795	14
+world/mountain/level/pal/subscene/ld/mo_rl_pal_drc_tomahawklaunch_ld_am.isc#25	o	1.724	0.049	0.272	2
+world/music_retro/level/mu_a5/subscene/mu_a5_snakeride_ld.isc#279	o	2.052	0.199	-0.08	6
+world/food_retro/level/fo_a2/subscene/fo_a2_ld.isc#49	o	1.496	-0.201	-0.249	4
+world/food_retro/level/fo_b1/subscene/fo_b1_ld.isc#142/1	o	4.361	-0.126	0	1.7
+world/mountain_retro/level/mo_a3/subscene/mo_a3_ld.isc#141/0	o	2.932	-0.028	0.817	1
+world/food_retro/level/fo_b1/subscene/fo_b1_ld.isc#20	o	4.725	1.183	-4.59	0.8
+world/mountain_retro/level/cages/subscene/mo_dk_ld.isc#6/0	o	1.461	-0.025	0.814	1
+world/mountain_retro/level/cages/subscene/mo_dk_ld.isc#0	o	1.813	-0.012	-0.215	1
+world/challenge/drc/drc_run/brick/easy/subscene/ld/brick_small_007_ld.isc#1	o	5.192	-0.068	-4.609	1
+world/mountain/level/mo_rl_2_mazecube_inv/subscene/ld/room/mo_rl_2_mazecube_room_12_inv_ld.isc#9	o	1.692	-0.056	-0.097	1
+world/jungle/level/pal/subscene/ld/ju_rl_pal_runes2_inv_ld.isc#1	-
+world/ocean/level/oc_rl_arena/subscene/ld/oc_rl_arena_ld.isc#285/1	o	1.996	-0.02	-0.537	1
+world/ocean/level/oc_rl_arena/subscene/ld/oc_rl_arena_ld.isc#248	o	2.059	0.004	-0.007	1
+world/food_retro/level/fo_a3/subscene/fo_a3_ld.isc#2	o	1.45	0.053	1.083	1.7
+world/mountain_retro/level/cages/subscene/mo_soufflemortel_ld.isc#6/0	o	12.218	11.925	0.071	3.5
+world/mountain_retro/level/mo_a2/subscene/mo_a2_ld.isc#49/2	o	24.705	-0.494	29.263	1
+world/food_retro/level/fo_a3/subscene/fo_a3_ld.isc#12	o	5.205	4.353	-0.725	2
+world/mountain_retro/level/mo_b1/subscene/mo_b1_ld.isc#77	o	8.535	7.528	-2.37	1
+world/mountain_retro/level/mo_a2/subscene/mo_a2_ld.isc#133	o	11.614	10.61	-2.906	1
+world/food/level/fo_rl_2_cyclingtrash_inv/subscene/ld/fo_rl_2_cyclingtrash_inv_ld.isc#12/2	o	0.524	0.328	0.169	3
+world/challenge/goingup/brick/medium/subscene/ld/brick_009_ld.isc#3	-
+world/ocean/level/oc_rl_6_seadragon/page/subscene/ld/oc_rl6_seadragon_page1_ld.isc#181/0	o	1.173	0.296	0.359	1
+world/music/level/mu_rl_1_upright/page/subscene/ld/mu_rl_1_upright_page3_ld.isc#20	o	1.043	0.176	0.238	1
+world/music/level/pal/subscene/ld/mu_rl_pal_nodrc_superman_ld.isc#10	o	2.43	-0.023	-0.794	1
+world/music/level/mu_rl_5_bosstoad/page/subscene/ld/mu_rl_5_bosstoad_page1_ld.isc#0/10/2/4	o	2.106	-0.064	-0.503	1
+world/music/level/mu_rl_5_bosstoad/page/subscene/ld/mu_rl_5_bosstoad_page1_ld.isc#102/3	o	1.642	0.158	0.358	1.3
+world/jungle/level/ju_rl_3_ropesnroll_am/page/subscene/ld/ju_rl_3_ropesnroll_am_page1_ld.isc#103	o	2.922	0.115	-1.348	1
+world/jungle_retro/level/cages/subscene/shoot_unstable_cave_ld.isc#9	o	1.283	0.118	0.381	1.1
+world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_31_ld.isc#8	o	0.962	0.018	-0.147	1
+world/music/level/mu_rl_4_goinguppursuit_inv/page/subscene/ld/mu_rl_4_goinguppursuit_page1_inv_ld.isc#51/2	o	1.006	0.106	0.399	1
+world/music_retro/level/mu_a2/subscene/mu_a2_firststaffs_ld.isc#73/2	o	0.72	-0.01	0.066	1
+world/music_retro/level/cages/subscene/mu_snakelabyrinthe_ld.isc#16	o	1.029	-0.003	-0.087	1
+world/mountain_retro/level/mo_a3/subscene/mo_a3_ld.isc#18	o	1.11	0.008	0.31	1
+world/jungle_retro/level/ju_a1/subscene/ju_a1_geyserblast_ld.isc#144/0	o	1.07	-2.478	5.041	1
+world/food_retro/level/cages/subscene/fo_aimtarget_ld.isc#1	o	1.486	0.506	0.248	1
+world/food_retro/level/fo_shooter_b/subscene/fo_shooter_b_ld.isc#145	o	1.592	0.146	0.415	1
+world/mountain_retro/level/mo_b1/subscene/mo_b1_ld.isc#32/2/0	o	1.166	-0.024	0.338	1
+world/mountain_retro/level/mo_b1/subscene/mo_b1_ld.isc#369/0	o	1.166	-0.024	0.338	1
+world/mountain_retro/level/mo_b1/subscene/mo_b1_ld.isc#132/0	o	0.768	0.131	0.262	1
+world/ocean_retro/level/oc_a3/subscene/oc_a3_ld.isc#204	o	1.869	-8.173	-0.012	1
+world/ocean_retro/level/oc_shooter_a/subscene/oc_shooter_a_ld.isc#57	o	1.347	0.501	0.323	1
+world/ocean_retro/level/oc_b1/subscene/oc_b1_ld.isc#158	o	5.321	-0.011	-0.525	1
+world/food/level/fo_rl_1_digging_inv/page/subscene/ld/fo_rl_1_digging_page1_ld_inv.isc#81	o	2.13	0.136	-0.239	1
+world/challenge/drc/drc_run/brick/hard/subscene/ld/brick_small_001_ld.isc#3	o	2.803	-0.181	1.029	1
+world/food/level/fo_rl_5_wrestlemania_inv/page/subscene/ld/fo_rl_5_wrestlemania_page1_ld_inv.isc#46/0	o	1.597	-0.233	-0.23	1
+world/jungle_retro/level/cages/subscene/shoot_unstable_cave_ld.isc#101/6	o	0.971	-0.158	0.279	1
+world/music_retro/level/cages/subscene/mu_guitar_ld.isc#2	o	0.811	-0.034	0.572	1.2
+world/music_retro/level/cages/subscene/mu_guitar_ld.isc#5	o	1.061	0.128	-0.063	1
+world/mountain_retro/level/cages/subscene/mo_rotate_nautilus_ld.isc#2	o	1.606	0	0.089	1.6
+world/jungle_retro/level/ju_shooter_a/subscene/ju_shooter_a_ld.isc#150	o	1.2	0.083	0.244	2
+world/mountain_retro/level/mo_shooter_a/subscene/mo_shooter_a_ld.isc#258	o	1.248	0.083	0.199	2
+world/music_retro/level/mu_a3/subscene/mu_a3_trickywinds_ld.isc#45	o	1.326	-0.219	0.39	3
+world/music_retro/level/mu_a3/subscene/mu_a3_trickywinds_ld.isc#43	o	1.251	0.052	3.746	2.8
+world/music_retro/level/mu_a3/subscene/mu_a3_trickywinds_ld.isc#64	o	1.327	4.958	0.297	3
+world/music_retro/level/mu_a3/subscene/mu_a3_trickywinds_ld.isc#53	o	1.074	-0.371	0.289	2.4
+world/food/level/pal/subscene/ld/mu_rl_pal_nodrc_bascketballparty2_ld.isc#10	o	1.939	-0.008	0.298	4.3
+world/food_retro/level/fo_b2/subscene/fo_b2_ld.isc#20/24	o	0.951	0.068	-0.073	0.85
+world/music_retro/level/mu_shooter_a/subscene/mu_shooter_a_ld.isc#158	o	1.606	0.107	-0.099	1.5
+world/food_retro/level/fo_a3/subscene/fo_a3_ld.isc#124	o	0.787	0	0.021	2.8
+world/food_retro/level/fo_chest_b/subscene/fo_chest_b_ld.isc#1/32	o	1.08	0.042	0.068	2.8
+world/food_retro/level/fo_shooter_b/subscene/fo_shooter_b_ld.isc#212/0	o	1.142	0	-0.016	1
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/ld/ju_rl_1_castleinv_page0_ld.isc#43/0	o	1.481	0	0.086	1
+world/mountain_retro/level/cages/subscene/mo_wheelofdeath_ld.isc#13	o	2.04	0	-1.889	0.75
+world/mountain_retro/level/cages/subscene/mo_soufflemortel_ld.isc#1	o	3.045	0	-2.766	0.75
+world/mountain/level/mo_rl_3_hellgate_inv/page/subscene/ld/mo_rl_3_hellgate_page2_ld_inv.isc#45/1/0	o	1.715	0	-0.041	1
+world/mountain_retro/level/mo_b2/subscene/mo_b2_ld.isc#49	o	1.183	3.921	-0.007	0.75
+world/mountain_retro/level/mo_b2/subscene/mo_b2_ld.isc#19	o	1.238	13.058	2.72	0.75
+world/mountain_retro/level/mo_a2/subscene/mo_a2_ld.isc#38	o	3.591	0.818	-3.188	0.94
+world/jungle/level/ju_rl_1b_scooby_inv/page/subscene/ld/ju_rl_1b_scooby_page1inv_ld.isc#54	o	1.147	0.031	-0.021	2.5
+world/mountain_retro/level/mo_b2/subscene/mo_b2_ld.isc#16	o	6.363	0.029	3.967	12
+world/jungle/level/pal/subscene/ld/ju_rl_pal_nodrc_climbingsuicide_ld.isc#3	o	7.346	-1.253	-6.171	1
+world/ocean_retro/level/oc_shooter_a/subscene/oc_shooter_a_ld.isc#117	o	4.008	-2.07	0.013	7
+world/food_retro/level/cages/subscene/fo_aimtarget_ld.isc#0	o	2.798	2.409	-0.195	1.5
+world/food_retro/level/fo_shooter_a/subscene/fo_shooter_a_ld.isc#21	o	2.798	2.409	-0.208	1.5
+world/music/level/mu_rl_5_bosstoad_inv/subscene/ld/mu_rl_5_bosstoad_inv_ld.isc#2/2/0	o	0.529	0.245	0.01	0.3
+world/mountain_retro/level/mo_shooter_b/subscene/mo_shooter_b_ld.isc#107/12	o	0.529	0.245	0.01	0.3
+world/ocean/level/oc_rl_5_elevator/page/subscene/ld/oc_rl_5_elevator_page1_ld.isc#72	o	1.198	-0.328	0.005	0.3
+world/mountain_retro/level/mo_shooter_a/subscene/mo_shooter_a_ld.isc#116	o	6.034	0.342	5.853	1.3
+world/mountain_retro/level/mo_shooter_a/subscene/mo_shooter_a_ld.isc#167/0	o	2.91	-0.371	1.425	1
+world/mountain_retro/level/cages/subscene/mo_dk_ld.isc#7	o	0.599	-0.001	0.012	1.3
+world/music/level/mu_rl_4_goinguppursuit_am/page/subscene/ld/mu_rl_4_goinguppursuit_page1_am_ld.isc#6/7	o	3.071	1.599	0.073	1
+world/jungle_retro/level/ju_shooter_a/subscene/ju_shooter_a_ld.isc#75	o	3.712	-0.59	1.061	1
+world/mountain/level/mo_rl_1_flyingshield_inv/page/subscene/ld/mo_rl_1_flyingshield_page1_ld_inv.isc#23	-
+world/challenge/drc/drc_run/brick/hard/subscene/ld/brick_small_004_ld.isc#0	o	0.523	0.249	0.013	0.3
+world/challenge/musical/ocean/subscene/musical_4_gloogloo_ld.isc#250/5/5	o	0.467	0.008	0.001	1
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/ld/new_ambiance.isc#0/4	-
+world/jungle/level/pal/subscene/ld/oc_rl_pal_nodrc_hellpursuit_ld.isc#16	o	0.675	0.016	-0.01	1
+world/jungle/level/pal/subscene/ld/oc_rl_pal_nodrc_hellpursuit_ld.isc#13	o	1.727	0.021	-0.036	1
+world/ocean/level/oc_rl_3_missionelevator_inv/page/subscene/ld/oc_rl_3_missionelevator_page1_ld_inv.isc#88	o	2.143	-0.005	-0.01	1
+world/challenge/run/challengerun/brick/easy/subscene/ld/runbrick_easy_24_ld.isc#3	o	3.41	0.473	2.91	1
+world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#58	o	2.176	0.238	0.004	5.1
+world/challenge/shaolinplaza/brick/medium/subscene/ld/shaolin_brick_medium_006_ld.isc#3	o	1.006	0.012	0.042	1
+world/challenge/shaolinplaza/brick/medium/subscene/ld/shaolin_brick_medium_042_ld.isc#0	o	1.792	0.13	0.559	1
+world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_27_ld.isc#9/0	o	0.816	0.005	0.412	1
+world/ocean_retro/level/cages/subscene/oc_eccothedolphin_graph.isc#7/0	o	1.539	0.014	1.53	2.3
+world/mountain/level/pal/subscene/graph/mo_rl_pal_nodrc_antshell_graph.isc#5	o	12.8	-9.335	9.991	1
+world/ocean_retro/level/oc_b1/subscene/oc_b1_graph.isc#23	o	1.901	0.577	1.938	3.6
+world/ocean_retro/level/cages/subscene/oc_pm_ld.isc#10	o	2.084	-0.12	2.128	5.8
+world/ocean_retro/level/oc_a3/subscene/oc_a3_graph.isc#51	o	1.299	0	1.054	2.6
+world/ocean/level/oc_rl_6_seadragon/page/subscene/graph/oc_rl6_seadragon_cin_graph.isc#7	o	1.945	-0.136	-0.182	8.3
+world/ocean_retro/level/oc_a2/subscene/oc_a2_ld.isc#71	o	5.67	-0.255	-0.729	10
+world/ocean_retro/level/oc_shooter_b/subscene/oc_shooter_b_ld.isc#313	o	0.688	0.18	0.165	1
+world/jungle/level/pal/subscene/ld/ju_rl_pal_sosplumber_nodrc_ld.isc#1	o	1.747	0.273	0.383	3
+world/mountain_retro/level/mo_b2/subscene/mo_b2_graph_2.isc#11	o	5.526	0.028	-0.028	11
+world/mountain_retro/level/cages/subscene/mo_wheelofdeath_graph.isc#2	o	9.009	-0.052	-0.098	19
+world/mountain_retro/level/mo_b2/subscene/mo_b2_graph.isc#3	o	2.54	-0.013	-0.026	5
+world/food/level/fo_rl_5_wrestlemania_inv/page/subscene/graph/fo_rl_5_wrestlemania_page1_inv_graph.isc#53	o	1.492	-0.28	1.1	4
+world/food/level/fo_rl_5_wrestlemania_inv/page/subscene/graph/fo_rl_5_wrestlemania_page1_inv_graph.isc#55	o	1.693	0.277	1.059	4
+world/food/level/fo_rl_1_digging_inv/page/subscene/graph/fo_rl_1_digging_page1_inv_graph.isc#24	o	1.128	0.126	1.075	4.5
+world/jungle/level/ju_rl_3_ropesnroll_am/page/subscene/ld/ju_rl_3_ropesnroll_am_page1_ld.isc#2/4	o	2.226	1.795	-1.264	8
+world/jungle_retro/level/ju_a1/subscene/ju_a1_geyserblast_ld.isc#15/2	o	2.6	0.428	2.27	7.9
+world/jungle_retro/level/ju_a1/subscene/ju_a1_geyserblast_graph.isc#0	o	3.172	-0.053	2.615	9.1
+world/mountain_retro/level/cages/subscene/mo_rotate_nautilus_graph.isc#21	o	1.188	-0.006	0.595	3.4
+world/mountain_retro/level/cages/subscene/mo_rotate_nautilus_graph.isc#10	o	1.55	-0.059	-0.849	3.3
+world/jungle/level/ju_rl_1b_scooby/page/subscene/ld/ju_rl_1b_scooby_page3_ld.isc#63	o	0.723	0.133	0.397	1
+world/jungle/level/ju_rl_1b_scooby/page/subscene/ld/ju_rl_1b_scooby_page1_ld.isc#120	o	0.767	0.007	3.669	1
+world/jungle/level/ju_rl_1_castle/page/subscene/graph/ju_rl_1_castle_page2_graph.isc#23	o	1.013	0.265	0.276	0.67
+world/mountain/level/mo_rl_1_flyingshield_am/page/subscene/ld/mo_rl_1_flyingshield_page1_ld_am.isc#12/1	o	0.766	-0.126	0.532	1
+world/mountain/level/mo_rl_1_flyingshield_inv/page/subscene/ld/mo_rl_1_flyingshield_page1_ld_inv.isc#16	o	3.171	-0.14	2.928	1
+world/mountain/level/mo_rl_arena/subscene/graph/mo_rl_arena_graph.isc#176/1/0	o	3.882	5.166	0.404	2.5
+world/jungle/level/ju_rl_3_ropesnroll_am/page/subscene/ld/ju_rl_3_ropesnroll_am_page1_ld.isc#2/0	o	4.017	0.051	-0.493	1
+world/jungle_retro/level/cages/subscene/ju_dropzone_ld.isc#f0	g	4.66	-0.016	0.066	0	92ab78	83b626
+world/jungle_retro/level/ju_a5/subscene/ju_a5_swingingcaves_ld.isc#137/f0	g	4.749	0	0.016	0	265637	62ba71
+world/food_retro/level/fo_b2/subscene/fo_b2_ld.isc#29/f1	g	4.589	0.016	0	0	20d4f7	a2f3fa
+world/challenge/musical/castle/subscene/musical_1_granniesworldtour_ld.isc#19/f0	g	4.801	0.035	-0.035	0	222729	778185
+world/food_retro/level/fo_shooter_a/subscene/fo_shooter_a_graph.isc#f294	g	4.883	0	0.018	0	757541	50572a
+world/mountain_retro/level/cages/subscene/mo_crushingcog_ld.isc#6/0/f0	g	4.625	0.016	0.016	0	1f1b21	443836
+world/music_retro/level/mu_shooter_b/subscene/mu_shooter_b_ld.isc#f53	g	4.607	0	0	0	a17b83	d6b2b5
+world/food_retro/level/cages/subscene/fo_darkkitchen_ld.isc#f0	g	4.536	0	0	0	431305	823a18
+world/challenge/goingdown/spikyroad/brick/easy_danger/subscene/ld/brick_easy_danger_19_ld.isc#3/f0	g	5.416	0	0.306	0	464825	667135
+world/jungle/level/ju_rl_3_ropesnroll_inv/page/finmap_inv.isc#17/f1	-
+world/challenge/musical/ocean/subscene/musical_4_gloogloo_musicafx.isc#15/1/f1	-
+world/food_retro/level/fo_b2/subscene/fo_b2_ld.isc#f47	-
+world/landofthedead_retro/level/de_boss_bigmama/subscene/de_boss_bigmama_ld.isc#1/f0	g	5.046	-0.14	0.12	0		fea707
+world/music/level/pal/subscene/ld/mu_rl_pal_am_showmetheway_ld.isc#2/2/f0	g	7.028	0.077	-0.026	0		77765b
+world/mountain_retro/level/mo_a3/subscene/mo_a3_ld.isc#f30	g	4.627	-0.018	0	0		7e523e
+world/food_retro/level/cages/subscene/fo_shoot_rapido_cheese_graph.isc#f41	g	4.227	0	0.069	0	5fb8e8	87d6eb
+world/jungle_retro/level/cages/subscene/ju_walljumpwillwork_graph.isc#f4	g	4.164	-0.016	0.049	0	273d2d	165322
+world/jungle_retro/level/cages/subscene/ju_dropzone_graph.isc#f9	g	4.235	-0.016	0.016	0	778e5a	83a152
+world/challenge/goingup/brick/last_brick/subscene/ld/last_brick_04_ld.isc#f0	g	5.001	0	-0.018	0		705924
+world/challenge/goingup/brick/hard/subscene/ld/brick_013_ld.isc#f1	g	5.457	-0.04	0	0		726632
+world/challenge/shaolinplaza/brick/easy/subscene/ld/shaolin_brick_easy_001_ld.isc#f0	g	4.96	0	0	0		ba9743
+world/challenge/shaolinplaza/brick/easy/subscene/ld/shaolin_brick_easy_013_ld.isc#f0	g	4.96	0	0	0		994838
+world/mountain_retro/level/cages/subscene/mo_soufflemortel_ld.isc#6/f0	g	5.001	0	-0.036	0		7c544f
+world/mountain_retro/level/cages/subscene/mo_precisecrush_ld.isc#f0	g	5.02	0.018	0.036	0		817b92
+world/food_retro/level/cages/subscene/fo_aimtarget_ld.isc#f1	g	5.241	0	0.02	0		93522b
+world/ocean/level/oc_rl_4_lab_am/subscene/pal/oc_rl_pal_missionimpossible_drc_ld_am.isc#8/0/f2	g	5.031	0.017	0	0		214626
+world/ocean/level/pal/subscene/ld/oc_rl_pal_drc_openroad_ld.isc#f3	g	5.012	0	-0.017	0		d4e3ca
+world/food/level/pal/subscene/ld/fo_rl_pal_drc_cataclysm_am_ld.isc#f4	g	5.176	-0.06	-0.02	0		646146
+world/music_retro/level/mu_shooter_b/subscene/mu_shooter_b_ld.isc#f3	g	5.528	0.087	0.644	0		9e8579
+world/music/level/pal/subscene/ld/mu_rl_pal_am_pipemania_ld.isc#f0	g	5.741	0.022	0.066	0		837f37
+world/challenge/musical/ocean/subscene/musical_4_gloogloo_ld.isc#f17	g	1.859	-0.204	0.19	0	5b5f3e	a2a065
+world/ocean/level/oc_rl_3_missionelevator_inv/page/subscene/ld/oc_rl_3_missionelevator_page1_ld_inv.isc#f10	g	1.796	-0.088	0.146	0	3e3030	514447
+world/jungle/level/ju_rl_arena/subscene/ld/ju_rl_arena_ld.isc#1/f0	g	2.693	-0.16	0.146	0		a48969
+world/food/level/fo_rl_3_igotafilling_am/page/subscene/ld/fo_rl_3_igotafilling_page1_am_ld.isc#154/f0	g	0.599	-0.204	0.204	0	5f5f48	736f57
+world/challenge/run/challengerun/brick/medium/subscene/ld/runbrick_medium_38_ld.isc#f0	g	4.564	0.034	0.034	0		818581
+world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_ld.isc#125/f1	g	2.299	-0.175	0.263	0	8d8d85	918e85
+world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_ld.isc#298/f2	g	4.253	0.029	-0.029	0		7d7b76
+world/mountain/level/pal/subscene/ld/mo_rl_pal_drc_protect_missile_shield_ld_am.isc#f10	g	5.906	0	0.041	0		a2bbbd
+world/challenge/goingdown/spikyroad/brick/last_brick/subscene/ld/last_brick_01_ld.isc#f1	g	5.93	0.197	0.6	0		7f9830
+world/challenge/musical/eyeofthetrigger/subscene/musical_3_eyeofthetrigger_ld.isc#f1	g	4.703	0.016	-0.593	0		ce8d7e
+world/challenge/shaolinplaza/brick/medium/subscene/ld/shaolin_brick_medium_005_ld.isc#f0	g	1.481	-0.058	0	0	a18261	9c8061
+world/food/level/fo_rl_2_cyclingtrash_inv/subscene/ld/fo_rl_2_cyclingtrash_inv_ld.isc#14/f1	g	1.654	0	0.015	0	c04014	eb7932
+world/food/level/pal/subscene/ld/fo_rl_pal_fritessurf_ld.isc#f0	g	1.969	-0.044	0.044	0	d69923	f4cb24
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/ld/ju_rl_1_castleinv_page2_ld.isc#25/1/f0	g	3.938	-0.088	0.088	0	546c2e	779f3a
+world/food/level/fo_rl_1_digging_am/page/subscene/ld/fo_rl_1_digging_page1_am_ld.isc#3/2/0/f0	g	1.685	-0.015	0.015	0	5f422e	21cab9
+world/music_retro/level/mu_a2/subscene/mu_a2_firststaffs_ld.isc#f20	g	4.745	-0.018	0	0		ce9e67
+world/music_retro/level/cages/subscene/mu_warptower_ld.isc#f3	g	6.024	-0.066	0.153	0	da864e	a96750
+world/jungle/level/ju_rl_1_castle/page/subscene/cines/e3_intro/subscenes/graph/e3_intro_keyscene01.isc#f43	g	5.977	0.109	1.017	0		3c6133
+world/challenge/musical/castle/subscene/musical_1_granniesworldtour_graph.isc#17/f3	g	6.142	0.044	0	0		bfa379
+world/music/level/mu_rl_1_upright/page/subscene/graph/mu_rl_1_upright_page1_graph.isc#f282	g	6.001	0.044	0.58	0		ab9b68
+world/food/level/pal/subscene/graph/fo_rl_pal_drc_lavaeasy_graph.isc#f2	g	4.246	-0.015	0.496	0		bb7f64
+world/challenge/drc/drc_run/brick/hard/subscene/graph/brick_medium_007_graph.isc#f12	g	11.718	0.175	0.044	0		312b2b
+world/ocean_retro/level/cages/subscene/shoot_asteroids_graph.isc#f19	o	1.757	1.158	-0.051	1
+world/ocean_retro/level/cages/subscene/oc_breakitall_graph.isc#f39	o	0.579	0.188	0.068	1
+world/ocean_retro/level/cages/subscene/shoot_asteroids_graph.isc#f68	o	0.692	0.377	0.804	1
+world/home/level/ocean_retro/subscene/ocean_retro_graph.isc#f49	o	0.416	-0.243	0.179	1
+world/mountain/level/mo_rl_1b_darkcreatures/page/subscene/graph/mo_rl_1b_darkcreatures_page1_graph.isc#f150	o	3.314	0.203	-0.444	1
+world/mountain/level/pal/subscene/graph/mo_rl_pal_drc_tomahawklaunch_graph.isc#f51	o	8.095	-0.058	-0.321	1
+world/jungle_retro/level/cages/subscene/ju_angryrayman_graph.isc#f105	o	0.923	1.073	-0.098	1
+world/jungle/level/pal/subscene/graph/ju_rl_pal_sosplumber_nodrc_graph.isc#2/f5	o	1.281	-0.066	1.281	1
+world/jungle_retro/level/ju_shooter_a/subscene/ju_shooter_a_graph.isc#f125	o	1.742	2.193	0.545	1
+world/jungle_retro/level/ju_shooter_b/subscene/ju_shooter_b_graph.isc#f359	o	1.575	-1.777	-0.428	1
+world/music/level/mu_rl_3_flyingright_inv/subscene/ld/mu_rl_3_flyingright_inv_ld.isc#0/1/2/f4	o	6.136	0.066	-0.176	1
+world/jungle_retro/level/cages/subscene/ju_mapcage_a5_graph.isc#f14	o	1.131	1.062	-0.737	1
+world/jungle_retro/level/ju_boss/subscenes/ju_boss_graph.isc#f13	o	0.962	0.772	-0.646	1
+world/jungle/level/ju_rl_1_castle/page/subscene/cines/e3_intro/subscenes/graph/e3_intro_keyscene02.isc#f25	o	1.389	-0.045	1.72	1
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/graph/ju_rl_1_castleinv_page0_graph.isc#33/f0	o	6.012	0.004	2.956	1
+world/mountain/level/mo_rl_1_flyingshield_am/page/subscene/graph/mo_rl_1_flyingshield_page1_am_graph.isc#f107	o	19.035	0.375	-1.188	1
+world/music/level/mu_rl_1_upright/page/subscene/ld/mu_rl_1_upright_page1_ld.isc#13/f0	o	3.818	0.438	0.06	1
+world/food_retro/level/cages/subscene/fo_shoot_rapido_cheese_graph.isc#f0	o	10.241	-0.013	2.75	1
+world/food_retro/level/cages/subscene/fo_imback_graph.isc#f29	o	4.41	-27.628	0.362	1
+world/food_retro/level/cages/subscene/fo_cassebriquechocolat_graph.isc#f24	o	1.383	3.488	0.239	1
+world/challenge/musical/eyeofthetrigger/subscene/musical_3_eyeofthetrigger_graph.isc#50/f0	o	1.459	-0.027	-0.01	1
+world/jungle/level/ju_rl_5_goingdown_inv/page/subscene/ld/ju_rl_5_goingdown_inv_ld.isc#12/f1	o	6.289	0	-0.073	1
+world/music/level/mu_rl_3_flyingright_inv/subscene/ld/mu_rl_3_flyingright_inv_ld.isc#3/5/2/f1	o	3.493	-0.405	0.009	1
+world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_graph.isc#f10	o	6.08	0.134	0.089	1
+world/music/level/mu_rl_arena/subscene/ld/mu_rl_arena_ld.isc#56/5/f1	o	5.426	0.021	0.126	1
+world/jungle/level/ju_rl_1_castle_inv/page/subscene/graph/ju_rl_1_castleinv_page0_graph.isc#40/f5	o	15.221	0.535	-3.952	1
+world/challenge/run/challengerun/brick/easy/subscene/graph/runbrick_easy_32_graph.isc#f0	o	2.272	-0.061	0.105	1
+world/challenge/musical/eyeofthetrigger/subscene/musical_3_eyeofthetrigger_graph.isc#19/f3	o	0.456	0.03	0.034	1
+world/food/level/fo_rl_arena/subscene/ld/fo_rl_arena_ld.isc#40/11/f0	o	0.714	0.017	-0.019	1
+world/food/level/fo_rl_arena/subscene/graph/fo_rl_arena_graph.isc#24/f24	o	2.199	-0.072	0.317	1
+world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_ld.isc#38/f2	o	1.339	0.007	-0.282	1
+world/home/paintings_and_notifications/painting_levels/painting_music_inv.isc#f0	o	3.064	-0.275	-0.084	1
+world/food_retro/level/cages/subscene/fo_aimtarget_graph.isc#f24	o	1.67	1.17	-0.729	1
+world/home/level/food_costumes/food_costumes2.isc#5/f24	o	1.181	-0.031	-0.062	1
+world/ocean/level/oc_rl_6_seadragon_inv/page/subscene/ld/oc_rl6_seadragon_page1_ld_inv.isc#142/f0	o	1.012	0.008	-0.006	1
+world/ocean/level/oc_rl_2_inv/page/subscene/graph/oc_rl_2_page1_graph_inv.isc#116/f0	o	6.283	-0.687	-0.384	1
+world/ocean/level/oc_rl_2_am/subscene/graph/oc_rl_2_page1_am_graph.isc#f6	o	7.845	-0.001	0	1
+world/ocean/level/oc_rl_3_missionelevator/page/subscene/graph/oc_rl_3_missionelevator_page1_graph.isc#f25	o	3.246	0.087	-0.271	1
+world/home/brick/home_tile_centerr.isc#f1	o	0.973	0.007	-0.161	1
+world/music_retro/level/mu_b5/subscene/mu_b5_doublesnake_ld.isc#262/f2	o	0.411	-0.353	-0.05	1
+world/music_retro/level/mu_b5/subscene/mu_b5_doublesnake_ld.isc#262/f0	o	0.4	-0.191	-0.024	1
+world/food/level/fo_rl_arena/subscene/graph/fo_rl_arena_graph.isc#38/f13	o	1.035	0.052	-0.07	1
+world/home/level/ocean_retro/subscene/ocean_retro_ld.isc#f0	o	7.245	0.117	-0.058	1
+world/mountain/level/mo_rl_1_flyingshield_inv/page/subscene/ld/mo_rl_1_flyingshield_page1_ld_inv.isc#0/f0	o	14.313	0.721	0.721	1
+world/jungle_retro/level/ju_a1/subscene/ju_a1_geyserblast_graph.isc#f106	o	3.35	1.981	3.732	1
+world/home/level/jungle_retro/subscene/jungle_retro_graph.isc#f88	o	5.515	-0.134	-0.067	1
+world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_graph.isc#f103	o	6.143	0.198	0.022	1
+world/ocean_retro/level/oc_shooter_b/subscene/oc_shooter_b_graph.isc#f679	o	1.473	0.02	0.007	1
+world/mountain_retro/level/mo_shooter_b/subscene/mo_shooter_b_graph.isc#12/f7	o	7.189	9.663	-0.125	1
+world/mountain/level/mo_rl_1_flyingshield_inv/page/subscene/ld/mo_rl_1_flyingshield_page1_ld_inv.isc#1/1/f0	o	11.95	-0.6	-3.48	1
+world/mountain/level/pal/subscene/graph/mo_rl_pal_drc_protect_missile_shield_graph.isc#f18	o	5.372	0	0	1
+world/challenge/musical/eyeofthetrigger/subscene/musical_3_eyeofthetrigger_graph.isc#187/f0	o	2.143	-0.031	-0.008	1
+world/mountain/level/mo_rl_1_flyingshield_am/page/subscene/graph/mo_rl_1_flyingshield_page1_am_graph.isc#f0	o	6.026	0.075	-0.161	1
+world/food_retro/level/fo_shooter_a/subscene/fo_shooter_a_graph.isc#f212	o	0.494	0.191	0.005	1
+world/jungle/level/ju_rl_arena/subscene/graph/ju_rl_arena_graph.isc#f117	o	14.985	0	-0.125	1
+world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_graph.isc#5/f0	o	10.883	0.443	-0.941	1
+world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_graph.isc#f17	o	6.303	-0.188	-0.038	1
+world/challenge/musical/castle/subscene/musical_1_granniesworldtour_graph.isc#12/f0	o	2.924	-0.09	-0.112	1
+world/mountain/level/mo_rl_arena/subscene/graph/mo_rl_arena_graph.isc#130/f0	o	22.005	0.562	-0.25	1
+world/music/level/mu_rl_1_upright_inv/subscene/graph/mu_rl_1_upright_inv_graph.isc#46/f2	o	5.835	0.017	1.866	1

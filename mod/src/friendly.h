@@ -1,0 +1,82 @@
+// The game settings a level maker meets first, in plain words. The rest are in the list "All game settings".
+// A setting is only named here when the game's code, its own data or the levels it comes with show what it does.
+#pragma once
+#include <initializer_list>
+
+struct Friendly {
+  enum Kind { Switch, Amount, Choice };
+  /** How the stored number is shown. Turned: the other way round, so that left of something counts up too. Beat: radians a second as seconds per round. Degrees: radians as degrees. Half: the game counts from the middle, people count the whole. */
+  enum Show { Plain, Whole, Turned, Beat, Degrees, Half };
+  struct Option { int value; const char *name, *tip; };
+  const char *path, *name, *tip;
+  Kind kind = Switch;
+  float per = 0, lo = 0, hi = 0; const char* format = "";   // Amount, as shown
+  Show show = Plain;
+  const char* none = nullptr; float off = 0;                // Amount: what `off` and anything below it is called, when that is a special value
+  const char* needs = nullptr;                              // only does something while this other setting is above zero
+  const char* only = nullptr;                               // the tested objects it works for; others keep it in the full list
+  std::initializer_list<Option> options = {};
+  std::initializer_list<const char*> with = {};             // changes along with it; after a "1:" as one divided by it
+};
+
+#define FOE "8ddacc87/"
+#define SHOT "b782c5cd/timedSpawnerData/"
+#define MINE "15da355c/"
+#define DARK "44c66e5e/"
+#define CAM "6c8dd66e/CM/"
+inline const Friendly FRIENDLY[] = {
+  // Enemies. The red fish has the same settings under another number, see Editor::placeOf.
+  {.path = FOE "useTrigger", .name = "Hidden until triggered", .tip = "It is not there until a trigger linked to it goes off"},
+  {.path = FOE "useRoaming", .name = "Walks about", .tip = "Otherwise it waits where it stands", .only = "Toad|Shooting toad|Lividstone|Lividstone with shield|Minotaur|Skeleton|Skeleton with guitar|Underwater toad|Toad in armour|Toad with shield|Cleaning minotaur|Skeleton with trumpet|Red dark one"},
+  {.path = FOE "limitLeft", .name = "Left at most", .tip = "How far to the left of its place it walks. The two lines in the level show it", .kind = Friendly::Amount, .per = .05f, .lo = 0, .hi = 50, .format = "%.1f m", .show = Friendly::Turned, .none = "no limit", .needs = FOE "useRoaming"},
+  {.path = FOE "limitRight", .name = "Right at most", .tip = "How far to the right of its place it walks. The two lines in the level show it", .kind = Friendly::Amount, .per = .05f, .lo = 0, .hi = 50, .format = "%.1f m", .none = "no limit", .needs = FOE "useRoaming"},
+  {.path = FOE "distRoamingUnderWater", .name = "Swims about within", .tip = "How far it goes from its place", .kind = Friendly::Amount, .per = .05f, .lo = .1f, .hi = 50, .format = "%.1f m", .needs = FOE "useRoaming", .only = "Underwater toad"},
+  {.path = FOE "useRangedAttack", .name = "Shoots", .tip = "It shoots by itself, over and over", .only = "Shooting toad|Lividstone|Minotaur|Shooting minotaur|Underwater toad"},
+  {.path = FOE "RA_countBulletBySequence", .name = "Shots in a row", .tip = "How many before it takes a longer break", .kind = Friendly::Amount, .per = .05f, .lo = 1, .hi = 20, .format = "%.0f", .show = Friendly::Whole, .needs = FOE "useRangedAttack"},
+  {.path = FOE "RA_timeBetweenBullet", .name = "Time between them", .tip = "From one shot to the next in the same row", .kind = Friendly::Amount, .per = .02f, .lo = 0, .hi = 30, .format = "%.1f s", .needs = FOE "useRangedAttack"},
+  {.path = FOE "RA_timeBetweenSequence", .name = "Break after the row", .tip = "How long it waits before the next row of shots", .kind = Friendly::Amount, .per = .02f, .lo = 0, .hi = 60, .format = "%.1f s", .needs = FOE "useRangedAttack"},
+  {.path = FOE "RA_useAim", .name = "Aims at the players", .tip = "Otherwise it shoots straight ahead", .needs = FOE "useRangedAttack"},
+  {.path = FOE "sleep", .name = "Asleep at first", .tip = "It sleeps when the players get there", .only = "Lividstone|Dark one|Red dark one"},
+  // Triggers
+  {.path = "5e302a40/mode", .name = "Goes off", .tip = "", .kind = Friendly::Choice, .only = "Trigger, once|Trigger, every time|Trigger, on and off|Trigger on hit", .options = {
+    {1, "Once", "Only the first time. It stays used up when players restart from a checkpoint"}, {2, "Once, for good", "Only the first time. When players restart from a checkpoint it goes off again by itself"},
+    {3, "Once per try", "Once, and once more each time players restart from a checkpoint"}, {4, "Every time", "Each time it is touched"}}},
+  // Hazards
+  {.path = "d6ae6b90/LaserSendPafAlone", .name = "Hurts the players", .tip = "Off: it only changes colour when they touch it", .only = "Laser"},
+  {.path = "d6ae6b90/Length", .name = "Length", .tip = "How long the beam is", .kind = Friendly::Amount, .per = .02f, .lo = .5f, .hi = 40, .format = "%.1f m", .show = Friendly::Half, .with = {"c3701255/laserLength", "1:c3701255/textureRatio"}},
+  {.path = "b782c5cd/startActive", .name = "Starts by itself", .tip = "Off: it waits for a trigger linked to it"},
+  {.path = SHOT "spawnDelay", .name = "First shot after", .tip = "How long it waits before the first shot. Lets several launchers take turns", .kind = Friendly::Amount, .per = .02f, .lo = 0, .hi = 60, .format = "%.1f s"},
+  {.path = SHOT "spawnRate", .name = "Time between shots", .tip = "Shorter is harder", .kind = Friendly::Amount, .per = .02f, .lo = .1f, .hi = 60, .format = "%.1f s"},
+  {.path = SHOT "burstElementsCount", .name = "Takes a break after", .tip = "How many shots come before a longer break", .kind = Friendly::Amount, .per = .05f, .lo = -1, .hi = 50, .format = "%.0f shots", .show = Friendly::Whole, .none = "no break", .off = -1},
+  {.path = SHOT "burstDelay", .name = "Length of the break", .tip = "How long it waits before it shoots again", .kind = Friendly::Amount, .per = .02f, .lo = 0, .hi = 60, .format = "%.1f s", .needs = SHOT "burstElementsCount"},
+  {.path = MINE "HorizontalAmplitude", .name = "Sways sideways", .tip = "How far it drifts to each side of its place", .kind = Friendly::Amount, .per = .01f, .lo = 0, .hi = 20, .format = "%.2f m", .none = "no"},
+  {.path = MINE "HorizontalFreq", .name = "Time for one sway", .tip = "There and back, sideways", .kind = Friendly::Amount, .per = .02f, .lo = .3f, .hi = 60, .format = "%.1f s", .show = Friendly::Beat, .needs = MINE "HorizontalAmplitude"},
+  {.path = MINE "VerticalAmplitude", .name = "Bobs up and down", .tip = "How far it goes above and below its place", .kind = Friendly::Amount, .per = .01f, .lo = 0, .hi = 20, .format = "%.2f m", .none = "no"},
+  {.path = MINE "VerticalFreq", .name = "Time for one bob", .tip = "Up and down again", .kind = Friendly::Amount, .per = .02f, .lo = .3f, .hi = 60, .format = "%.1f s", .show = Friendly::Beat, .needs = MINE "VerticalAmplitude"},
+  // Platforms
+  {.path = "5941deb5/keepOrientation", .name = "Stays upright", .tip = "It does not turn along when it moves or hangs on something that turns"},
+  {.path = "4890020d/startOpen", .name = "Blows from the start", .tip = "Off: it waits for a trigger linked to it", .only = "Geyser"},
+  {.path = "4890020d/platformHeight", .name = "How high it carries", .tip = "Up to where it lifts the players", .kind = Friendly::Amount, .per = .05f, .lo = 1, .hi = 40, .format = "%.1f m", .only = "Geyser"},
+  {.path = "394ed704/move/maxPosLimit", .name = "How far it goes", .tip = "As far as Murphy can push it", .kind = Friendly::Amount, .per = .05f, .lo = .5f, .hi = 60, .format = "%.1f m", .only = "Sliding platform|Rising platform"},
+  {.path = "cf8eb8a6/moveList/0/dir/1", .name = "How high it flies", .tip = "It goes up this far when a player lands on it", .kind = Friendly::Amount, .per = .05f, .lo = 1, .hi = 60, .format = "%.1f m", .only = "Rocket platform"},
+  {.path = "cf8eb8a6/moveList/0/period", .name = "Flight time", .tip = "How long the way up takes. Less is faster", .kind = Friendly::Amount, .per = .02f, .lo = .3f, .hi = 20, .format = "%.1f s", .only = "Rocket platform"},
+  {.path = "ea979020/initLenth", .name = "Length", .tip = "How long it is. Play the level to see it change", .kind = Friendly::Amount, .per = .05f, .lo = 1, .hi = 40, .format = "%.1f m", .only = "Cut plant"},
+  // Things to dig through
+  {.path = "c4bd15d/Brush_Radius", .name = "Size of the holes", .tip = "How much one bite takes away", .kind = Friendly::Amount, .per = .01f, .lo = .3f, .hi = 5, .format = "%.1f m"},
+  {.path = "c4bd15d/Regeneration_Speed", .name = "Grows back", .tip = "How fast holes close again. Zero: never", .kind = Friendly::Amount, .per = .02f, .lo = 0, .hi = 10, .format = "%.1f", .none = "never"},
+  {.path = "c4bd15d/Regeneration_StartDelay", .name = "Waits before that", .tip = "How long a hole stays open before it starts to close", .kind = Friendly::Amount, .per = .02f, .lo = 0, .hi = 60, .format = "%.1f s", .needs = "c4bd15d/Regeneration_Speed"},
+  // Collectibles
+  {.path = "7a3f8663/nbLumsInPattern", .name = "Lums", .tip = "How many come out", .kind = Friendly::Amount, .per = .05f, .lo = 1, .hi = 50, .format = "%.0f", .show = Friendly::Whole, .only = "Lum chain"},
+  {.path = "7a3f8663/distanceBetweenFinalPositions", .name = "Space between them", .tip = "The path gets longer or shorter with it", .kind = Friendly::Amount, .per = .02f, .lo = .3f, .hi = 20, .format = "%.1f m", .only = "Lum chain"},
+  {.path = "7a3f8663/moveSpeed", .name = "How fast they fly", .tip = "Metres a second along the path. The game's usual is 8", .kind = Friendly::Amount, .per = .05f, .lo = .5f, .hi = 60, .format = "%.1f m/s", .only = "Lum chain"},
+  {.path = "f2dc9ca7/lumsGiven", .name = "Lums inside", .tip = "How many lums it gives", .kind = Friendly::Amount, .per = .05f, .lo = 0, .hi = 50, .format = "%.0f", .show = Friendly::Whole},
+  // Dark creatures
+  {.path = DARK "MaxCreatures", .name = "How many", .tip = "At most this many at once. Stock levels use 30 to 250", .kind = Friendly::Amount, .per = .5f, .lo = 1, .hi = 250, .format = "%.0f", .show = Friendly::Whole},
+  {.path = DARK "AllAtStart", .name = "All there at once", .tip = "Otherwise they come out one after the other"},
+  {.path = DARK "DarkCreatureSimulation/DetectionDistance", .name = "Notice players from", .tip = "How close players have to come", .kind = Friendly::Amount, .per = .1f, .lo = 1, .hi = 100, .format = "%.0f m"},
+  {.path = DARK "DarkCreatureSimulation/AttackDistance", .name = "Attack from", .tip = "How close players have to come before they jump at them", .kind = Friendly::Amount, .per = .1f, .lo = 1, .hi = 100, .format = "%.0f m"},
+};
+
+/** What the parts of a thing are, for the full list. */
+inline const char* const PARTS[][2] = {{"8ddacc87", "Enemy"}, {"42014318", "Enemy"}, {"5e302a40", "Trigger"}, {"44376f1b", "Links"}, {"6c8dd66e", "Camera zone"}, {"b5a9e174", "Own movement"}, {"b782c5cd", "Launcher"}, {"ea979020", "Rope"}, {"7a3f8663", "Lum chain"},
+  {"4890020d", "Geyser"}, {"c4bd15d", "Digging"}, {"44c66e5e", "Dark creatures"}, {"15da355c", "Mine"}, {"d6ae6b90", "Beam"}, {"c3701255", "Picture of the beam"}, {"5941deb5", "Swing ring"}, {"2fba13a8", "Teensy"}};

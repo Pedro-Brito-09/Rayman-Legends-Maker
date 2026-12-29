@@ -1,0 +1,501 @@
+#include "bridge.h"
+#include <windows.h>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <map>
+#include <optional>
+#include <set>
+#include "known.h"
+
+namespace {
+constexpr uint32_t BASE = 0x400000;
+// Addresses as in the exe file (base 0x400000).
+constexpr uint32_t FRIEZE_LOADED = 0x4668e0, FRIEZE_LOADED_SLOT = 0xd38f0c, FRIEZE_DELETE = 0x469180, FRIEZE_DELETE_SLOT = 0xd38ee0, FRIEZE_REBUILD = 0x460840;
+constexpr uint32_t SET_CAMERA = 0xd08800, SET_CAMERA_SLOT = 0xe408e8, VIEW_LIST = 0xee1700, VIEW_COUNT = 0xee16fc;
+constexpr uint32_t LOAD_LEVEL = 0x412710, LOAD_LEVEL_SLOT = 0xd98b84, SET_PATH = 0x40adc0, GAME = 0xee483c, CLOCK = 0xe46188;
+constexpr uint32_t MOVE = 0x520060, SET_SCALE = 0x5214d0, SET_FLIP = 0x51e540, REMOVE = 0x51e680;
+constexpr uint32_t WORLDS = 0xee1678, SYSTEM = 0xe4616c, SPAWN = 0x430b00, SPAWN_INFO = 0x414ce0, COPY_PATH = 0x409fe0, SUB_SCENE_TABLE = 0xd99230;
+constexpr uint32_t OPEN_FILE = 0x5b9a70, OPEN_FILE_SLOT = 0xd974b4, READ_FILE = 0x5b9d70, READ_FILE_SLOT = 0xd974b8, STEAM_FILES = 0xe13b38 - 0xd97490; // the Steam version has a table of its own, this far on, and uses that one
+constexpr uint32_t JUMP_IN_SLOT = 0xdb4838, JUMP_IN = 0x7a77a0, GO_INSIDE_SLOT = 0xdb483c, GO_INSIDE = 0x7aa7b0; // of the part that makes a painting something to jump into
+constexpr uint32_t PAINTING_TABLE = 0xdb47a8, SET_CHILD = 0x7a9080, PART_COUNT = 0x21c, PART_LIST = 0x220; // child 0 is the picture
+constexpr uint32_t PAUSE_STEP = 0x4e1620, PAUSE_STEP_CALL = 0x4e4860, UNPAUSE = 0x416040; // the call sits in the code itself
+// Offsets inside what runs the pause menu, a menu and a menu's part.
+constexpr uint32_t PAUSE_MENU = 0x2c, PART_OWNER = 8, PART_FLAGS = 0x2c, OBJ_ID = 0x28, MENU_CHOSEN = 0xe8;
+// Offsets inside any live object, a scene and a world.
+constexpr uint32_t OBJ_KIND = 8, OBJ_STATE = 0xc, OBJ_NAME = 0x14, OBJ_LO = 0x2c, OBJ_HI = 0x34, OBJ_POS = 0x54, OBJ_ANGLE = 0x70, OBJ_FLIP = 0x80, OBJ_SCALE = 0x84;
+constexpr uint32_t STATE_REMOVED = 0x800, SUB_SCENE = 0x340, SCENE_COUNT = 0x4c, SCENE_LIST = 0x50, WORLD_FLAGS = 0xb0, WORLD_SCENES = 0xb4, WORLD_SCENE_COUNT = 0xb8, WORLD_POS = 0xc4;
+// The game's ghosts: what runs them, and offsets inside it, a track, a frame, a player and the part that animates a character.
+constexpr uint32_t GHOSTS = 0xee7ae4, GHOST_LOAD = 0x508470, GHOST_START = 0x5068a0, GHOST_STOP = 0x508890, GHOST_FREE = 0x508c90, ANIMATED = 0x51deb0, ENGINE_VERSION = 0xe47bf4, HANDLES = 0xee4a48;
+constexpr uint32_t G_TRACKS = 0x44, G_TRACK_LIST = 0x48, G_LOADING = 0xd9c, G_READY = 0xde8, G_SHOWN = 0xe5c, G_SHOWN_LIST = 0xe60, T_COUNT = 4, T_FRAMES = 8, T_NOW = 0x14;
+constexpr uint32_t G_PLAYERS = 0x70, G_PLAYER_LIST = 0x74, G_CONFIG = 0x1bc, C_PEOPLE = 0x29c, P_COSTUME = 0x10, P_JOINED = 0x14, P_BODIES = 0x38, P_BODY_LIST = 0x3c, P_BODY = 0x4c, P_OTHER_BODY = 0x50, P_KIND = 0x58, BODY_SIZE = 0x2c, BODY_HANDLE = 0x14;
+constexpr uint32_t A_LOOK = 0x3bc, A_LOOKS_RIGHT = 0x11c, A_ACTION = 0x544, A_KNOBS = 0x590, A_KNOB_LIST = 0x594;
+// Offsets inside a live frieze.
+constexpr uint32_t POINT_COUNT = 0x21c, POINT_LIST = 0x220, LOOP = 0x22c, POSITION = 0x2c;
+constexpr uint32_t POINT_SIZE = 0x30, POINT_POS = 0x20;
+// Offsets inside a view, and inside the game clock.
+constexpr uint32_t VIEW_POS = 0xac, VIEW_LOOK = 0xc8, VIEW_FOV = 0xbc, VIEW_ASPECT = 0xc0, CLOCK_SPEED = 0xc;
+
+uint8_t* exe() { static auto b = reinterpret_cast<uint8_t*>(GetModuleHandleA(nullptr)); return b; }
+template <class T> T at(uint32_t address) { return reinterpret_cast<T>(exe() + (address - BASE)); }
+template <class T> T& field(void* object, uint32_t offset) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(object) + offset); }
+
+/** Whether this is code. Other mods may have put their own in place of the game's; ours then goes before it. */
+bool code(const void* p) { MEMORY_BASIC_INFORMATION m; return VirtualQuery(p, &m, sizeof m) && m.State == MEM_COMMIT && (m.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)); }
+/** Replaces one entry of a function table. */
+template <class F> bool hook(uint32_t slot, uint32_t expected, F& before, F ours) {
+  auto s = at<void**>(slot); DWORD old;
+  if (*s != at<void*>(expected)) { bool fine = code(*s); logf("table entry %x was changed by another mod%s", slot, fine ? "" : " and is no code"); if (!fine) return false; }
+  if (!VirtualProtect(s, 4, PAGE_READWRITE, &old)) return false;
+  before = reinterpret_cast<F>(*s); *s = reinterpret_cast<void*>(ours);
+  return VirtualProtect(s, 4, old, &old);
+}
+
+std::set<void*> live;
+int(__fastcall* friezeLoaded)(void*, int, int);
+int __fastcall onFriezeLoaded(void* f, int edx, int a) { live.insert(f); return friezeLoaded(f, edx, a); }
+void*(__fastcall* friezeDelete)(void*, int, unsigned);
+void* __fastcall onFriezeDelete(void* f, int edx, unsigned a) { live.erase(f); return friezeDelete(f, edx, a); }
+
+bool readable(const void* p, size_t n) { MEMORY_BASIC_INFORMATION m; auto a = reinterpret_cast<uintptr_t>(p); return a > 0xffff && !(a & 3) && VirtualQuery(p, &m, sizeof m) && m.State == MEM_COMMIT && !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) && a + n <= reinterpret_cast<uintptr_t>(m.BaseAddress) + m.RegionSize; }
+/** One kind of part (the exit door has it) keeps the objects it brought along by address and lets go of them when it sleeps. Some are destroyed by then, their memory perhaps used for something else, and calling those crashes the game at random. */
+void forgetLost(void* a) {
+  constexpr uint32_t HOLDER = 0xdbc740, LISTS[3][2] = {{0x5c, 0x18}, {0x70, 0x1c}, {0x98, 0xc}}, DEAD = 0xd35c94, DATA = 0xd34000, DATA_END = 0xe45800, END = 0xfb5000;
+  auto nt = reinterpret_cast<IMAGE_NT_HEADERS*>(exe() + reinterpret_cast<IMAGE_DOS_HEADER*>(exe())->e_lfanew); const uint32_t more = BASE + nt->OptionalHeader.SizeOfImage; // other mods may add tables of theirs behind the end
+  for (uint32_t k = 0; k < field<uint32_t>(a, PART_COUNT); k++) {
+    void* c = field<void**>(a, PART_LIST)[k]; if (!c || field<void*>(c, 0) != at<void*>(HOLDER)) continue;
+    for (auto& [count, size] : LISTS) for (uint32_t i = 0, n = field<uint32_t>(c, count); n <= 1000 && i < n; i++) {
+      auto* list = field<uint8_t*>(c, count + 4); if (!list) break; void*& h = field<void*>(list, i * size); if (!h) continue;
+      uint32_t t = readable(h, 0x100) ? field<uint32_t>(h, 0) - uint32_t(uintptr_t(exe())) + BASE : 0; bool object = t == 0xd3e130 || t == 0xd99230 || t == FRIEZE_DELETE_SLOT;
+#ifdef EDITOR_TEST
+      static std::map<uint32_t, int> seen; if (++seen[t ^ count] == 1) logf("HELD %x list %x by %s", t, count, field<const char*>(a, OBJ_NAME));
+#endif
+      if (count == 0x70 ? !object : t < DATA || (t >= DATA_END && (t < END || t >= more)) || t == DEAD || (t & 3)) h = nullptr;
+    }
+  }
+}
+template <uint32_t Slot, uint32_t Was> struct Sleeping { // as a level closes
+  static inline void(__fastcall* was)(void*, int);
+  static void __fastcall on(void* a, int edx) { forgetLost(a); was(a, edx); }
+  static bool set() { return hook(Slot, Was, was, on); }
+};
+
+void* mainView() {
+  uint32_t n = *at<uint32_t*>(VIEW_COUNT); void** list = *at<void***>(VIEW_LIST);
+  for (uint32_t i = 0; i < n; i++) if (field<int>(list[i], 0xc) && field<void*>(list[i], 4)) return field<void*>(list[i], 4);
+  return nullptr;
+}
+std::optional<bridge::Camera> held;
+void(__fastcall* setCamera)(void*, int, void*);
+void __fastcall onSetCamera(void* g, int edx, void* view) {
+  if (view == mainView()) {
+    static void* bent = nullptr; static float straight[6]; float* look = &field<float>(view, VIEW_LOOK); // which way it looks and which way is up
+    if (bent && (bent != view || !held || (!held->turn && !held->tilt))) { if (bent == view) memcpy(look, straight, sizeof straight); bent = nullptr; }
+    if (held) {
+      memcpy(&field<float>(view, VIEW_POS), &*held, 12);
+      if (held->turn || held->tilt) {
+        if (!bent) { memcpy(straight, look, sizeof straight); bent = view; }
+        float st = std::sin(held->turn), ct = std::cos(held->turn), sp = std::sin(held->tilt), cp = std::cos(held->tilt); const float to[] = {-st * cp, -sp, -ct * cp, -st * sp, cp, -ct * sp}; memcpy(look, to, sizeof to);
+      }
+    }
+  }
+  setCamera(g, edx, view);
+}
+
+struct GameString { const char* text; uint32_t room, length, flags, external; };
+struct GamePath { char file[0x84]; const char** folder; uint32_t id, flags; };
+static_assert(sizeof(GamePath) == 0x90);
+std::string (*swapFile)(const std::string&);
+/** Another path to open in place of this one, or this one. */
+GamePath* instead(GamePath* p, GamePath& room);
+void*(__fastcall* openFile)(void*, int, GamePath*, int);
+void* __fastcall onOpenFile(void* m, int edx, GamePath* p, int mode) { GamePath room; return openFile(m, edx, instead(p, room), mode); }
+int(__fastcall* readFile)(void*, int, GamePath*, void*);
+int __fastcall onReadFile(void* m, int edx, GamePath* p, void* out) { GamePath room; return readFile(m, edx, instead(p, room), out); }
+
+void (*wentIn)(const char* name, bool inside);
+void tellIn(void* me, bool inside) { void* o = field<void*>(me, PART_OWNER); const char* name = o ? field<const char*>(o, OBJ_NAME) : nullptr; if (name && wentIn) wentIn(name, inside); }
+void(__fastcall* jumpIn)(void*); // takes nothing else, unlike the next one
+void __fastcall onJumpIn(void* me) { tellIn(me, false); jumpIn(me); }
+void(__fastcall* goInside)(void*, int, void*);
+void __fastcall onGoInside(void* me, int edx, void* who) { goInside(me, edx, who); tellIn(me, true); }
+
+void(__fastcall* pauseStep)(void*, int, float); bool (*pauseChoice)(uint32_t); void* pauseMenu; DWORD pauseSeen; bool quit;
+// The question the pause menu asks before it does something, inside what runs that menu: which question, and the answer. And the button that leads to it.
+constexpr uint32_t PAUSE_BOX = 0x30, BOX_QUESTION = 0x9c, BOX_ANSWER = 0xa0, LEAVE_LEVEL = 0x406, BOX_YES = 3, QUIT_BUTTON = 0x2a192c91;
+/** Runs in place of the game's own step of the pause menu, and calls that. */
+void __fastcall onPauseStep(void* me, int edx, float seconds) {
+  void* menu = pauseMenu = field<void*>(me, PAUSE_MENU); pauseSeen = GetTickCount(); bool asked = false;
+  if (void* box = field<void*>(me, PAUSE_BOX)) { if (field<uint32_t>(box, BOX_ANSWER) == BOX_YES && field<uint32_t>(box, BOX_QUESTION) == LEAVE_LEVEL) { quit = true; logf("the player gave up"); } }
+  if (menu && pauseChoice && (field<uint32_t>(field<void*>(menu, PART_OWNER), OBJ_STATE) & 0x100) && !(field<uint32_t>(menu, PART_FLAGS) & 0x800)) {
+    void* item = (*reinterpret_cast<void*(__thiscall***)(void*, int)>(menu))[MENU_CHOSEN / 4](menu, 0);
+    asked = item && field<uint32_t>(field<void*>(item, PART_OWNER), OBJ_ID) == QUIT_BUTTON;
+    if (item && pauseChoice(field<uint32_t>(field<void*>(item, PART_OWNER), OBJ_ID))) { at<int(__thiscall*)(void*, int, int, int)>(UNPAUSE)(*at<void**>(GAME), 2, 1, -1); return; } // what "Resume Game" does
+  }
+  pauseStep(me, edx, seconds);
+  if (asked && !field<void*>(me, PAUSE_BOX)) { quit = true; logf("the player gave up at once"); } // some levels do not ask
+}
+/** Points a call inside the game's code at ours. */
+bool divert(uint32_t call, uint32_t expected, void*& before, void* ours) {
+  uint8_t* c = at<uint8_t*>(call); DWORD old; int32_t to; memcpy(&to, c + 1, 4);
+  before = c + 5 + to; if (*c != 0xe8 || !code(before)) { logf("the call at %x is gone", call); return false; } if (before != at<void*>(expected)) logf("the call at %x was changed by another mod", call);
+  if (!VirtualProtect(c, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+  to = int32_t(static_cast<uint8_t*>(ours) - (c + 5)); memcpy(c + 1, &to, 4); FlushInstructionCache(GetCurrentProcess(), c, 5); return VirtualProtect(c, 5, old, &old);
+}
+unsigned loadCount; std::string current, stay; bool left, ours;
+
+// The score screen has four marks at a quarter, a half, three quarters and all of one number: bronze, silver, lucky ticket, gold.
+constexpr uint32_t SET_MARKS = 0x940dd0, SET_MARKS_CALLS[] = {0x93531f, 0x935350}, MARK_COUNT = 0xf4, MARK_PARTS = 0xf8;
+constexpr uint32_t TEENSY_ROOM = 0x5c1f90, TEENSY_ROOM_CALLS[] = {0x77dcda, 0x77f07d, 0x77f5da};
+constexpr uint32_t TICKET = 0x684930, TICKET_CALLS[] = {0x93552b, 0x93567a, 0x935c3c, 0x941727}; // asked by the score screen: 0 leaves the ticket out
+struct { int cups[3], teensies = -1; } goal; bool pausedCount; DWORD countFrom, countTo;
+bool ownCount() { return !stay.empty() && goal.teensies >= 0 && goal.teensies != 3 && goal.teensies != 10; }
+int(__fastcall* ticket)(void*, int, const uint32_t*);
+int __fastcall onTicket(void* saved, int edx, const uint32_t* level) { return stay.empty() ? ticket(saved, edx, level) : 0; }
+void(__fastcall* setMarks)(void*, int, uint32_t);
+void __fastcall onSetMarks(void* gauge, int edx, uint32_t most) {
+  if (float* part = field<uint32_t>(gauge, MARK_COUNT) == 4 ? field<float*>(gauge, MARK_PARTS) : nullptr) {
+    bool own = !stay.empty() && goal.cups[2] > 0; if (own) most = uint32_t(goal.cups[2]);
+    const float marks[] = {float(goal.cups[0]), float(goal.cups[1]), float((goal.cups[1] + goal.cups[2] + 1) / 2), float(goal.cups[2])};
+    for (int k = 0; k < 4; k++) part[k] = own && k < 3 ? (marks[k] + .25f) / float(most) : float(k + 1) / 4; // the game cuts off what is behind the point
+  }
+  setMarks(gauge, edx, most);
+}
+int(__fastcall* teensyRoom)(void*, int, const uint32_t*);
+int __fastcall onTeensyRoom(void* game, int edx, const uint32_t* level) { int n = teensyRoom(game, edx, level); return !stay.empty() && goal.teensies >= 0 ? ownCount() ? 10 : goal.teensies : n; }
+// The counter of the game has ten places and is told what to show. In levels with another number of Teensies we keep that to ourselves; a place above the tenth would also make it write past its end.
+constexpr uint32_t TEENSY_NEWS = 0x77fba0, TEENSY_NEWS_SLOT = 0xdb1614, NEWS_SHOW = 0x5c817adc, NEWS_DELAY = 0x10, NEWS_ON = 0x14, NEWS_PAUSE = 0x18;
+constexpr uint32_t SESSION = 0xeeb750, SESSION_LEVEL = 0x10, FREED_COUNT = 0x5c, FREED_LIST = 0x60, FREED_SIZE = 0xa4, FREED_IS = 0x90, FREED_PLACE = 0x9c;
+void(__fastcall* teensyNews)(void*, int, void*);
+void __fastcall onTeensyNews(void* me, int edx, void* news) {
+  if (!ownCount() || !news || !(*reinterpret_cast<bool(__thiscall***)(void*, uint32_t)>(news))[1](news, NEWS_SHOW)) return teensyNews(me, edx, news);
+  const bool on = field<int>(news, NEWS_ON) != 0; if (field<int>(news, NEWS_PAUSE)) { pausedCount = on; return; } if (!on) return;
+  const DWORD now = GetTickCount(), from = now + DWORD(std::clamp(field<float>(news, NEWS_DELAY), 0.f, 5.f) * 1000); if (now > countTo) countFrom = from; countTo = std::max(countTo, from + 3000);
+}
+// Another counter copies the list of a level and has ten places too.
+constexpr uint32_t COPY_FREED = 0x685010, COPY_FREED_CALL = 0x77dc88;
+void(__fastcall* copyFreed)(void*, int, void*, void*);
+void __fastcall onCopyFreed(void* me, int edx, void* level, void* list) {
+  copyFreed(me, edx, level, list); uint8_t* all = field<uint8_t*>(list, 8); uint32_t& n = field<uint32_t>(list, 4);
+  for (uint32_t k = 0; all && k < n; k++) if (field<uint32_t>(all + k * FREED_SIZE, FREED_PLACE) > 9) { n = 0; break; }
+}
+// When a level begins, also when it is restarted, the game copies what it remembers of that file: once for now, once for going back to a checkpoint. Our levels share a few file names, so Teensies freed in one of them would be free already in the next.
+constexpr uint32_t ENTER_LEVEL = 0x6861f0, ENTER_LEVEL_CALL = 0x9369df, SESSION_CHECKPOINT = 0x14;
+void(__fastcall* enterLevel)(void*, int, void*, int);
+void __fastcall onEnterLevel(void* session, int edx, void* path, int how) {
+  enterLevel(session, edx, path, how); if (stay.empty()) return;
+  for (uint32_t which : {SESSION_LEVEL, SESSION_CHECKPOINT}) if (void* s = field<void*>(session, which)) field<uint32_t>(s, FREED_COUNT) = 0;
+}
+void(__fastcall* levelLoad)(void*, int, GamePath*);
+void __fastcall onLevelLoad(void* game, int edx, GamePath* p) {
+  std::string wants = (p->folder && *p->folder ? *p->folder : "") + std::string(p->file);
+  if (!stay.empty() && !ours && wants != stay) { logf("the game wants %s", wants.c_str()); left = true; return; }
+  current = wants; loadCount++;
+  logf("level: %s", current.c_str());
+  levelLoad(game, edx, p);
+}
+}
+
+bool bridge::supported() {
+  static const bool same = [] {
+    const known::Look l = known::at(exe()); std::string which; for (size_t k = 0; k < l.lost.size() && k < 8; k++) { char a[12]; snprintf(a, 12, " %x", l.lost[k]); which += a; }
+    if (!l.same()) logf("%u of the %u places in the game are not where they should be:%s", unsigned(l.lost.size()), unsigned(l.places), which.c_str()); else if (l.touched) logf("other mods changed the game near %u of the %u places we use", unsigned(l.touched), unsigned(l.places));
+    return l.same();
+  }();
+  return same;
+}
+bool bridge::started() { void* g = *at<void**>(GAME); return g && field<void*>(g, 0xc); }
+bool bridge::install() {
+  for (uint32_t c : SET_MARKS_CALLS) divert(c, SET_MARKS, reinterpret_cast<void*&>(setMarks), reinterpret_cast<void*>(onSetMarks));
+  for (uint32_t c : TICKET_CALLS) divert(c, TICKET, reinterpret_cast<void*&>(ticket), reinterpret_cast<void*>(onTicket));
+  hook(TEENSY_NEWS_SLOT, TEENSY_NEWS, teensyNews, onTeensyNews); divert(COPY_FREED_CALL, COPY_FREED, reinterpret_cast<void*&>(copyFreed), reinterpret_cast<void*>(onCopyFreed));
+  divert(ENTER_LEVEL_CALL, ENTER_LEVEL, reinterpret_cast<void*&>(enterLevel), reinterpret_cast<void*>(onEnterLevel));
+  for (uint32_t c : TEENSY_ROOM_CALLS) divert(c, TEENSY_ROOM, reinterpret_cast<void*&>(teensyRoom), reinterpret_cast<void*>(onTeensyRoom));
+  return hook(FRIEZE_LOADED_SLOT, FRIEZE_LOADED, friezeLoaded, onFriezeLoaded) && hook(FRIEZE_DELETE_SLOT, FRIEZE_DELETE, friezeDelete, onFriezeDelete) &&
+    hook(SET_CAMERA_SLOT, SET_CAMERA, setCamera, onSetCamera) && hook(LOAD_LEVEL_SLOT, LOAD_LEVEL, levelLoad, onLevelLoad) && Sleeping<0xd3e198, 0x500cf0>::set() && Sleeping<0xd99298, 0x5df620>::set() && Sleeping<0xd9929c, 0x5df640>::set();
+}
+
+void bridge::swapFiles(std::string (*other)(const std::string&)) { swapFile = other; for (uint32_t more : {0u, STEAM_FILES}) if (!hook(OPEN_FILE_SLOT + more, OPEN_FILE, openFile, onOpenFile) || !hook(READ_FILE_SLOT + more, READ_FILE, readFile, onReadFile)) logf("files stay as they are"); }
+void bridge::onPause(bool (*ours)(uint32_t)) { if (divert(PAUSE_STEP_CALL, PAUSE_STEP, reinterpret_cast<void*&>(pauseStep), reinterpret_cast<void*>(onPauseStep))) pauseChoice = ours; }
+void bridge::onPainting(void (*f)(const char*, bool)) { wentIn = f; hook(JUMP_IN_SLOT, JUMP_IN, jumpIn, onJumpIn); hook(GO_INSIDE_SLOT, GO_INSIDE, goInside, onGoInside); }
+bool bridge::givePicture(const char* trigger, const char* picture) {
+  void *node = nullptr, *shown = nullptr; for (auto& o : objects()) { if (o.name == trigger) node = o.at; if (o.name == picture) shown = o.at; } if (!node || !shown) return false;
+  uint32_t n = field<uint32_t>(node, PART_COUNT); void** parts = field<void**>(node, PART_LIST); if (!parts || n > 64) return false;
+  for (uint32_t i = 0; i < n; i++) if (parts[i] && field<void*>(parts[i], 0) == at<void*>(PAINTING_TABLE)) { at<void(__thiscall*)(void*, int, uint32_t)>(SET_CHILD)(parts[i], 0, field<uint32_t>(shown, 4)); return true; }
+  return false;
+}
+bool bridge::restarting() { // the game keeps a list of what it is in the middle of; one of those is this
+  constexpr uint32_t DOING = 0xda0, DOING_COUNT = 0xdc8, DOING_MOST = 10, RESTART = 0x410, DONE = 4; char* g = *at<char**>(GAME); if (!g) return false;
+  for (uint32_t k = 0, n = field<uint32_t>(g, DOING_COUNT); k < n && k < DOING_MOST; k++) if (field<char**>(g, DOING + k * 4) == reinterpret_cast<char**>(g + RESTART)) return !field<int>(g + RESTART, DONE);
+  return false;
+}
+bool bridge::paused() { return pauseMenu && GetTickCount() - pauseSeen < 500; }
+
+bridge::Camera bridge::camera() { Camera c; if (void* v = mainView()) memcpy(&c, &field<float>(v, VIEW_POS), 12); return c; }
+float bridge::viewSlope() { void* v = mainView(); return v ? tanf(field<float>(v, VIEW_FOV) / 2) : .41421356f; }
+float bridge::viewAspect() { void* v = mainView(); return v ? field<float>(v, VIEW_ASPECT) : 16.f / 9; }
+int bridge::activeViews() { int c = 0; uint32_t n = *at<uint32_t*>(VIEW_COUNT); void** list = *at<void***>(VIEW_LIST); for (uint32_t i = 0; i < n; i++) c += field<int>(list[i], 0xc) != 0; return c; }
+void bridge::holdCamera(const Camera& c) { held = c; }
+void bridge::freeCamera() { held.reset(); }
+void bridge::still(bool on) { if (void* c = *at<void**>(CLOCK)) field<float>(c, CLOCK_SPEED) = on ? slowest : 1.f; }
+float bridge::slowest = 1e-4f; // with none at all, moved characters keep being drawn at their old place
+unsigned bridge::loads() { return loadCount; }
+const std::string& bridge::level() { return current; }
+
+static void setPath(GamePath& p, const std::string& path) {
+  GameString s{path.c_str(), uint32_t(path.size() + 1), uint32_t(path.size()), 0xffffff, 0};
+  at<void(__thiscall*)(GamePath*, GameString*, int)>(SET_PATH)(&p, &s, 1);
+}
+static GamePath* gamePath(const std::string& path) {
+  static GamePath p; static bool made = false;
+  if (!made) { memset(&p, 0, sizeof p); p.id = 0xffffffff; made = true; }
+  setPath(p, path); return &p;
+}
+namespace { GamePath* instead(GamePath* p, GamePath& room) {
+  if (!swapFile || !p) return p;
+  std::string other = swapFile((p->folder && *p->folder ? *p->folder : "") + std::string(p->file)); if (other.empty()) return p;
+  memset(&room, 0, sizeof room); room.id = 0xffffffff; setPath(room, other); return &room;
+} }
+void bridge::loadLevel(const std::string& path) {
+  ours = true;
+  if (void* game = *at<void**>(GAME)) (*reinterpret_cast<void(__thiscall***)(void*, GamePath*)>(game))[0x3c / 4](game, gamePath(path));
+  ours = false;
+}
+void bridge::stayIn(const std::string& path) { stay = path; left = quit = false; }
+void bridge::goals(int bronze, int silver, int gold, int teensies) { goal = {{bronze, silver, gold}, teensies}; pausedCount = false; countFrom = countTo = 0; }
+static int freedTeensies() {
+  void* s = *at<void**>(SESSION); s = s ? field<void*>(s, SESSION_LEVEL) : nullptr; uint8_t* all = s ? field<uint8_t*>(s, FREED_LIST) : nullptr; int freed = 0;
+  for (uint32_t k = 0, n = all ? field<uint32_t>(s, FREED_COUNT) : 0; n <= 1000 && k < n; k++) freed += field<int>(all + k * FREED_SIZE, FREED_IS) != 0;
+  return freed;
+}
+bridge::Haul bridge::haul() { // the game scrambles these numbers: each is kept as two lists that give it when combined
+  constexpr uint32_t PLAYERS = 0x1c, LUMS = 0x20, LUMS_SIZE = 0x2c, MIXED = 8, KEY = 0xc; Haul h; h.freed = freedTeensies();
+  void* s = *at<void**>(SESSION); uint8_t* all = s ? field<uint8_t*>(s, LUMS) : nullptr; const uint32_t n = all ? field<uint32_t>(s, PLAYERS) : 0; if (n > 16) return h;
+  for (uint32_t k = 0; k < n; k++) { const uint32_t *mixed = field<uint32_t*>(all + k * LUMS_SIZE, MIXED), *key = field<uint32_t*>(all + k * LUMS_SIZE, KEY); if (!mixed || !key) continue; const int v = int(*mixed ^ *key); if (v > 0 && v < 1000000) h.lums += v; }
+  return h;
+}
+bridge::Teensies bridge::teensies() {
+  if (!ownCount() || !goal.teensies) return {};
+  Teensies t; const DWORD now = GetTickCount(); t.show = pausedCount || (now >= countFrom && now < countTo);
+  t.freed = freedTeensies(); return t;
+}
+bool bridge::gaveUp() { return quit; }
+bridge::Exit bridge::exits() { // every exit has a part that runs the ending: it notes when a player set it off, and which step of the ending it is at
+  constexpr uint32_t RITUAL = 0xdbc740, SET_OFF = 0x30, STEP = 0xc0; Exit e = Exit::None;
+  for (auto& o : objects()) {
+    if (o.kind != Kind::Actor) continue; uint32_t n = field<uint32_t>(o.at, PART_COUNT); void** parts = field<void**>(o.at, PART_LIST); if (!parts || n > 60) continue;
+    for (uint32_t k = 0; k < n; k++) if (parts[k] && field<void*>(parts[k], 0) == at<void*>(RITUAL)) { if (field<uint32_t>(parts[k], SET_OFF) || field<uint32_t>(parts[k], STEP)) return Exit::Entered; e = Exit::Waiting; }
+  }
+  return e;
+}
+bool bridge::leftLevel() { bool l = left; left = false; return l; }
+bool bridge::musicMuted() { char* sound = *at<char**>(0xee16a0); return sound && field<float>(sound, 0xe4) <= 0; }
+float bridge::effectsVolume() { char* sound = *at<char**>(0xee16a0); float v = sound ? field<float>(sound, 0xe8) : 1.f; return v >= 0 && v <= 1 ? v : 1.f; }
+void bridge::allowSaving(bool on) {
+  static int before = -1; void* s = *at<void**>(SYSTEM); if (!s) return;
+  uint8_t& flag = field<uint8_t>(s, 0x3c); if (before < 0) before = flag; flag = on ? uint8_t(before) : 0;
+}
+
+/** The live thing behind one of the game's handles, or null. */
+static void* behind(uint32_t handle) {
+  char* all = *at<char**>(HANDLES); if (!all || !handle) return nullptr; char* list = field<char*>(all, 0x2c + (handle & 15) * 0x50); if (!list) return nullptr;
+  auto e = reinterpret_cast<uint32_t*>(list + (handle >> 4 & 0xfffff) * 8); return handle >> 24 == e[0] ? reinterpret_cast<void*>(e[1]) : nullptr;
+}
+static void* bodyOf(void* player) {
+  uint32_t n = field<uint32_t>(player, P_BODY); if (n >= field<uint32_t>(player, P_BODIES)) return nullptr; uint32_t h = field<uint32_t>(player, P_OTHER_BODY);
+  void* o = behind(h ? h : field<uint32_t>(field<char*>(player, P_BODY_LIST), n * BODY_SIZE + BODY_HANDLE)); return o && !(field<uint32_t>(o, OBJ_STATE) & 1) ? o : nullptr;
+}
+static void* playerAt(uint32_t n) { char* g = *at<char**>(GAME); return g && n < field<uint32_t>(g, G_PLAYERS) ? field<void**>(g, G_PLAYER_LIST)[n] : nullptr; }
+/** The bodies of ghosts, which are nobody. */
+static std::set<void*> phantoms() {
+  std::set<void*> out; char* g = *at<char**>(GHOSTS); if (!g) return out;
+  for (uint32_t k = 0, n = field<uint32_t>(g, G_SHOWN); k < n && n < 16; k++) if (void* p = playerAt(field<uint32_t>(field<char*>(g, G_SHOWN_LIST), k * 0x20 + 0x18))) if (void* o = bodyOf(p)) out.insert(o);
+  return out;
+}
+std::vector<bridge::Runner> bridge::runners() {
+  std::vector<Runner> out; char* g = *at<char**>(GAME); if (!g) return out; char* conf = field<char*>(g, G_CONFIG); if (!conf) return out;
+  for (uint32_t k = 0; k < field<uint32_t>(conf, C_PEOPLE) && k < 8; k++) {
+    void* p = playerAt(k); if (!p || !field<int>(p, P_JOINED) || !field<uint32_t>(p, P_BODIES) || field<int>(p, P_KIND) == 2) continue; void* o = bodyOf(p); if (!o || !(field<uint32_t>(o, OBJ_STATE) & 0x80)) continue; // 2: a ghost. 0x80: takes part
+    void* a = at<void*(__thiscall*)(void*)>(ANIMATED)(o); if (!a) continue; uint32_t n = field<uint32_t>(a, A_KNOBS); auto list = field<uint32_t*>(a, A_KNOB_LIST); if (n > 127 || (n && !list)) continue;
+    Runner r; r.who = int(k); r.costume = field<uint32_t>(p, P_COSTUME); Vec2 at = field<Vec2>(o, OBJ_POS), s = field<Vec2>(o, OBJ_SCALE); void* look = field<void*>(a, A_LOOK);
+    r.pose = {at.x, at.y, field<float>(o, OBJ_POS + 8), field<float>(o, OBJ_ANGLE), s.x, s.y, !(look && field<int>(look, A_LOOKS_RIGHT)), field<uint32_t>(a, A_ACTION), {}};
+    for (uint32_t i = 0; i < n; i++, list += 3) { r.knobs.push_back({list[1], list[0] != 0}); r.pose.knobs.push_back(list[2]); } out.push_back(std::move(r));
+  }
+  return out;
+}
+namespace {
+/** Writes numbers the way the game keeps them in files. */
+struct Big { std::string b; void u32(uint32_t v) { for (int k = 24; k >= 0; k -= 8) b += char(v >> k); } void f(float v) { uint32_t u; memcpy(&u, &v, 4); u32(u); } };
+/** A track as one of the game's own ghost files. */
+std::string ghostFile(const Track& t) {
+  Big o; o.b += char(12); o.u32(*at<uint32_t*>(ENGINE_VERSION)); o.u32(0); o.u32(0); o.u32(0xffffffff); o.u32(0); // an empty path: folder, file, id, flags
+  for (int k = 0; k < 5; k++) o.u32(0); for (int k = 0; k < 4; k++) o.u32(k ? 0xffffffff : t.costume); for (int k = 0; k < 3; k++) o.u32(0); o.b.resize(0x400);
+  o.u32(1); o.u32(1); o.u32(uint32_t(t.poses.size())); o.u32(uint32_t(t.knobs.size())); for (auto& k : t.knobs) { o.u32(k.whole); o.u32(k.id); }
+  const Pose60* was = nullptr; for (auto& p : t.poses) {
+    bool all = !was; auto put = [&](bool changed, uint32_t bit, uint32_t& mask) { if (all || changed) mask |= bit; }; uint32_t mask = all ? 0x10 : 0, moved[4] = {};
+    put(!all && p.flip != was->flip, 0x40, mask); put(!all && p.action != was->action, 0x200, mask); put(!all && p.x != was->x, 2, mask); put(!all && p.y != was->y, 4, mask); put(!all && p.z != was->z, 8, mask); put(!all && p.sx != was->sx, 0x80, mask); put(!all && p.sy != was->sy, 0x100, mask); put(!all && p.angle != was->angle, 0x20, mask);
+    o.u32(mask); if (mask & 0x40) o.u32(!p.flip); if (mask & 0x200) o.u32(p.action); if (mask & 2) o.f(p.x); if (mask & 4) o.f(p.y); if (mask & 8) o.f(p.z); if (mask & 0x80) o.f(p.sx); if (mask & 0x100) o.f(p.sy); if (mask & 0x10) o.u32(0); if (mask & 0x20) o.f(p.angle);
+    for (size_t k = 0; k < p.knobs.size(); k++) if (all || p.knobs[k] != was->knobs[k]) moved[k / 32] |= 1u << (k % 32);
+    o.u32(moved[1]); o.u32(moved[0]); o.u32(moved[3]); o.u32(moved[2]); for (size_t k = 0; k < p.knobs.size(); k++) if (moved[k / 32] >> (k % 32) & 1) { float f; memcpy(&f, &p.knobs[k], 4); o.u32(t.knobs[k].whole || std::isfinite(f) ? p.knobs[k] : 0); } was = &p;
+  }
+  return std::move(o.b);
+}
+}
+#ifdef EDITOR_TEST
+void bridge::logPhantoms() {
+  char* g = *at<char**>(GHOSTS); if (!g) return logf("no ghosts"); uint32_t n = field<uint32_t>(g, G_TRACKS); logf("ghosts: ready %p, loading %d, playing %d, frame %d, %u tracks, %u shown", field<void*>(g, G_READY), field<int>(g, G_LOADING), field<int>(g, 0x14c), field<int>(g, 0x330), n, field<uint32_t>(g, G_SHOWN));
+  logf("  failed %d done %d version %d compressed %x size %x engine %x waiting %d", field<int>(g, 0x31c), field<int>(g, 0x318), field<uint8_t>(g, 0xd60), field<int>(g, 0xd8c), field<int>(g, 0xd90), *at<uint32_t*>(ENGINE_VERSION), field<int>(g, 0xda8));
+  for (uint32_t k = 0; k < 8; k++) if (void* p = playerAt(k)) { void* o = bodyOf(p); std::string t; for (int i = 0; i < 0x90; i += 4) { char b[12]; snprintf(b, 12, " %x", field<uint32_t>(p, i)); t += b; } logf("  player %u body %p at %.2f %.2f z %.2f state %x:%s", k, o, o ? field<Vec2>(o, OBJ_POS).x : 0, o ? field<Vec2>(o, OBJ_POS).y : 0, o ? field<float>(o, OBJ_POS + 8) : 0, o ? field<uint32_t>(o, OBJ_STATE) : 0, t.c_str()); }
+  for (uint32_t k = 0; k < n && k < 8; k++) { void* t = field<void**>(g, G_TRACK_LIST)[k]; logf("  track %u: %u frames, at %d, active %d, finished %d, started %d", k, field<uint32_t>(t, T_COUNT), field<int>(t, T_NOW), field<int>(t, 0x18), field<int>(t, 0x1c), field<int>(t, 0x20)); }
+  for (void* o : phantoms()) { void* a = at<void*(__thiscall*)(void*)>(ANIMATED)(o); logf("  body at %.3f %.3f z %.2f state %x action %08x", field<Vec2>(o, OBJ_POS).x, field<Vec2>(o, OBJ_POS).y, field<float>(o, OBJ_POS + 8), field<uint32_t>(o, OBJ_STATE), a ? field<uint32_t>(a, A_ACTION) : 0); }
+}
+#endif
+bool bridge::Phantoms::begin() { void* g = *at<void**>(GHOSTS); if (!g || !field<void*>(g, G_READY) || !end()) return false; at<void(__thiscall*)(void*, int)>(GHOST_START)(g, 0); return true; }
+bool bridge::Phantoms::add(const Track& t) {
+  void* g = *at<void**>(GHOSTS); if (!g || t.poses.empty()) return false; std::string f = ghostFile(t); GameString name{"", 1, 0, 0xffffff, 0};
+  return at<int(__thiscall*)(void*, const void*, uint32_t, GameString*, int, int, int)>(GHOST_LOAD)(g, f.data(), uint32_t(f.size()), &name, 0, 1, 1) != 0; // it takes a copy
+}
+void bridge::Phantoms::show(int number, const Track& t, double when) {
+  void* g = *at<void**>(GHOSTS); if (!g || number < 0 || uint32_t(number) >= field<uint32_t>(g, G_TRACKS)) return; void* track = field<void**>(g, G_TRACK_LIST)[number]; if (!track) return;
+  uint32_t n = field<uint32_t>(track, T_COUNT); if (n != t.poses.size()) return; double whole = std::floor(std::max(0., when)); uint32_t k = whole >= n ? n : uint32_t(whole); field<uint32_t>(track, T_NOW) = std::min(k, n - 1); if (k >= n) return; // after the last one the game takes the character away
+  auto* f = field<float**>(track, T_FRAMES)[k]; if (!f) return; const Pose60 &a = t.poses[k], &b = t.poses[std::min(k + 1, n - 1)]; float part = float(std::max(0., when) - whole); if (Vec2{b.x - a.x, b.y - a.y}.length() > 1.5f) part = 0; // it was put somewhere else
+  f[0] = a.x + (b.x - a.x) * part; f[1] = a.y + (b.y - a.y) * part;
+}
+bool bridge::Phantoms::end() { void* g = *at<void**>(GHOSTS); if (!g) return true; if (field<int>(g, G_LOADING)) return false; at<void(__thiscall*)(void*)>(GHOST_STOP)(g); at<void(__thiscall*)(void*)>(GHOST_FREE)(g); return true; }
+/** The level's main scene. Loading screens live in a world of their own, far from the origin. */
+static void* mainScene() {
+  void* m = *at<void**>(WORLDS); if (!m) return nullptr;
+  void** list = field<void**>(m, 4);
+  for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) {
+    void* w = list[i];
+    if ((field<uint32_t>(w, WORLD_FLAGS) & 1) && field<uint32_t>(w, WORLD_SCENE_COUNT) && fabsf(field<float>(w, WORLD_POS)) < 5000) return *field<void**>(w, WORLD_SCENES);
+  }
+  return nullptr;
+}
+static void collect(void* scene, void* piece, std::vector<bridge::Object>& out) {
+  void** list = field<void**>(scene, SCENE_LIST);
+  for (uint32_t i = 0, n = field<uint32_t>(scene, SCENE_COUNT); i < n; i++) {
+    void* o = list[i]; int kind = field<int>(o, OBJ_KIND);
+    if ((field<uint32_t>(o, OBJ_STATE) & STATE_REMOVED) || (kind != 2 && kind != 4)) continue;
+    const char* name = field<const char*>(o, OBJ_NAME);
+    out.push_back({o, bridge::Kind(kind), name ? name : "", field<Vec2>(o, OBJ_POS), field<float>(o, OBJ_POS + 8), field<float>(o, OBJ_ANGLE), field<Vec2>(o, OBJ_SCALE), field<int>(o, OBJ_FLIP) != 0, field<Vec2>(o, OBJ_LO), field<Vec2>(o, OBJ_HI), piece});
+  }
+}
+std::vector<bridge::Object> bridge::objects() {
+  std::vector<Object> out; void* m = *at<void**>(WORLDS); if (!m) return out;
+  void** list = field<void**>(m, 4);
+  for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) {
+    void* w = list[i]; uint32_t flags = field<uint32_t>(w, WORLD_FLAGS); if (!(flags & 1)) continue;
+    size_t before = out.size();
+    for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) if (void* s = field<void**>(w, WORLD_SCENES)[k]) collect(s, s, out);
+    // Menus and the HUD live in worlds of their own. Players sit in one marked with the second bit, levels in one that holds things of ours.
+    bool level = flags & 2; for (size_t k = before; k < out.size() && !level; k++) level = out[k].name.rfind("le_", 0) == 0 || out[k].name.rfind("level_", 0) == 0;
+    if (!level) out.resize(before);
+  }
+  if (auto not_here = phantoms(); !not_here.empty()) std::erase_if(out, [&](const Object& o) { return not_here.count(o.at) != 0; });
+  // A sub-level's contents sit in a scene of its own: name the thing that holds that scene.
+  std::map<void*, void*> holder;
+  for (auto& o : out) if (field<void*>(o.at, 0) == at<void*>(SUB_SCENE_TABLE)) holder[field<void*>(o.at, SUB_SCENE)] = o.at;
+  for (auto& o : out) { auto h = holder.find(o.piece); o.piece = h == holder.end() ? nullptr : h->second; }
+  return out;
+}
+std::vector<std::pair<std::string, Vec2>> bridge::cast() {
+  const auto ghosts = phantoms();
+  static const std::set<std::string> OTHERS{"camera", "drcplayer", "scorelum", "prisonermedal", "trail_tiny", "dialogballoon_character"};
+  std::vector<std::pair<std::string, Vec2>> out; void* m = *at<void**>(WORLDS); if (!m) return out; void** list = field<void**>(m, 4);
+  for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) {
+    void* w = list[i]; if ((field<uint32_t>(w, WORLD_FLAGS) & 3) != 3) continue; std::vector<Object> in;
+    for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) if (void* s = field<void**>(w, WORLD_SCENES)[k]) collect(s, s, in);
+    for (auto& o : in) if (o.kind == Kind::Actor && !ghosts.count(o.at) && !OTHERS.count(o.name) && o.name.rfind("le_", 0) && o.name.rfind("scorehud_", 0) && field<void*>(o.at, 0) != at<void*>(SUB_SCENE_TABLE)) out.push_back({o.name, o.pos});
+  }
+  return out;
+}
+std::vector<Vec2> bridge::players() { std::vector<Vec2> out; for (auto& [name, at] : cast()) if (name.rfind("death_fx", 0)) out.push_back(at); return out; }
+#ifdef EDITOR_TEST
+void bridge::nodes() { void* m = *at<void**>(WORLDS); void** list = field<void**>(m, 4); for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) { void* w = list[i]; if ((field<uint32_t>(w, WORLD_FLAGS) & 3) != 3) continue; std::vector<Object> in; for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) if (void* s = field<void**>(w, WORLD_SCENES)[k]) collect(s, s, in);
+  for (auto& o : in) if (o.name == "le_door_node" || o.name == "le_door_painting") { std::string t; uint32_t c = field<uint32_t>(o.at, 0x21c); void** parts = field<void**>(o.at, 0x220); for (uint32_t k = 0; k < c && k < 40 && parts; k++) { char b[32]; snprintf(b, sizeof b, " %x", parts[k] ? unsigned(field<uint8_t*>(parts[k], 0) - exe() + BASE) : 0); t += b; } logf("parts of %s kind %d count %u:%s", o.name.c_str(), int(o.kind), c, t.c_str()); }
+  for (auto& o : in) { if (o.kind != Kind::Actor) continue; uint32_t c = field<uint32_t>(o.at, 0x21c); void** parts = field<void**>(o.at, 0x220); if (c > 60 || !parts) continue; for (uint32_t k = 0; k < c; k++) if (parts[k] && field<void*>(parts[k], 0) == at<void*>(0xdb47a8)) { char* p = (char*)parts[k]; auto u = [&](int j) { return field<uint32_t>(p, j * 4); }; logf("node %s at %.1f %.1f world %d flags %x/%x focus %x skip %x id %08x zone %p enter %x", o.name.c_str(), o.pos.x, o.pos.y, i, u(8), u(9), u(11), u(0x9a), u(0x3e), (void*)u(5), u(0x4c)); if (u(5)) logf("   detector count %u, 40 %x handle0 %x state0 %x", field<uint32_t>((void*)u(5), 0x14), u(0x10), u(0x87), u(0x77)); } } } }
+void bridge::logCast() { void* m = *at<void**>(WORLDS); void** list = field<void**>(m, 4); for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) { void* w = list[i]; if ((field<uint32_t>(w, WORLD_FLAGS) & 3) != 3) continue; std::vector<Object> in; for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) if (void* s = field<void**>(w, WORLD_SCENES)[k]) collect(s, s, in); for (auto& o : in) logf("cast kind %d '%s' at %.2f %.2f", int(o.kind), o.name.c_str(), double(o.pos.x), double(o.pos.y)); } }
+// Logs every music event that reaches the game's music player.
+using MusicEvent = void(__fastcall*)(char*, int, int*); static MusicEvent musicWas; static int musicLast[17]; static char* musicMan;
+static void __fastcall musicSeen(char* m, int e, int* v) {
+  using Is = bool(__fastcall*)(int*, int, unsigned); auto is = [&](unsigned id) { return (*reinterpret_cast<Is**>(v))[1](v, 0, id); };
+  char* conf = *at<char**>(0xee16a0); int k = v[4]; bool play = is(0x8964ecd0), stop = is(0x88670d2a);
+  musicMan = m; if (play || stop) logf("music %s: slot %d (none is %d) tune %08x volume %.1f priority %d now %d, sound on %d, player %d", play ? "play" : "stop", k, *at<int*>(0xe460c8), unsigned(v[5]), double(*reinterpret_cast<float*>(v + 8)), v[play ? 15 : 7], *reinterpret_cast<int*>(m + 0x1c4), *reinterpret_cast<int*>(conf + 0x144), k >= 0 && k < 16 ? *reinterpret_cast<int*>(m + 0x5c + k * 4) : -1);
+  if (play) { logf("  delay %.2f", double(*reinterpret_cast<float*>(v + 14))); std::copy(v, v + 17, musicLast); }
+  musicWas(m, e, v);
+}
+static void musicPlayers(char** node, int deep) {
+  if (!node || deep > 12 || IsBadReadPtr(node, 24)) return; musicPlayers(reinterpret_cast<char**>(node[0]), deep + 1);
+  if (char* p = node[5]; p && !IsBadReadPtr(p, 0x890)) { auto i = [&](int o) { return *reinterpret_cast<int*>(p + o); }; auto f = [&](int o) { return double(*reinterpret_cast<float*>(p + o)); };
+    logf("  player: slot %d state %d tune %08x next %08x volume %.1f out %.1f fade %.2f %.2f %.2f stopped %d parts %d", i(0x870), i(0x14), unsigned(i(0x410)), unsigned(i(0x420)), f(4), f(0xc), f(0x20), f(0x28), f(0x2c), i(0x444), i(8)); }
+  musicPlayers(reinterpret_cast<char**>(node[1]), deep + 1);
+}
+void bridge::musicState() { if (musicMan) { logf("music players, sound paused flags %x %x", *reinterpret_cast<int*>(*at<char**>(0xee16a0) + 0x148), *reinterpret_cast<int*>(*at<char**>(0xee16a0) + 0x150)); musicPlayers(*reinterpret_cast<char***>(musicMan + 0x20), 0); } }
+/** Volume of music for this run of the game, 0 to 1. */
+void bridge::musicVolume(float v) { *reinterpret_cast<float*>(*at<char**>(0xee16a0) + 0xe4) = v; }
+void bridge::musicAgain() { if (musicMan) musicSeen(musicMan, 0, musicLast); }
+void bridge::watchMusic() { if (!musicWas) logf("music watched %d", hook(0xd960fc, 0x5a0810, musicWas, &musicSeen)); }
+void bridge::speed(float s) { slowest = s; }
+std::string bridge::views() {
+  std::string t; char b[120]; uint32_t n = *at<uint32_t*>(VIEW_COUNT); void** list = *at<void***>(VIEW_LIST);
+  for (uint32_t i = 0; i < n; i++) { void* v = field<void*>(list[i], 4); snprintf(b, sizeof b, " [%d %x %.0f,%.0f]", field<int>(list[i], 0xc), v ? field<uint32_t>(v, 8) : 0, v ? field<float>(v, VIEW_POS) : 0, v ? field<float>(v, VIEW_POS + 4) : 0); t += b; }
+  return t;
+}
+void* bridge::anything(const char* name) {
+  void* m = *at<void**>(WORLDS); if (!m) return nullptr; void** list = field<void**>(m, 4);
+  for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) { void* w = list[i]; for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) if (void* s = field<void**>(w, WORLD_SCENES)[k]) for (uint32_t j = 0; j < field<uint32_t>(s, SCENE_COUNT); j++) { void* o = field<void**>(s, SCENE_LIST)[j]; const char* q = field<const char*>(o, OBJ_NAME); if (q && !strcmp(q, name)) return o; } }
+  return nullptr;
+}
+std::string bridge::worlds() {
+  std::string t; char b[200]; void* m = *at<void**>(WORLDS); if (!m) return "none";
+  void** list = field<void**>(m, 4);
+  for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) {
+    void* w = list[i]; snprintf(b, sizeof b, " [%p flags %x pos %g,%g:", w, field<uint32_t>(w, WORLD_FLAGS), field<float>(w, WORLD_POS), field<float>(w, WORLD_POS + 4)); t += b;
+    for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) { void* s = field<void**>(w, WORLD_SCENES)[k]; if (!s) continue; snprintf(b, sizeof b, " %x=%u", field<uint32_t>(s, 4), field<uint32_t>(s, SCENE_COUNT)); t += b; }
+    t += "]";
+  }
+  return t;
+}
+#endif
+void bridge::move(void* o, Vec2 p, float z, float angle) { float v[3] = {p.x, p.y, z}; at<void(__thiscall*)(void*, float, float*)>(MOVE)(o, angle, v); }
+void bridge::setScale(void* o, Vec2 s) { at<void(__thiscall*)(void*, Vec2*)>(SET_SCALE)(o, &s); }
+void bridge::setFlip(void* o, bool f) { at<void(__thiscall*)(void*, int)>(SET_FLIP)(o, f); }
+void bridge::remove(void* o) { at<void(__thiscall*)(void*)>(REMOVE)(o); }
+void* bridge::spawn(const std::string& path) {
+  void *worlds = *at<void**>(WORLDS), *scene = mainScene(); if (!worlds || !scene) return nullptr;
+  alignas(16) uint8_t info[0x200] = {};
+  at<void(__thiscall*)(void*)>(SPAWN_INFO)(info);
+  at<void(__thiscall*)(void*, GamePath*)>(COPY_PATH)(info + 0xb8, gamePath(path));
+  field<uint32_t>(info, 0x14c) = field<uint32_t>(scene, 4); field<uint32_t>(info, 0x16c) |= 2;
+  return at<void*(__thiscall*)(void*, void*, int)>(SPAWN)(worlds, info, 0);
+}
+
+std::vector<bridge::Ground> bridge::grounds() {
+  std::vector<Ground> out;
+  for (void* f : live) {
+    uint32_t n = field<uint32_t>(f, POINT_COUNT); auto* list = field<uint8_t*>(f, POINT_LIST);
+    if (!list || n < 2 || n > 4096) continue;
+    Ground g{f, field<int>(f, LOOP) != 0, field<Vec2>(f, POSITION), std::vector<Vec2>(n)};
+    for (uint32_t i = 0; i < n; i++) g.points[i] = *reinterpret_cast<Vec2*>(list + i * POINT_SIZE + POINT_POS);
+    out.push_back(std::move(g));
+  }
+  return out;
+}
+bool bridge::reshape(void* f, std::vector<Vec2> p, bool closed) {
+  if (!live.count(f) || p.size() < 2) return false;
+  if (closed) { float area = 0; for (size_t i = 0; i < p.size(); i++) { Vec2 a = p[i], b = p[(i + 1) % p.size()]; area += a.x * b.y - b.x * a.y; } if (area > 0) std::reverse(p.begin(), p.end()); p.push_back(p[0]); }
+  Vec2 o = p[0]; for (size_t i = 0; i + 1 < p.size(); i++) if ((p[i + 1] - p[i]).length() < .01f) return false;
+  if (field<uint32_t>(f, POINT_COUNT) != p.size()) return false;
+  const float turn = std::fabs(field<float>(f, OBJ_ANGLE)) > 3 ? 3.14159265f : 0; move(f, o, field<float>(f, OBJ_POS + 8), turn); // pennants are turned around
+  for (Vec2& q : p) q = turn ? o - q : q - o;
+  return setPoints(f, p);
+}
+void bridge::moveDepth(void* o, float z) { move(o, field<Vec2>(o, OBJ_POS), z, field<float>(o, OBJ_ANGLE)); }
+bool bridge::setPoints(void* f, const std::vector<Vec2>& p) {
+  if (!live.count(f) || field<uint32_t>(f, POINT_COUNT) != p.size()) return false;
+  auto* list = field<uint8_t*>(f, POINT_LIST);
+  for (size_t i = 0; i < p.size(); i++) *reinterpret_cast<Vec2*>(list + i * POINT_SIZE + POINT_POS) = p[i];
+  at<void(__thiscall*)(void*, int)>(FRIEZE_REBUILD)(f, 0);
+  return true;
+}
