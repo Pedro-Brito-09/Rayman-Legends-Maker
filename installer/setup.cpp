@@ -20,7 +20,7 @@ bool there(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVA
 bool isGame(const std::wstring& f) { return !f.empty() && there(f + L"\\Rayman Legends.exe"); }
 
 std::wstring registry(HKEY root, const wchar_t* key, const wchar_t* name) { wchar_t b[MAX_PATH * 2]; DWORD n = sizeof b; return RegGetValueW(root, key, name, RRF_RT_REG_SZ, nullptr, b, &n) ? L"" : b; }
-/** Asks Steam's own files where the game is: it may be in a library on any disk. */
+/** Asks Steam's own files and Ubisoft Connect where the game is: it may be in a library on any disk. */
 std::wstring findGame() {
   for (std::wstring steam : {registry(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath"), registry(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Valve\\Steam", L"InstallPath")}) {
     if (steam.empty()) continue; for (auto& c : steam) if (c == L'/') c = L'\\'; std::vector<std::wstring> all{steam}; std::string text;
@@ -28,6 +28,7 @@ std::wstring findGame() {
     for (size_t at = 0; (at = text.find("\"path\"", at)) != std::string::npos;) { size_t a = text.find('"', at + 6), e = a == std::string::npos ? a : text.find('"', a + 1); if (e == std::string::npos) break; std::string p; for (size_t k = a + 1; k < e; k++) { p += text[k]; if (text[k] == '\\' && k + 1 < e && text[k + 1] == '\\') k++; } all.push_back(wide(p)); at = e + 1; }
     for (auto& lib : all) if (std::wstring g = lib + L"\\steamapps\\common\\Rayman Legends"; isGame(g)) return g;
   }
+  for (const wchar_t* key : {L"SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs\\410", L"SOFTWARE\\Ubisoft\\Launcher\\Installs\\410"}) { std::wstring g = registry(HKEY_LOCAL_MACHINE, key, L"InstallDir"); for (auto& c : g) if (c == L'/') c = L'\\'; while (!g.empty() && g.back() == L'\\') g.pop_back(); if (isGame(g)) return g; }
   return L"";
 }
 bool mayWrite(const std::wstring& folder) { const std::wstring t = folder + L"\\leveleditor.tmp"; HANDLE h = CreateFileW(t.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr); if (h == INVALID_HANDLE_VALUE) return false; CloseHandle(h); return true; }

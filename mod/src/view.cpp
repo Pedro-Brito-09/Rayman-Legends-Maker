@@ -73,14 +73,14 @@ bool has(const std::string& a, const std::string& b) { return std::search(a.begi
 /** What people may call things, and parts of the names those have here. A group is named with a # before it. */
 constexpr const char* CALLED[][2] = {
   {"coin", "lum"}, {"ring", "lum"}, {"jump", "bumper|bouncy|geyser"}, {"spring", "bumper|bouncy|geyser"}, {"trampoline", "bumper|bouncy"}, {"bounce", "bumper|bouncy"}, {"enemy", "#Enemies"}, {"monster", "#Enemies"}, {"trap", "#Hazards"}, {"danger", "#Hazards"},
-  {"spike", "spik|thorn"}, {"goal", "exit door"}, {"finish", "exit door"}, {"end", "exit door"}, {"spawn", "start"}, {"save", "checkpoint"}, {"prisoner", "teensy"}, {"friend", "teensy"}, {"box", "block"}, {"crate", "block"}, {"health", "heart"}, {"life", "heart"},
+  {"spike", "spik|thorn"}, {"goal", "exit door"}, {"finish", "exit door"}, {"end", "exit door"}, {"music", "music trigger|sound zone"}, {"song", "music trigger"}, {"sound", "music trigger|sound zone"}, {"noise", "sound zone"}, {"ambience", "sound zone"}, {"shake", "camera shake"}, {"quake", "camera shake"}, {"pause", "relay"}, {"spawn", "start"}, {"save", "checkpoint"}, {"prisoner", "teensy"}, {"friend", "teensy"}, {"box", "block"}, {"crate", "block"}, {"health", "heart"}, {"life", "heart"},
   {"switch", "trigger|floor button"}, {"button", "trigger"}, {"lever", "trigger"}, {"rope", "chain|zipline|vine|rope"}, {"climb", "vine|chain|leaf screw"}, {"fan", "wind"}, {"fire", "flame|dragon|lava|candle|campfire|chilli"}, {"elevator", "lift|rising"}, {"teleport", "portal"},
   {"warp", "portal"}, {"frog", "to dig|sliding platform|rising platform|souffle|to cut|cut plant|bellows"}, {"murphy", "to dig|sliding platform|rising platform|souffle|to cut|cut plant|bellows"}, {"plant", "fern|bush|flower|leaves|grass|vine|root"}, {"dig", "to dig"}, {"rain", "#Effects"}, {"particle", "#Effects"},
   {"swim", "water|fish"}, {"secret", "hide when close"}, {"zoom", "camera zone"}, {"boss", "dragon|minotaur|giant"}, {"cannon", "launcher|shoot"}, {"bullet", "launcher|shoot"}, {"food", "tomato|melon|corn|lime|cake|souffle|pizza"}};
 }
 /** Whether a search in the main list finds this. */
 bool Editor::called(const Entry& e, const std::string& q) const {
-  if (has(e.name, q) || (q.size() > 3 && has(e.group, q))) return true; if (q.size() < 3) return false;
+  if (has(e.name, q) || (q.size() > 3 && has(e.group, q))) return true; if (e.family && e.first_) { if (has(e.family, q)) return true; if (q.size() > 2) for (auto& k : catalog_.entries()) if (k.family && !strcmp(k.family, e.family) && has(k.name, q)) return true; } if (q.size() < 3) return false;
   for (auto& [word, names] : CALLED) if (std::string(word).size() >= q.size() ? (q.size() > 3 || q == word) && has(std::string(word).substr(0, q.size()), q) : has(q, word) && q.size() <= std::string(word).size() + 2) { // "spikes" too
     std::string all = names; for (size_t a = 0; a <= all.size();) { size_t b = std::min(all.find('|', a), all.size()); std::string n = all.substr(a, b - a); if (n[0] == '#' ? e.group == n.substr(1) : has(e.name, n)) return true; a = b + 1; } }
   return false;

@@ -74,8 +74,9 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "haul") { auto b = bridge::haul(); auto h = stage_->haul(); logf("haul: the game says %d lums, %d freed; this run %d lums, all %d", b.lums, b.freed, h.lums, h.all); }
     else if (c == "visit") { std::string id; int p = 0; w >> id >> p; if (ready()) { connect(); fetchLevel(id, p != 0); } }
     else if (c == "chosen") { std::string t; for (int i : chosen_) t += " " + std::to_string(i); logf("chosen:%s", t.c_str()); }
-    else if (c == "clock") logf("clock %.3f", double(stage_->playTime()));
+    else if (c == "clock") logf("clock %.3f, count %.2f, held %d, pause steps %u, players %u; %s", double(stage_->playTime()), stage_->countdown(), stage_->holding(), bridge::pauseSteps(), unsigned(bridge::players().size()), stage_->waiting().c_str());
     else if (c == "won") { w >> x; if (detail_["id"].str() == level_.online) page_ = Page::Details; finishedOnline(level_.online, x, visitRev_); }
+    else if (c == "countplay") { visiting_ = true; play(false); } // as an online level begins; leave it with F2, never finish it
     else if (c == "back") { backToGame(); }
     else if (c == "open") { w >> std::ws; std::string t; std::getline(w, t); levels_ = store_.list(); for (auto& e : levels_) if (e.name == t && ready()) { openLevel(e.file); break; } }
     else if (c == "sky") { unsigned v = 0, l = 0; w >> std::hex >> v >> l; level_.mood.sky = v | 0xff000000; if (l) level_.mood.light = l | 0xff000000; }
@@ -87,6 +88,10 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "shift") { std::string n; Vec2 d; w >> n >> d.x >> d.y; for (auto& o : bridge::objects()) if (o.name == n) bridge::move(o.at, o.pos + d, o.z, o.angle); }
     else if (c == "who") { for (auto& o : bridge::objects()) if (o.name == "rayman") logf("rayman at %.2f %.2f", o.pos.x, o.pos.y); }
     else if (c == "nodes") bridge::nodes();
+    else if (c == "view") { // where the game's camera goes for so many frames
+      static int left = 0; static bridge::Camera lo, hi; bridge::Camera k = bridge::camera(); if (!left) { w >> x; left = std::max(1, int(x)); lo = hi = k; } lo.x = std::min(lo.x, k.x); lo.y = std::min(lo.y, k.y); lo.z = std::min(lo.z, k.z); hi.x = std::max(hi.x, k.x); hi.y = std::max(hi.y, k.y); hi.z = std::max(hi.z, k.z);
+      if (--left) { queue.push_front("view"); return; } logf("view x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f, now %.2f %.2f %.2f", lo.x, hi.x, lo.y, hi.y, lo.z, hi.z, k.x, k.y, k.z);
+    }
     else if (c == "walk") { // to the right with D until there
       static bool going; static DWORD began; w >> x; float at = x; for (auto& o : bridge::objects()) if (o.name == "rayman") at = o.pos.x; testPlays = true; if (!going) { going = true; began = now; } bool on = at < x - .4f && now - began < 15000; testKeys[0x44] = on; if (on) { queue.push_front("walk " + std::to_string(x)); return; } going = false; logf("walked to %.2f", at);
     }
@@ -115,7 +120,7 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "double") fake_.dbl = true;
     else if (c == "rup") { fake_.rdown = false; hold = 1; return; }
     else if (c == "do") { w >> std::ws; std::string t; std::getline(w, t); const Entry* e = catalog_.named(t.c_str()); if (!e) for (auto& k : catalog_.entries()) if (k.name == t) { e = &k; break; } if (e) usePalette(*e); else logf("no such thing"); }
-    else if (c == "preset") { w >> std::ws; std::string t; std::getline(w, t); if (auto* e = levelStyle()) readyPresets(*e); bool found = false; for (auto* v : {&own_, &ready_}) for (auto& p : *v) if (!found && p.name == t) { found = true; usePreset(p); break; } if (!found) logf("no such preset"); }
+    else if (c == "preset") { w >> std::ws; std::string t; std::getline(w, t); bool found = false; for (auto* v : {&own_}) for (auto& p : *v) if (!found && p.name == t) { found = true; usePreset(p); break; } if (!found) logf("no such preset"); }
     else if (c == "new") { int n = 0; w >> n >> std::ws; std::string t; std::getline(w, t); if (ready()) { open_ = true; newLevel(n, t); } }
     else if (c == "import") { std::string s; w >> s; if (!ready()) continue; open_ = true; import_.open(folder_, {folder_ + L"\\patch_PC.ipk", s, "", true}); importing_ = true; }
     else if (c == "imported") { bool done; { auto& s = import_.state(); std::lock_guard g(s.lock); done = s.done; if (done) logf("import: %d objects, %d ground %s", s.report.objects, s.report.grounds, s.error.c_str()); } if (done) openImport(); else { queue.push_front("imported"); hold = 5; return; } }

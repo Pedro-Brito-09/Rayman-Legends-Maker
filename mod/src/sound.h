@@ -2,7 +2,7 @@
 #pragma once
 #include "archive.h"
 
-enum class Sound { Hover, Click, Go, Back, Tick, PageIn, PageOut, Swipe, Ask, Open, Close, Type, Select, Place, Link, Erase, Toast, Bad, Count, Land, Confetti, Yeah, Cheers, Like, Sent, COUNT };
+enum class Sound { Hover, Click, Go, Back, Tick, PageIn, PageOut, Swipe, Ask, Open, Close, Type, Select, Place, Link, Erase, Toast, Bad, Count, Land, Confetti, Yeah, Cheers, Like, Sent, Three, Two, One, Start, COUNT };
 
 class Sounds {
 public:

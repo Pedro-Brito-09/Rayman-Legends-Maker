@@ -27,7 +27,7 @@ bool Editor::ready() {
 }
 std::string Editor::clock(double s) { long long ms = std::llround(s * 1000); char b[32]; snprintf(b, 32, "%lld:%02lld.%03lld", ms / 60000, ms / 1000 % 60, ms % 1000); return b; }
 void Editor::toggle() {
-  if (!ready()) return; if (watching_) return stopWatching();
+  if (!ready()) return; if (watching_) return stopWatching(); if (framing_ != Page::None) return endFraming();
   if (!open_) { open_ = true; levels_ = store_.list(); if (stage_->state() == Stage::Playing || stage_->state() == Stage::Starting) { startEditing(); if (guest_) { endVisit(); say("Its maker does not let others open this level in the editor"); } else if (visiting_) { visiting_ = false; dirty_ = true; page_ = Page::None; say("Yours to change. Save it to keep it"); } } else if (stage_->state() == Stage::Off) goBrowse(); }
   else if (stage_->state() == Stage::Editing) { if (guest_) fetchLevel(level_.online, true); else play(false); }
   else if (stage_->state() == Stage::Off) open_ = false;
@@ -96,7 +96,7 @@ void Editor::play(bool here, bool watch) {
   Vec2 at = under(world(ui_.in.x, ui_.in.y), 0); if (here && ui_.overPanel()) at = {cam_.x, cam_.y};
   if (!visiting_) raceNobody();
   fromHere_ = here; std::vector<int> exits; for (auto& i : level_.items) if (auto* e = catalog_.find(i.ref); e && e->file.find("exitritual") != std::string::npos) exits.push_back(i.id);
-  if (!stage_->play(level_, here ? &at : nullptr, exits, watch)) return say("Cannot play the level: " + stage_->error(), true);
+  if (!stage_->play(level_, here ? &at : nullptr, exits, watch, visiting_ && !here)) return say("Cannot play the level: " + stage_->error(), true);
   open_ = false; messageTime_ = 0; ui_.noise(Sound::Go);
 }
 void Editor::remember() {
@@ -178,9 +178,9 @@ Editor::Box Editor::box(const Item& i) const { Box b = home(i); if (stage_ && !i
 Editor::Box Editor::home(const Item& i) const {
   if (i.ground) { Bounds b = bounds(i); return {(b.lo + b.hi) * .5f, (b.hi - b.lo) * .5f, 0}; }
   Vec2 mid, half; const Entry* e = catalog_.find(i.ref); Vec2 k{std::fabs(i.scale.x), std::fabs(i.scale.y)};
-  if (e && e->dig()) return {i.pos, Cook::digs(i) * .5f, 0}; if (e && e->name == "Camera zone") return {i.pos, k * .5f, 0};
+  if (e && e->dig()) return {i.pos, Cook::digs(i) * .5f, 0}; if (e && e->metres()) return {i.pos, k * .5f, 0};
   if (Chain c; const_cast<Editor*>(this)->chain(i, c)) { Vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f}; for (Vec2 p : c.line) { p = (p - i.pos).turned(-i.angle); lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y)}; } return {i.pos + ((lo + hi) * .5f).turned(i.angle), (hi - lo) * .5f + Vec2{.6f, .6f}, i.angle}; }
-  if (e && e->name == "Hide when close") return {i.pos, {.75f, .75f}, 0};
+  if (e && e->family && !strcmp(e->family, "Hide when close")) return {i.pos, {.75f, .75f}, 0};
   // The game counts reach and effects in; for these the body is what one means.
   auto body = [&](float w, float down, float up) { return Box{i.pos + Vec2{0, (up - down) / 2 * k.y}.turned(i.angle), {w * k.x, (up + down) / 2 * k.y}, i.angle}; };
   if (e && e->kind == Entry::Scenery && stage_ && stage_->box(i, mid, half)) return {i.pos + mid.turned(i.angle), {std::max(half.x, .3f), std::max(half.y, .3f)}, i.angle}; // its picture can be another than the measured one
@@ -206,7 +206,7 @@ bool Editor::hits(const Item& i, Vec2 w, float& size) const {
   }
   const Entry* e = catalog_.find(i.ref);
   if (float dot = e && !e->tested() && const_cast<Catalog&>(catalog_).unseen(*e) ? std::clamp(.75f * unit(), 11.f, 34.f) : 9; std::min((w - i.pos).length(), (w - b.at).length()) < dot / unit()) { size = 0; return true; } // its middle dot, or its symbol
-  if (e && (e->name == "Camera zone" || size > 300)) return q.x < b.half.x + reach && q.y < b.half.y + reach && !(q.x < b.half.x - reach && q.y < b.half.y - reach); // large zones: only their border
+  if (e && (e->zone() || e->noise() || e->defeat() || size > 300)) return q.x < b.half.x + reach && q.y < b.half.y + reach && !(q.x < b.half.x - reach && q.y < b.half.y - reach); // large zones: only their border
   return q.x < b.half.x && q.y < b.half.y;
 }
 int Editor::pick(Vec2 w, bool next) {
@@ -285,13 +285,13 @@ void Editor::alike() {
 
 // Making new things.
 Item Editor::make(const Entry& e, Vec2 at) {
-  Item i; i.ref = e.ref; i.name = e.name; i.pos = at;
+  Item i; i.ref = e.ref; i.name = e.title(); i.pos = at;
   if (e.kind == Entry::Ground || e.kind == Entry::Line) { i.ground = true; i.closed = e.kind == Entry::Ground; i.z = e.group == "Walls behind" ? -1.5f : e.group == "Light and fog" ? .3f : 0; }
   if (!i.ground && e.group == "Light and fog") i.z = .3f;
   if (e.group == "Scenery") { i.z = e.name.rfind("Far", 0) == 0 ? -20.f : e.name.rfind("Blurred", 0) == 0 ? 4.f : -.3f; }
   if (!i.ground && e.kind != Entry::Scenery && e.size > .05f && e.size < 30) i.scale = {e.size, e.size};
   if (e.kind == Entry::Scenery) i.scale = {e.start, e.start};
-  if (e.name == "Camera zone") i.scale = {24, 14}; if (e.dig()) i.scale = {8, 5};
+  if (e.zone() || e.noise()) i.scale = {24, 14}; if (e.family && !strcmp(e.family, "Music trigger")) i.scale = {4, 4}; if (e.dig()) i.scale = {8, 5};
   static const std::map<std::string, float> TURNED{{"Wind up", 90.f}, {"Wind zone", 90.f}, {"Blowing whistle", 90.f}, {"Wind monster", 90.f}, {"Cut plant", 90.f}, {"Turning pepper mill", 90.f}, {"Waterfall", 180.f}}; // the way the stock levels have them
   if (auto t = TURNED.find(e.name); t != TURNED.end() && !i.ground) i.angle = t->second * PI / 180;
   freshen(i, e); return i;
@@ -306,7 +306,7 @@ void Editor::freshen(Item& i, const Entry& e) { i.settings.clear(); if (e.first 
 void Editor::usePalette(const Entry& e) {
   if (restyle_) {
     bool shape = e.kind == Entry::Ground || e.kind == Entry::Line; int n = 0;
-    for (int id : chosen_) if (Item* i = level_.find(id); i && i->ground == shape) { i->ref = e.ref; i->name = e.name; freshen(*i, e); n++; }
+    for (int id : chosen_) if (Item* i = level_.find(id); i && i->ground == shape) { i->ref = e.ref; i->name = e.title(); freshen(*i, e); n++; }
     restyle_ = false; if (!n) say(shape ? "Pick an object: this is not ground" : "Pick a ground style: this is ground"); return;
   }
   cancel(); chosen_.clear(); brush_ = &e; usedNow(e);
@@ -363,7 +363,7 @@ std::vector<Editor::Doubt> Editor::doubts() {
   std::map<std::tuple<std::string, int, int, int, int>, int> places; const bool small = level_.items.size() <= 3000; std::vector<Bounds> all; if (small) for (auto& i : level_.items) all.push_back(bounds(i));
   auto name = [&](const Item& i) { const Entry* e = catalog_.find(i.ref); return !i.name.empty() ? i.name : e ? e->name : std::string("An object"); };
   for (size_t k = 0; k < level_.items.size() && out.size() < 50; k++) {
-    const Item& i = level_.items[k]; const Entry* e = catalog_.find(i.ref); if (!e) continue; const bool sets = e->file.find("logicactor/trigger/") != std::string::npos;
+    const Item& i = level_.items[k]; const Entry* e = catalog_.find(i.ref); if (!e) continue; const bool sets = e->file.find("logicactor/trigger/") != std::string::npos || e->file.find("/cameradetector") != std::string::npos;
     if (!level_.goals.murphy && Cook::forMurphy(e->file)) out.push_back({name(i) + " needs Murphy, but he is off in this level", i.id});
     if (sets && i.links.empty()) out.push_back({name(i) + " sets nothing off: link it with L", i.id});
     if (e->file.find("components/pageportal") != std::string::npos && i.links.empty() && !hit.count(i.id)) out.push_back({name(i) + " leads nowhere: link it to another one with L", i.id});
@@ -406,9 +406,9 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
   bool heard = active();
 #endif
   sounds_.volume = heard && !(settings_.find("sounds") && !settings_["sounds"].truthy()) ? bridge::effectsVolume() : 0;
-  online_.poll(); watchLink(); tellUpdate();
+  online_.poll(); watchLink(); tellUpdate(); tellDiscord();
   if (wantPictures_) { wantPictures_ = false; startPictures(dev); }
-  photos_.tidy(); if (sharing_) { sharing_ = false; send(takePhoto(dev)); } // now, before anything of the editor is drawn over the level
+  photos_.tidy(); if (sharing_) { sharing_ = false; send(takePhoto(dev)); } if (frameShot_) { frameShot_ = false; sendPicture(takePhoto(dev)); } // now, before anything of the editor is drawn over the level
   if (ui_.dropping()) { if (dropper_.came()) ui_.dropped(dropper_.x, dropper_.y, dropper_.pixels); Vec2 at = ui_.dropAt(); if (ui_.dropping()) dropper_.ask(dev, int(at.x), int(at.y)); }
   if (shooting_) { if (now.key(VK_ESCAPE)) stopPictures(false); else shootNext(dev); now = Input{}; }
   if (now.key(VK_F2)) { std::erase(now.keys, VK_F2); toggle(); }
@@ -420,12 +420,12 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
   if (stage_) {
     const Item* extra = ghost_ && (!ghost_->ground || ghost_->points.size() >= (ghost_->closed ? 3u : 2u)) ? &*ghost_ : nullptr;
     numberStamp(); std::vector<const Item*> extras; if (!shooting_) { if (extra) extras.push_back(extra); for (auto& i : stamp_) extras.push_back(&i); }
-    stage_->hidden.clear(); if (!shooting_ && (veils_ || !veiled_.empty())) for (auto& i : level_.items) if (tucked(i)) stage_->hidden.insert(i.id);
+    stage_->hidden.clear(); if (!shooting_ && framing_ == Page::None && (veils_ || !veiled_.empty())) for (auto& i : level_.items) if (tucked(i)) stage_->hidden.insert(i.id);
     watchStep(dt); stage_->frame(shooting_ ? studio_ : level_, extras, now.down && !ui_.picking()); // a tint shows while it is being chosen
     if (stage_->state() == Stage::Editing || stage_->state() == Stage::Loading || watching_) { bridge::holdCamera(eye()); held_.push_back(cam_); if (held_.size() > 8) held_.erase(held_.begin()); }
   }
   const bool tags = !open() && racing_.size() > 1 && stage_ && stage_->state() == Stage::Playing && !stage_->reachedExit() && !bridge::paused();
-  if (cw <= 0 || (!countTeensies(dt) && !open() && !tags && messageTime_ <= 0 && !ui_.moving()) || !gfx_.begin(dev)) return;
+  if (cw <= 0 || (!(int(countTeensies(dt)) | int(countIn(dt))) && !open() && !tags && messageTime_ <= 0 && !ui_.moving()) || !gfx_.begin(dev)) return;
   now.x *= gfx_.width() / cw; now.y *= gfx_.height() / ch; ui_.begin(now, dt);
   if (open_) {
     if (shooting_) {
@@ -433,8 +433,9 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
       gfx_.fill({x * ui_.s, 366 * ui_.s, 400 * ui_.s, 14 * ui_.s}, 0xff2c4468); gfx_.fill({x * ui_.s, 366 * ui_.s, 400 * done * ui_.s, 14 * ui_.s}, GOLD); ui_.label("Esc: not now", ui_.w() / 2, 402, 14, 0xffd8e8ff, .5f);
     } else if (stage_->state() == Stage::Loading) ui_.layer("loading", {}, 1, [&] { gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, 0xff14233c); ui_.note("Opening the editor...", ui_.w() / 2, 360, 24, WHITE); return true; });
     else {
-      if (guest_ && page_ == Page::None && stage_->state() == Stage::Editing) goBrowse(); // nothing to see behind the pages
-      if (editing()) {
+      const bool framing = framing_ != Page::None && stage_->state() == Stage::Editing; if (framing) framePicture();
+      if (!framing && guest_ && page_ == Page::None && stage_->state() == Stage::Editing) goBrowse(); // nothing to see behind the pages
+      if (editing() && !framing) {
         camera(); auto now_at = cam_; if (held_.size() > late_) cam_ = held_[held_.size() - 1 - late_]; overlay(); cam_ = now_at; // the marks must fit the picture that is on the screen
         ui_.layer("top", {0, -70}, 1, [&] { topBar(); return open_; });
         if (page_ == Page::None && open_) { ui_.layer("palette", {-250, 0}, 1, [&] { palette(); return true; }); if (!chosen_.empty()) ui_.layer("inspector", {275, 0}, 1, [&] { auto was = chosen_; inspector(); return was == chosen_; }); }
@@ -442,16 +443,34 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
         ui_.layer("status", {0, 34}, 1, [&] { statusBar(); return true; });
       }
       pages(); if (ui_.picker()) { Value all = Value::array(); for (uint32_t c : ui_.recent) all.items().push_back(c); settings_.at("colours") = all; store_.saveSettings(settings_); }
-      keys();
-      if (editing() && page_ == Page::None) mouse();
+      if (!framing) keys();
+      if (!framing && editing() && page_ == Page::None) mouse();
       if (!ui_.in.down && !ui_.typing() && editing()) remember();
       if (dirty_ && (sinceSave_ += dt) > 60) { sinceSave_ = 0; store_.autosave(level_); }
     }
   }
   if (watching_) watchBar(); else if (tags) { const auto was = cam_; cam_ = bridge::camera(); cam_.turn = cam_.tilt = cam_.depth = 0; nameGhosts(stage_->clock()); cam_ = was; }
   if (teensyIn_ > 0) teensyCount(teensySeen_, level_.goals.teensies, outBack(teensyIn_), teensyHop_);
-  ui_.rest(); drawCheer(dt); toast(dt);
+  if (countAge_ < 1.2f) drawCount(); ui_.rest(); drawCheer(dt); if (flash_ > 0) { gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, fade(WHITE, flash_ * flash_ * .8f)); flash_ -= dt * 3; } toast(dt);
   ui_.end(); gfx_.end();
+}
+
+/** Before a run of an online level: which number of 3, 2, 1, GO is due. True while one shows. */
+bool Editor::countIn(float dt) {
+  countAge_ += dt; if (!stage_ || open() || stage_->state() != Stage::Playing) { counted_ = 0; countAge_ = 9; return false; }
+  const int n = int(std::ceil(stage_->countdown())); if (n == counted_) return countAge_ < 1.2f;
+  if (!n && stage_->holding()) { counted_ = 0; countAge_ = 9; return false; } // the pause menu came in between
+  if (!n && bridge::paused()) { counted_ = 0; countAge_ = 9; return false; }
+  counted_ = n; countAge_ = 0; ui_.noise(n == 3 ? Sound::Three : n == 2 ? Sound::Two : n == 1 ? Sound::One : Sound::Start); return true;
+}
+/** The number, with the picture the game has for its challenges. 1 and 3 lie on their side there. */
+void Editor::drawCount() {
+  static constexpr struct { Rect at; bool lies; } PARTS[] = {{{6, 12, 560, 350}, false}, {{402, 354, 306, 148}, true}, {{798, 4, 222, 300}, false}, {{724, 318, 298, 188}, true}};
+  const Texture& t = gfx_.texture("world/adversarial/soccerpunch/actor/countdown/animation/countdown_pack_basic_001_0.tga"); const auto& p = PARTS[counted_]; const float stay = counted_ ? .75f : .6f, out = std::clamp((countAge_ - stay) / .2f, 0.f, 1.f), s = ui_.s; if (out >= 1) return;
+  gfx_.push(Pose::of({ui_.w() / 2 * s, 250 * s}, (.35f + .65f * outBack(countAge_ / .22f)) * (1 + .35f * out), {}, std::min(1.f, countAge_ * 12) * (1 - out)));
+  if (t.t) { const float k = t.w / 1024.f, w = p.at.w * .6f, h = p.at.h * .6f; gfx_.image(t, {(ui_.w() / 2 - w / 2) * s, (250 - h / 2) * s, w * s, h * s}, {p.at.x * k, p.at.y * k, p.at.w * k, p.at.h * k}, WHITE, p.lies ? -1.5707963f : 0); }
+  else ui_.label(counted_ ? std::to_string(counted_) : "GO!", ui_.w() / 2, 250, 120, WHITE, .5f);
+  gfx_.pop();
 }
 
 /** In a level with another number of Teensies than the game's own counter knows: when to show ours. True while it is on the screen. */
@@ -518,7 +537,7 @@ void Editor::camera() {
 void Editor::keys() {
   const Input& in = ui_.in; if (ui_.typing()) return;
   if (page_ == Page::Mood && in.ctrl && stage_->state() == Stage::Editing) { if (in.key('Z')) undo(in.shift); if (in.key('Y')) undo(true); }
-  if (page_ != Page::None) { if (in.key(VK_ESCAPE) && stage_->state() == Stage::Editing) page_ = page_ == Page::Rate ? Page::Details : page_ == Page::Settings || page_ == Page::Changes ? Page::Pause : page_ == Page::Confirm && other_ ? asked_ : Page::None; return; }
+  if (page_ != Page::None) { if (in.key(VK_ESCAPE) && stage_->state() == Stage::Editing) page_ = page_ == Page::Rate ? Page::Details : page_ == Page::Changes ? newsFrom_ : page_ == Page::Settings ? Page::Pause : page_ == Page::Confirm && other_ ? asked_ : Page::None; return; }
   if (!editing()) return;
   if (in.key(VK_ESCAPE)) { if (gridList_) gridList_ = false; else if (tool_ != Tool::Select || ghost_ || !stamp_.empty() || restyle_) cancel(); else if (point_ >= 0) point_ = -1; else if (!chosen_.empty()) chosen_.clear(); else pauseMenu(); }
   if (in.key(VK_RETURN)) finishDrawing();

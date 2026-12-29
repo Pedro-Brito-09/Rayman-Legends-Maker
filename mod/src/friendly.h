@@ -38,9 +38,13 @@ inline const Friendly FRIENDLY[] = {
   {.path = FOE "RA_useAim", .name = "Aims at the players", .tip = "Otherwise it shoots straight ahead", .needs = FOE "useRangedAttack"},
   {.path = FOE "sleep", .name = "Asleep at first", .tip = "It sleeps when the players get there", .only = "Lividstone|Dark one|Red dark one"},
   // Triggers
-  {.path = "5e302a40/mode", .name = "Goes off", .tip = "", .kind = Friendly::Choice, .only = "Trigger, once|Trigger, every time|Trigger, on and off|Trigger on hit", .options = {
+  {.path = "5e302a40/mode", .name = "Goes off", .tip = "", .kind = Friendly::Choice, .only = "Trigger, once|Trigger, every time|Trigger, on and off|Trigger on hit|Trigger, turns on|Trigger, turns off|Camera trigger|Music trigger", .options = {
     {1, "Once", "Only the first time. It stays used up when players restart from a checkpoint"}, {2, "Once, for good", "Only the first time. When players restart from a checkpoint it goes off again by itself"},
     {3, "Once per try", "Once, and once more each time players restart from a checkpoint"}, {4, "Every time", "Each time it is touched"}}},
+  {.path = "2abcd46d/mode", .name = "Goes off", .tip = "", .kind = Friendly::Choice, .options = {
+    {1, "Once", "Only the first time. It stays used up when players restart from a checkpoint"}, {2, "Once, for good", "Only the first time. When players restart from a checkpoint it goes off again by itself"},
+    {3, "Once per try", "Once, and once more each time players restart from a checkpoint"}, {4, "Every time", "Each time everyone is in it"}}},
+  {.path = "2abcd46d/timeBeforeActivation", .name = "Waits at most", .tip = "It goes off after this time, even when not everyone is there", .kind = Friendly::Amount, .per = .05f, .lo = 0, .hi = 60, .format = "%.1f s"},
   // Hazards
   {.path = "d6ae6b90/LaserSendPafAlone", .name = "Hurts the players", .tip = "Off: it only changes colour when they touch it", .only = "Laser"},
   {.path = "d6ae6b90/Length", .name = "Length", .tip = "How long the beam is", .kind = Friendly::Amount, .per = .02f, .lo = .5f, .hi = 40, .format = "%.1f m", .show = Friendly::Half, .with = {"c3701255/laserLength", "1:c3701255/textureRatio"}},

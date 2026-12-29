@@ -6,10 +6,8 @@ of the game; none of its files are in this download.
 
 
 YOU NEED
-- Rayman Legends on Steam, up to date. Other shops' versions are a different
-  program: the mod then says so and stays off.
-- Mods that change the game's .exe are fine, as long as they were made for
-  the Steam version.
+- Rayman Legends for PC from Steam or Ubisoft Connect, up to date. Mods that
+  change the game's .exe are fine.
 - Windows 10 or 11, a mouse and a keyboard.
 
 
@@ -19,11 +17,12 @@ github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/latest
 By hand:
 1. Close the game.
 2. In Steam, right click Rayman Legends > Manage > Browse local files.
+   In Ubisoft Connect, open the game's page > Properties > Open folder.
    A folder with "Rayman Legends.exe" in it opens.
 3. Copy "dinput8.dll" from this zip into that folder.
    If there is one already and it is not this mod, another mod uses the same
    name. The two cannot be used together.
-4. Start the game from Steam as usual.
+4. Start the game as usual.
 
 
 START

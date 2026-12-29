@@ -114,7 +114,7 @@ bool ready() {
   static bool ok = [] {
     if (!bridge::supported()) {
       logf("unknown game version: the mod stays off");
-      std::thread([] { MessageBoxW(nullptr, L"The level editor does not know this version of Rayman Legends, so it stays off. The game itself works as usual.\n\nIt was made for the current Steam version, and gets along with most mods that change the game's exe. If you have the Steam version, let Steam check the game's files (Properties > Installed Files), then add your other mods again.\n\nTo stop seeing this, delete dinput8.dll from the game's folder.", L"Rayman Legends level editor", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST); }).detach();
+      std::thread([] { MessageBoxW(nullptr, L"The level editor does not know this version of Rayman Legends, so it stays off. The game itself works as usual.\n\nIt works with the newest Steam and Ubisoft Connect versions. Let Steam or Ubisoft Connect check the game's files, then add your other mods again.\n\nIf that does not help, send us LevelEditor\\log.txt from the game's folder.\n\nTo stop seeing this, delete dinput8.dll from the game's folder.", L"Rayman Legends level editor", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST); }).detach();
       return false;
     }
     if (!bridge::install()) { logf("could not hook the game: the mod stays off"); return false; }
@@ -160,17 +160,17 @@ FARPROC WINAPI onGetProcAddress(HMODULE m, LPCSTR name) {
 }
 
 // The game reads keyboard and mouse through DirectInput and grabs the mouse for itself.
-// We keep the mouse shared, and hide both from the game while the editor is open.
+// We keep the mouse shared, and hide both from the game while the editor is open. Before a run begins it only hears Esc.
 HRESULT(WINAPI* realState)(IDirectInputDevice8W*, DWORD, void*);
 HRESULT WINAPI onState(IDirectInputDevice8W* d, DWORD size, void* data) {
   HRESULT r = realState(d, size, data);
-  if (SUCCEEDED(r) && editor && editor->open()) memset(data, 0, size);
+  if (SUCCEEDED(r) && editor && (editor->open() || editor->holding())) { auto b = static_cast<uint8_t*>(data); const uint8_t esc = size == 256 && !editor->open() ? b[DIK_ESCAPE] : uint8_t(0); memset(data, 0, size); if (esc) b[DIK_ESCAPE] = esc; }
   return r;
 }
 HRESULT(WINAPI* realData)(IDirectInputDevice8W*, DWORD, DIDEVICEOBJECTDATA*, DWORD*, DWORD);
 HRESULT WINAPI onData(IDirectInputDevice8W* d, DWORD size, DIDEVICEOBJECTDATA* data, DWORD* count, DWORD flags) {
   HRESULT r = realData(d, size, data, count, flags);
-  if (SUCCEEDED(r) && count && editor && editor->open()) *count = 0;
+  if (SUCCEEDED(r) && count && editor) { if (editor->open()) *count = 0; else if (editor->holding() && data) { DWORD n = 0; for (DWORD k = 0; k < *count; k++) if (data[k].dwOfs == DIK_ESCAPE || !(data[k].dwData & 0x80)) data[n++] = data[k]; *count = n; } }
   return r;
 }
 HRESULT(WINAPI* realLevel)(IDirectInputDevice8W*, HWND, DWORD);
@@ -187,18 +187,19 @@ HRESULT WINAPI onCreateInput(IDirectInput8W* o, REFGUID id, IDirectInputDevice8W
 
 // It asks Windows for keys and XInput for gamepads.
 bool editing() { return editor && editor->open(); }
+bool deaf(int k) { return editor && (editor->open() || (k != VK_ESCAPE && editor->holding())); }
 SHORT(WINAPI* realKey)(int); SHORT(WINAPI* realAsyncKey)(int); DWORD(WINAPI* realPad)(DWORD, void*);
 SHORT WINAPI onKey(int k) {
 #ifdef EDITOR_TEST
-  if (testPlays) return SHORT(testKeys[k & 255] ? 0xff80 : 0);
+  if (testPlays) return SHORT(testKeys[k & 255] && !(editor && editor->holding() && k != VK_ESCAPE) ? 0xff80 : 0);
 #endif
-  return editing() ? SHORT(0) : realKey(k); }
+  return deaf(k) ? SHORT(0) : realKey(k); }
 SHORT WINAPI onAsyncKey(int k) {
 #ifdef EDITOR_TEST
-  if (testPlays) return SHORT(testKeys[k & 255] ? 0xff80 : 0);
+  if (testPlays) return SHORT(testKeys[k & 255] && !(editor && editor->holding() && k != VK_ESCAPE) ? 0xff80 : 0);
 #endif
-  return editing() ? SHORT(0) : realAsyncKey(k); }
-DWORD WINAPI onPad(DWORD index, void* state) { DWORD r = realPad(index, state); if (index < 4) padButtons[index] = !r && state ? reinterpret_cast<uint16_t*>(state)[2] : uint16_t(0); if (!r && state && editing()) memset(static_cast<char*>(state) + 4, 0, 12); return r; } // after the packet number come the buttons and sticks
+  return deaf(k) ? SHORT(0) : realAsyncKey(k); }
+DWORD WINAPI onPad(DWORD index, void* state) { DWORD r = realPad(index, state); if (index < 4) padButtons[index] = !r && state ? reinterpret_cast<uint16_t*>(state)[2] : uint16_t(0); if (!r && state && editor && (editor->open() || editor->holding())) { const uint16_t start = editing() ? 0 : padButtons[index & 3] & 0x10; memset(static_cast<char*>(state) + 4, 0, 12); memcpy(static_cast<char*>(state) + 4, &start, 2); } return r; } // after the packet number come the buttons and sticks
 
 /** Points one imported function of the exe at ours. `name` may be an ordinal. */
 void* hookImport(const char* dll, const char* name, void* ours) {

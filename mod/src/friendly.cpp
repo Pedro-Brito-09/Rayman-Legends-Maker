@@ -56,12 +56,13 @@ void Editor::depthButtons(float& z, float x, float& y, float w) {
 }
 
 void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
+  bool settle = false;
   const Entry* e = catalog_.find(i.ref); bool any = false; if (level_.goals.framed() && holdsTeensy(i)) { ui_.label("Teensy", x, y + 10, 15); y += 24; teensyRow(i, x, y, w); y += 4; }
   for (auto& f : FRIENDLY) {
     std::string p = placeOf(i, f.path); if (p.empty()) continue; const Value* s = i.setting(p);
     if (f.only && !s && !(e && listed(f.only, e->name))) continue;
     if (f.needs && valueOf(i, f.needs) <= 0) continue;
-    if (!any) { any = true; ui_.label("What it does", x, y + 10, 15); y += 24; }
+    if (!any) { any = true; ui_.label(e && e->family ? "How often" : "What it does", x, y + 10, 15); y += 24; }
     float was = valueOf(i, p), v = shown(f, was);
     Chain c; bool grows = (!strcmp(f.path, "7a3f8663/nbLumsInPattern") || !strcmp(f.path, "7a3f8663/distanceBetweenFinalPositions")) && chain(i, c); float spare = std::max(0.f, c.length - c.need);
     auto fit = [&] { if (grows) if (Chain n; chain(i, n)) lengthen(i, n.need + spare); }; // the way they fly stays as long as it was
@@ -78,7 +79,7 @@ void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
     } else {
       int n = int(f.options.size()), at = 0; for (int k = 0; k < n; k++) if (f.options.begin()[k].value == int(was)) at = k; auto& o = f.options.begin()[at];
       ui_.label(f.name, x, y + 12, 13, s ? CHANGED : INK); if (s && undone(p, x + 60, y)) drop(); y += 24; if (ui_.hover({x, y, w, 28})) ui_.tip(o.tip);
-      int step = ui_.iconButton(p + "<", {x, y, 28, 28}, Icon::Left) ? n - 1 : ui_.iconButton(p + ">", {x + w - 28, y, 28, 28}, Icon::Right) ? 1 : 0; ui_.labelFit(o.name, x + w / 2, y + 14, w - 64, 14, INK, .5f); if (step) put(float(f.options.begin()[(at + step) % n].value)); y += 32;
+      int step = ui_.iconButton(p + "<", {x, y, 28, 28}, Icon::Left) ? n - 1 : ui_.iconButton(p + ">", {x + w - 28, y, 28, 28}, Icon::Right) ? 1 : 0; ui_.labelFit(o.name, x + w / 2, y + 14, w - 64, 14, INK, .5f); if (step) { put(float(f.options.begin()[(at + step) % n].value)); settle |= !strcmp(f.path, "5e302a40/mode"); } y += 32;
     }
     if (!strcmp(f.path, "8ddacc87/useTrigger") && was != 0 && !triggered(i.id)) { ui_.label("No trigger is linked to it yet", x + 28, y + 6, 12, WARN); y += 18; }
   }
@@ -90,7 +91,7 @@ void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
     if (c.lums && c.length < c.need - .05f) { ui_.label("Too short, so the lums close up", x, y + 8, 12, WARN); y += 18; }
     else if (c.lums && c.length < c.need + .5f && valueOf(i, "7a3f8663/spawnMode") == 1) { ui_.label("No room to fly. Make the path longer", x, y + 8, 12, WARN); y += 18; }
   }
-  if (any) y += 8;
+  if (any) y += 8; if (settle) settleTrigger(i);
 }
 
 void Editor::allSettings(Item& i, float x, float& y, float w) {

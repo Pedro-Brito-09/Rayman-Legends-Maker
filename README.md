@@ -14,10 +14,10 @@ Create, upload and play custom levels for Rayman Legends, right inside the game.
 
 ## You need
 
-- Rayman Legends on Steam, up to date
+- Rayman Legends on Steam or Ubisoft Connect, up to date
 - Windows 10 or 11, a mouse and a keyboard
 
-Mods that change the game's `.exe` are fine, as long as they were made for the Steam version.
+Mods that change the game's `.exe` are fine. Ubisoft Connect support is new: if the mod does not start there, send `LevelEditor\log.txt` from the game folder.
 
 ## Install
 
@@ -33,7 +33,7 @@ From 1.9.9 on, the mod updates itself: it looks on GitHub when the game starts, 
 
 1. Close the game.
 2. Download the zip from the [latest release](https://github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/latest).
-3. In Steam, right click Rayman Legends > **Manage** > **Browse local files**.
+3. In Steam, right click Rayman Legends > **Manage** > **Browse local files**. In Ubisoft Connect, open the game's page > **Properties** > **Open folder**.
 4. Copy `dinput8.dll` from the zip into that folder, next to `Rayman Legends.exe`.
 5. Start the game and press **F2**, or pick **Level editor** in the pause menu.
 

@@ -37,6 +37,7 @@ constexpr Shape SHAPES[] = {
   {"Resuming relay", PINK, PALE, "o 0 0 .85 T -.3 .5 -.3 -.5 .55 0"},
   {"Defeat trigger", PINK, PALE, "o 0 0 .85 L -.4 -.4 .4 .4 L -.4 .4 .4 -.4"},
   {"Camera zone", GREY, SKY, "l -.8 -.35 .25 -.35 l .25 -.35 .25 .45 l .25 .45 -.8 .45 l -.8 .45 -.8 -.35 t .3 .05 .85 .45 .85 -.35 C -.28 .05 .2"},
+  {"Camera shake", GREY, SUN, "l -.55 -.35 .3 -.35 l .3 -.35 .3 .4 l .3 .4 -.55 .4 l -.55 .4 -.55 -.35 C -.12 .02 .2 l -.9 -.5 -.75 -.2 l -.75 -.2 -.9 .1 l -.9 .1 -.75 .45 l .6 -.5 .75 -.2 l .75 -.2 .6 .1 l .6 .1 .75 .45"},
   {"Hide when close", DARK, PALE, "c 0 0 .85 C .25 .2 .4"},
   {"Music", SUN, PALE, "c -.5 -.6 .28 c .5 -.4 .28 l -.28 -.6 -.28 .6 l .72 -.4 .72 .8 l -.28 .6 .72 .8"},
   {"Sound", SKY, PALE, "t -.85 0 0 .75 0 -.75 L .3 -.3 .3 .3 L .65 -.6 .65 .6"},
@@ -63,7 +64,7 @@ std::string symbol(const std::string& name, const std::string& file) {
   for (auto& q : SHAPES) if (name == q.name) return name;
   std::string f = file; for (char& c : f) if (c >= 'A' && c <= 'Z') c = char(c + 32); auto has = [&](const char* s) { return f.find(s) != std::string::npos; };
   size_t slash = f.rfind('/'); const std::string last = slash == std::string::npos ? f : f.substr(slash + 1);
-  if (has("cameramodifier") || has("cammod") || has("shakecamera") || last.find("camera") != std::string::npos) return "Camera zone";
+  if (has("shakecamera")) return "Camera shake"; if (has("cameramodifier") || has("cammod") || last.find("camera") != std::string::npos) return "Camera zone";
   if (f.rfind("sound/", 0) == 0 || last.rfind("music_", 0) == 0) return has("music_trees") || last.find("music") != std::string::npos ? "Music" : "Sound"; if (has("musictree")) return "Music";
   if (has("/relay")) return "Relay"; if (has("force/wind")) return "Wind zone"; if (has("tween")) return "Mover"; if (last.find("trigger") != std::string::npos) return "Trigger, once"; if (has("/fx/")) return "Effect";
   return "";

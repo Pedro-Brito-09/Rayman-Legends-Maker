@@ -73,7 +73,7 @@ int wmain(int, wchar_t** a) {
   if (!everything) { // each setting with a friendly name exists on a palette thing, and a change to it reaches the game
     int named = 0; for (auto& f : FRIENDLY) {
       int works = 0, listed = 0; for (const char* q = f.only ? f.only : ""; *q; q++) listed += *q == '|'; if (f.only) listed++;
-      for (auto& e : c.entries()) { if (!e.tested() || (f.only && ("|" + std::string(f.only) + "|").find("|" + e.name + "|") == std::string::npos)) continue; const Value* was = Cook::peek(*c.example(e.ref), f.path); if (!was || !was->isNumber()) continue;
+      for (auto& e : c.entries()) { if ((!e.tested() && !e.family) || (f.only && ("|" + std::string(f.only) + "|").find("|" + e.name + "|") == std::string::npos)) continue; const Value* was = Cook::peek(*c.example(e.ref), f.path); if (!was || !was->isNumber()) continue;
         Item i; i.ref = e.ref; double to = was->num() == 2 ? 3 : 2; i.set(f.path, Value(to)); Bytes b; Value v; if (!k.piece(i, "x", b) || !c.codec().read(b, "scene", v)) continue; const Value* is = Cook::peek(v["ACTORS"][0], f.path); works += is && is->num() == to; }
       if (!works || (f.only && works != listed)) { printf("BAD setting %s works on %d of %d\n", f.path, works, listed); bad++; } else named++;
     }

@@ -10,8 +10,9 @@ bool Race::against(Replay r) {
   size_t n = r.tracks.size(); for (auto& o : rivals_) n += o.tracks.size(); if (r.empty() || n > Replay::MOST) return false;
   rivals_.push_back(std::move(r)); return true;
 }
+void Race::ready() { if (!waiting_) { waiting_ = true; added_ = -1; } show(0, true); bridge::hush(true, false); }
 void Race::frame(double s) {
-  if (!running_) { running_ = true; lines_.clear(); poses_ = 0; lost_ = false; clock_.begin(s); added_ = -1; } else clock_.next(s); // with even steps those of a recording are even too
+  if (!running_) { running_ = true; lines_.clear(); poses_ = 0; lost_ = false; clock_.begin(s); if (!waiting_) added_ = -1; waiting_ = false; } else clock_.next(s); // with even steps those of a recording are even too
   record(clock_.even); show(clock_.even + clock_.pace, false); // what is set now shows with the next picture
   bridge::hush(true, false);
 }
@@ -46,7 +47,7 @@ void Race::show(double s, bool stay) {
     bridge::Phantoms::show(number, t, at);
   }
 }
-bool Race::stop() { running_ = false; if (added_ < 0) return true; if (!bridge::Phantoms::end()) return false; added_ = -1; return true; }
+bool Race::stop() { running_ = waiting_ = false; if (added_ < 0) return true; if (!bridge::Phantoms::end()) return false; added_ = -1; return true; }
 Replay Race::taken(double s) const {
   Replay r; if (lost_ || s <= 0) return r; r.ms = uint32_t(std::max(1LL, std::llround(s * 1000))); size_t end = size_t(s * Replay::RATE) + 1;
   for (auto& l : lines_) if (l.track.start < end && !l.track.poses.empty()) { Track t = l.track; if (t.poses.size() > end - t.start) t.poses.resize(end - t.start); r.tracks.push_back(std::move(t)); }

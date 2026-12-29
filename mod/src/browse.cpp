@@ -81,7 +81,7 @@ void Editor::picture(const Value& l, Rect r, Rect inside) {
 void Editor::detailsPage(Rect r) {
   const Value l = detail_; std::string id = l["id"].str(), name = l["name"].str(), author = l["author"].str(); float x = r.x + 40, w = r.w - 80, y = r.y + 40; bool mine = l["mine"].truthy();
   ui_.labelFit(name, r.x + r.w / 2, y, w, 24, INK, .5f); y += 32; nameLink("maker", l["who"].str(), "by " + author, r.x + r.w / 2, y, w, 16, BROWN, .5f); if (page_ != Page::Details) return; y += 24;
-  picture(l, {x, y, 240, 135}, {0, 0, ui_.w(), 720}); float under = y + 135 + 12, tx = x + 256, tw = w - 256; y += 10;
+  picture(l, {x, y, 240, 135}, {0, 0, ui_.w(), 720}); const Rect shot{x + 112, y + 105, 124, 26}; float under = y + 135 + 12, tx = x + 256, tw = w - 256; y += 10;
   std::string line, rest = l["about"].str() + " "; int lines = 0; // the words of the maker, broken into lines
   for (size_t k = 0; k < rest.size() && lines < 4;) { size_t e = rest.find(' ', k); std::string more = line.empty() ? rest.substr(k, e - k) : line + " " + rest.substr(k, e - k); if (!line.empty() && gfx_.textWidth(more, 16 * .78f) > tw) { ui_.labelFit(line, tx, y, tw, 16, INK); y += 22; lines++; line.clear(); } else { line = more; k = e + 1; } }
   if (!line.empty() && lines < 4) { ui_.labelFit(line, tx, y, tw, 16, INK); y += 22; }
@@ -94,6 +94,7 @@ void Editor::detailsPage(Rect r) {
   if (const auto& cups = l["cups"].items(); cups.size() == 3) { static const char* const CUPS[] = {"bronze", "silver", "gold"}; float at = tx; for (int k = 0; k < 3; k++) at = fact(Mark(int(Mark::Bronze) + k), std::to_string(cups[size_t(k)].i()), at, y + 4, 15, BROWN, "The " + std::string(CUPS[k]) + " cup takes " + amount(cups[size_t(k)].i(), "lum", "lums")); y += 26; }
   if (skullsOn_) y += difficulty(l, tx, y - 4, tw);
   if (l["hidden"].truthy()) { ui_.label(mine ? "Hidden from others until a moderator looks at it" : l["banned"].truthy() ? "Hidden: its maker is blocked" : "Hidden from everyone but its maker", tx, y + 4, 14, 0xffb03020); y += 24; } y = std::max(y, under);
+  if (mine && !l["pic"].isNull()) { if (ui_.button("retake", shot, "Retake picture", false, !online_.busy())) { leaveFor([this, id] { page_ = Page::Details; retake(id); }); return; } if (ui_.hover(shot)) ui_.tip("Choose another view of the level for its picture. Nothing else about it changes"); }
   if (ui_.button("dplay", {x, y, 110, 34}, "Play", true)) { leaveFor([this, id] { fetchLevel(id, true); }); return; }
   if (ui_.button("dget", {x + 120, y, 110, 34}, mine ? "Edit" : "Edit a copy", false, canEdit(l))) { leaveFor([this, id] { fetchLevel(id, false); }); return; } if (!canEdit(l) && ui_.hover({x + 120, y, 110, 34})) ui_.tip("Its maker does not let others remix it");
   if (!mine && ui_.button("tools", {x + 240, y, 150, 34}, tools_ ? "Best times" : "Report or hide", tools_)) tools_ = !tools_; if (ghosts_ && page_ == Page::Details) raceButton({x + (mine ? 240 : 400), y, 180, 34}); y += accounts_ && !tools_ ? 46 : 56;
@@ -178,5 +179,7 @@ void Editor::onlineList(Rect r, float y) {
     if (!accounts_ && listed_["code"].isString()) ui_.label("Your maker code: " + listed_["code"].str(), x + (hid ? 144 : 0), b + 15, 13, BROWN);
   }
   if (accounts_) { if (ui_.button("account", {x, b, 170, 28}, who_.empty() ? "Link Discord" : who_.size() > 18 ? who_.substr(0, 16) + ".." : who_, who_.empty())) { if (who_.empty()) startLink(); else if (profiles_ && !me_.empty()) openProfile(me_); else { follow(); page_ = Page::Account; } return; } }
+  if (!mineShown()) { const Rect n{r.x + 40 + (accounts_ ? 178.f : 0.f), b, 90, 28}; // up to the button in the middle
+    if (ui_.button("whatsnew", n, "What's new")) return openNews(); if (ui_.hover(n)) ui_.tip("What changed in each version of the mod"); }
   if (pages > 1) { if (ui_.iconButton("prev", {r.x + r.w - 304, b, 28, 28}, Icon::Left, false, listPage_ > 0)) { listPage_--; fetchList(); } ui_.label(std::to_string(listPage_ + 1) + " of " + std::to_string(pages), r.x + r.w - 226, b + 15, 15, INK, .5f); if (ui_.iconButton("next", {r.x + r.w - 176, b, 28, 28}, Icon::Right, false, listPage_ + 1 < pages)) { listPage_++; fetchList(); } }
 }

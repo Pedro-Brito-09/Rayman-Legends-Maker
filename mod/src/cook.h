@@ -9,6 +9,7 @@ public:
   /** Name the game knows a thing by. */
   /** Which place in the counter a Teensy has. Cages keep it too, for the one that comes with them. */
   static constexpr const char* PLACE = "2fba13a8/prisonerIndexType";
+  static constexpr const char* SONG = "music/song"; // of a music trigger, the id of one in songs.h
   static constexpr int lastPlace(int room) { return room == 3 || room == 10 ? 9 : 998; } // the game's own counter has ten
   /** The places of all Teensies: those chosen, and for the others (-1) the first free ones from left to right. Counters for 3 use the last three places. */
   static std::vector<int> places(int room, const std::vector<std::pair<float, int>>& all);
@@ -46,6 +47,8 @@ public:
   static Vec2 digs(const Item& i);
   static bool rope(const std::string& file) { return file.find("chainrope_attach") != std::string::npos || file.find("/splitrope_drc_cut") != std::string::npos; }
   /** Where that end is, seen from the thing: its own setting, or as such ropes usually hang. */
+  /** The enemies a defeat trigger waits for: all that stand in its box. */
+  std::vector<int> foes(const Item& by, const Level& l) const;
   static Vec2 ropeEnd(const Item& i, const std::string& file) { std::vector<Vec2> at, way; if (const Value* s = i.setting(PATH); s && readPath(s->str(), at, way)) return at.back(); return file.find("zipline") != std::string::npos ? Vec2{10, -2} : Vec2{0, -6}; }
   static bool readPath(const std::string& text, std::vector<Vec2>& at, std::vector<Vec2>& way);
   /** The curve a stock thing has. */
@@ -54,6 +57,8 @@ public:
   static double most(double stock);
   static const Value* peek(const Value& thing, const std::string& where);
   const std::string& error() const { return error_; }
+  /** Where songs start in the last level, for bridge::songs. Empty when nothing but its own music plays. */
+  const std::vector<SongSpot>& songs() const { return songs_; }
   /** The things left out of the last level because the game files do not have them. */
   const std::vector<int>& missing() const { return missing_; }
   /** How many Teensies there are to free in the level last made for playing. */
@@ -68,6 +73,7 @@ private:
   bool finish(const Value& scene, Bytes& out);
   Catalog& catalog_;
   int teensies_ = 0;
+  std::vector<SongSpot> songs_;
   std::string error_, point_;
   std::vector<int> missing_;
 };

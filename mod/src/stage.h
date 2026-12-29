@@ -14,7 +14,14 @@ public:
   /** Loads the level into the game, standing still, ready to edit. */
   bool edit(const Level& l);
   /** Loads the level for playing. `from` moves the start. */
-  bool play(const Level& l, const Vec2* from = nullptr, std::vector<int> exits = {}, bool watch = false);
+  bool play(const Level& l, const Vec2* from = nullptr, std::vector<int> exits = {}, bool watch = false, bool countdown = false);
+  /** Whether the players are held at the start: from loading or restarting the level until the clock runs. Everybody begins standing still, so no run has a lead over another. */
+  bool holding() const { return !watching_ && !menu_ && (state_ == Starting || (state_ == Playing && (again_ || wait_ != Wait::Over))); }
+#ifdef EDITOR_TEST
+  std::string waiting() const { char b[80]; snprintf(b, sizeof b, "step %d, calm %.2f, waited %.2f, menu %d", int(wait_), calm_, waited_, menu_); return b; }
+#endif
+  /** The seconds until they may go, while 3, 2, 1 is counted; otherwise 0. */
+  double countdown() const { return state_ == Playing && !again_ && !menu_ && wait_ == Wait::Count ? left_ : 0; }
   /** After play(): nobody plays, the runs in `race` are watched instead. The one who asked says each frame where they are. */
   void watchAt(double seconds) { watchAt_ = seconds; }
   /** Lets go of the game. Saving stays off: what was picked up in custom levels must not end up in the player's progress. */
@@ -77,5 +84,9 @@ private:
   void count(bool running);
   bool look_ = false; // the level being loaded is only for watching
   bool watching_ = false; double watchAt_ = 0; Vec2 aside_; // aside_: where the players wait meanwhile
+  /** Settle: until everybody has landed. */
+  enum class Wait { Settle, Count, Over } wait_ = Wait::Over; bool counts_ = false, menu_ = false; unsigned menuSteps_ = 0; double left_ = 0, calm_ = 0, waited_ = 0; std::vector<Vec2> stood_;
+  void settle() { wait_ = Wait::Settle; calm_ = waited_ = 0; stood_.clear(); }
+  bool begin(double step);
   double playTime_ = 0, reachedAt_ = 0, exact_ = 0;
 };

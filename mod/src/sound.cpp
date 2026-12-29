@@ -17,7 +17,8 @@ namespace {
 constexpr struct { const char* file; float loud; } LIST[] = {
   {MENU "ui_menu_move", .035f}, {MENU "ui_menu_checkbox", .075f}, {MENU "ui_menu_validate", .13f}, {MENU "ui_menu_back", .085f}, {MENU "ui_menu_checkbox", .085f}, {MENU "ui_menu_pause_appear", .085f}, {MENU "ui_menu_pause_disappear", .085f}, {PAD "sfx_drc_menu_swipe_01", .07f}, {HUD "sfx_dialogballon_appear", .1f},
   {MENU "ui_menu_suitcase_open", .07f}, {MENU "ui_menu_suitcase_close", .07f}, {PAD "sfx_hud_drc_select_friend_letter_01", .035f}, {PAD "sfx_drc_menu_snap_01", .06f}, {PAD "sfx_challenge_hud_pop_big", .11f}, {PAD "sfx_challenge_hud_pop_little", .1f}, {HUD "sfx_timeattack_timericon_disappear", .09f},
-  {PAD "sfx_challenge_hud_pop_little", .04f}, {RECAP "sfx_scorerecap_reward_disappear_fast", .1f}, {HUD "sfx_hud_ingame_score_increase", .045f}, {HUD "sfx_endofmap_gauge_stop_04", .15f}, {HUD "sfx_challenge_confetti_only", .14f}, {"sound/400_ui/460_jingle/jng_yeah_01", .16f}, {"sound/400_ui/460_jingle/jng_mapending_cheers", .16f}, {HUD "vox_teensycounter_increase_02", .1f}, {PAD "sfx_hud_drc_send_invit", .13f}};
+  {PAD "sfx_challenge_hud_pop_little", .04f}, {RECAP "sfx_scorerecap_reward_disappear_fast", .1f}, {HUD "sfx_hud_ingame_score_increase", .045f}, {HUD "sfx_endofmap_gauge_stop_04", .15f}, {HUD "sfx_challenge_confetti_only", .14f}, {"sound/400_ui/460_jingle/jng_yeah_01", .16f}, {"sound/400_ui/460_jingle/jng_mapending_cheers", .16f}, {HUD "vox_teensycounter_increase_02", .1f}, {PAD "sfx_hud_drc_send_invit", .13f},
+  {HUD "sfx_challenge_countdown_3", .13f}, {HUD "sfx_challenge_countdown_2", .13f}, {HUD "sfx_challenge_countdown_1", .13f}, {HUD "sfx_challenge_countdown_go", .16f}};
 static_assert(std::size(LIST) == size_t(Sound::COUNT));
 
 struct Clip { std::vector<int16_t> pcm; int channels = 0; float hz = 0, gain = 0; };

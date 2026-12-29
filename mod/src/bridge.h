@@ -50,6 +50,8 @@ enum class Exit { None, Waiting, Entered };
 Exit exits();
 /** Whether the player chose "Back To Home" in the pause menu, since the level was opened. */
 bool gaveUp();
+/** The game plays only from the set that was loaded last. With these it changes to the right set before each song. None: leaves everything as it is. */
+void songs(std::vector<SongSpot> all);
 /** True when the player turned music off in the game's options. */
 bool musicMuted();
 /** How loud the player set sound effects in the game's options, 0 to 1. */
@@ -64,6 +66,8 @@ void onPainting(void (*went)(const char* name, bool inside));
 bool givePicture(const char* trigger, const char* picture);
 /** The pause menu is showing. */
 bool paused();
+/** Goes up with every step the game makes while the pause menu is there. */
+unsigned pauseSteps();
 /** Whether the game is putting everyone back to the very start of the level, as its pause menu offers: from fading out until they can move again. Not for checkpoints. */
 bool restarting();
 /** Where the player characters are. */

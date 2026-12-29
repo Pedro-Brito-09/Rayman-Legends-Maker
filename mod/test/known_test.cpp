@@ -5,7 +5,9 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <random>
+#include <sstream>
 #include <string>
 using Bytes = std::vector<uint8_t>;
 constexpr uint32_t USED[] = {
@@ -33,5 +35,11 @@ int main(int, char** a) {
   auto d = reinterpret_cast<IMAGE_NT_HEADERS32*>(x.p + u32(x.p + 60))->OptionalHeader.DataDirectory[5]; // data somewhere else: only the addresses in the code tell
   for (uint32_t by : {4u, 16u, 0x1000u}) { again(); for (uint32_t a = d.VirtualAddress, e = a + d.Size; a < e;) { uint32_t page = u32(&clean[a]), n = u32(&clean[a + 4]); if (!n) break; for (uint32_t k = 8; k < n; k += 2) { uint16_t q; memcpy(&q, &clean[a + k], 2); if (q >> 12 != 3) continue; uint8_t* p = x.p + page + (q & 0xfff); uint32_t v = u32(p); if (v - uint32_t(uintptr_t(x.p)) >= 0xa46000) { v += by; memcpy(p, &v, 4); } } a += n; } check(x.p, false, "data moved by " + std::to_string(by)); }
   again(); memset(x.p + 0x1000, 0, TEXT); check(x.p, false, "empty"); { HMODULE other = GetModuleHandleA("kernel32.dll"); check(reinterpret_cast<uint8_t*>(other), false, "another program"); }
+  { std::ifstream list("others.txt"); std::string row; int all = 0; double slowest = 0; while (std::getline(list, row)) { std::istringstream w(row); int k; w >> k; std::ifstream b("other" + std::to_string(k) + ".bin", std::ios::binary); Bytes o((std::istreambuf_iterator<char>(b)), {});
+      auto p = static_cast<uint8_t*>(VirtualAlloc(nullptr, o.size(), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)); memcpy(p, o.data(), o.size()); { std::ifstream r("other" + std::to_string(k) + ".fix", std::ios::binary); Bytes n((std::istreambuf_iterator<char>(r)), {}); for (size_t j = 0; j + 4 <= n.size(); j += 4) { uint32_t v = u32(p + u32(&n[j])) + uint32_t(uintptr_t(p)) - 0x400000; memcpy(p + u32(&n[j]), &v, 4); } }
+      if (known::at(p).same()) { printf("BAD other build %d passes for the Steam one\n", k); bad++; }
+      LARGE_INTEGER t0, t1, q; QueryPerformanceFrequency(&q); QueryPerformanceCounter(&t0); auto f = known::find(p); QueryPerformanceCounter(&t1); slowest = std::max(slowest, double(t1.QuadPart - t0.QuadPart) * 1000 / double(q.QuadPart)); std::map<uint32_t, uint32_t> got(f.places.begin(), f.places.end());
+      for (uint32_t u : USED) { uint32_t want; w >> want; auto g = got.find(u); uint32_t is = g == got.end() ? 0 : g->second; if (is != want) { printf("BAD other build %d: %x is at %x, not at %x\n", k, u, want, is); bad++; } else all++; } VirtualFree(p, 0, MEM_RELEASE); }
+    printf("other builds: %d places found, %.0f ms at most\n", all, slowest); }
   printf("%d bad\n", bad); return bad ? 1 : 0;
 }

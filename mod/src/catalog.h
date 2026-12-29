@@ -17,10 +17,20 @@ struct Entry {
   /** A block to dig through: always upright, and made of whole metres. */
   bool dig() const { return file.find("/components/digregion") != std::string::npos; }
   /** Its scale is its size in metres, around its middle. */
-  bool metres() const { return name == "Camera zone" || dig(); }
+  bool metres() const { return zone() || noise() || defeat() || dig(); }
+  /** Goes off when the enemies in its box are beaten. */
+  bool defeat() const { return file.find("/multipleevent_trigger.tpl") != std::string::npos; }
+  bool zone() const { return file.find("/cameramodifier") != std::string::npos; }
+  /** A background noise that fades out around its box. */
+  bool noise() const { return file.find("/triggerinterpolator_") != std::string::npos; }
   int first; float start;              // scenery: the picture (-1 = as in the stock level) and the scale it starts with
   bool sized = false; Vec2 lo{}, hi{}; // what shows of it at scale 1, seen from its own place
   bool tested() const { return !group.empty(); }
+  const char* family = nullptr;        // it is one of several kinds of the same thing (kinds.h)
+  bool first_ = false;                 // the one of them the palette shows
+  /** Whether the palette has it, and under which name. */
+  bool offered() const { return tested() && (!family || first_); }
+  std::string title() const { return family && first_ ? family : name; }
 };
 
 class Catalog {
@@ -29,10 +39,12 @@ public:
   bool open(const std::wstring& gameFolder);
   const std::vector<Entry>& entries() const { return entries_; }
   /** How many things the main palette has. */
-  size_t tested() const { size_t n = 0; for (auto& e : entries_) n += e.tested(); return n; }
+  size_t tested() const { return tested_; }
   const Entry* find(const std::string& ref) const;
   /** By its name in the main palette. */
   const Entry* named(const char* name) const;
+  /** The kind (kinds.h) whose template ends like this. */
+  const Entry* kind(const char* file) const;
   /** Whether the game has this file, by the name scenes call it. */
   bool has(const std::string& path) const { std::string p = "cache/itf_cooked/pc/" + path + ".ckd"; return archive_.entries().count(p) || always_.entries().count(p); }
   /** The stock example a ref names, or null. Kept in memory for the session. */
@@ -46,7 +58,7 @@ public:
 private:
   Archive archive_, always_; // what the game keeps loaded has an archive of its own
   std::unique_ptr<SceneCodec> codec_;
-  std::vector<Entry> entries_;
+  std::vector<Entry> entries_; size_t tested_ = 0;
   std::map<std::string, size_t> byRef_;
   std::map<std::string, Value> examples_;
   std::map<std::string, bool> unseen_;

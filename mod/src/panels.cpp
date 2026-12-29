@@ -70,26 +70,26 @@ void Editor::palette() {
   auto row = [&](const Entry& e, float y) {
     Rect r{x, y, 194, 25}; if (y > 680 || y < 60) return;
     bool over = ui_.hover(r), on = brush_ == &e; float lit = ui_.glow("e/" + e.name + e.file, over || on, 18); if (lit > 0) gfx_.fill({r.x * ui_.s, r.y * ui_.s, r.w * ui_.s, r.h * ui_.s}, fade(on ? 0xffffc93c : 0xff406fb4, (on ? .56f : .32f) * lit));
-    ui_.labelFit(e.name, x + 8 + 4 * lit, y + 12.5f, 180, 14, INK);
+    ui_.labelFit(advanced_ ? e.name : e.title(), x + 8 + 4 * lit, y + 12.5f, 180, 14, INK);
     if (over) { if (e.tested()) ui_.tip("The game uses it " + std::to_string(e.uses) + " times"); else ui_.tip(e.file); if (ui_.in.pressed) usePalette(e); }
   };
   auto tile = [&](const Entry& e, Rect r) {
     if (r.y > 680 || r.y + r.h < 60) return;
     Rect at; float s = ui_.s; bool over = ui_.hover(r), on = brush_ == &e; float lit = ui_.glow("t/" + e.name + e.file, over || on); gfx_.fill({r.x * s, r.y * s, r.w * s, r.h * s}, on ? 0xffffc93c : over ? 0x90406fb4 : 0x287a5030);
     if (pictures_.find(e.ref, at)) { ui_.grow({r.x + 9, r.y + 3, 76, 76}, 1 + .12f * lit); gfx_.image(pictures_.sheet(), {(r.x + 9) * s, (r.y + 3) * s, 76 * s, 76 * s}, at, WHITE, std::sin(ui_.time() * 5) * .07f * lit); gfx_.pop(); } else if (sign(gfx_, symbol(e.name, e.kind == Entry::Object ? e.file : ""), {(r.x + 47) * s, (r.y + 41) * s}, (26 + 4 * lit) * s)) {} else ui_.label(pictures_.old(catalog_.tested()) ? "no picture yet" : "not visible", r.x + r.w / 2, r.y + 40, 12, 0xff9a7850, .5f);
-    ui_.labelFit(e.name, r.x + 4, r.y + 88, r.w - 8, 12, INK); if (over) { ui_.tip(e.name + ", used " + std::to_string(e.uses) + " times in the game"); if (ui_.in.pressed) usePalette(e); }
+    ui_.labelFit(e.title(), r.x + 4, r.y + 88, r.w - 8, 12, INK); if (over) { ui_.tip(e.title() + ", used " + std::to_string(e.uses) + " times in the game"); if (ui_.in.pressed) usePalette(e); }
   };
   // Pictures two in a row where there are any, otherwise names.
   auto show = [&](const std::vector<const Entry*>& list, float& y) { if (!pics || advanced_) { for (auto* e : list) { row(*e, y); y += 26; } return; } for (size_t k = 0; k < list.size(); k++) { tile(*list[k], {x + float(k % 2) * 98, y, 94, 98}); if (k % 2 || k + 1 == list.size()) y += 102; } };
   ui_.scroll(advanced_ ? "all" : "list", {x - 4, top, 212, 664 - top}, [&](float y) {
     float y0 = y;
-    if (advanced_ || !search_.empty()) { std::vector<const Entry*> found; for (auto& e : catalog_.entries()) if ((advanced_ || e.tested()) && (search_.empty() || (advanced_ ? contains(e.name, search_) || contains(e.file, search_) : called(e, search_)))) found.push_back(&e); if (!restyle_ && !search_.empty()) y += placedRow(x, y); if (!advanced_) y += presetRows(x, y, search_); show(found, y); if (y == y0) { ui_.label("Nothing found", x + 8, y + 14, 14); y += 30; } if (!advanced_) { int more = 0; for (auto& e : catalog_.entries()) more += !e.tested() && (contains(e.name, search_) || contains(e.file, search_)); if (more) { y += 6; if (ui_.button("more", {x, y, 194, 26}, std::to_string(more) + " more in Everything")) advanced_ = true; y += 32; } } return y - y0; }
-    if (!restyle_) { Rect r{x, y, 194, 28}; bool on = group_ == "Presets"; if (ui_.button("g/Presets", r, "Presets", on)) group_ = on ? "" : "Presets"; if (ui_.hover(r)) ui_.tip("Ready-made parts of a level, and your own"); y += 31; y += ui_.fold("g/Presets", on, y, [&](float t) { return presetRows(x, t, "") + 5; }); }
+    if (advanced_ || !search_.empty()) { std::vector<const Entry*> found; for (auto& e : catalog_.entries()) if ((advanced_ || e.offered()) && (search_.empty() || (advanced_ ? contains(e.name, search_) || contains(e.file, search_) : called(e, search_)))) found.push_back(&e); if (!restyle_ && !search_.empty()) y += placedRow(x, y); if (!advanced_) y += presetRows(x, y, search_); show(found, y); if (y == y0) { ui_.label("Nothing found", x + 8, y + 14, 14); y += 30; } if (!advanced_) { int more = 0; for (auto& e : catalog_.entries()) more += !e.tested() && (contains(e.name, search_) || contains(e.file, search_)); if (more) { y += 6; if (ui_.button("more", {x, y, 194, 26}, std::to_string(more) + " more in Everything")) advanced_ = true; y += 32; } } return y - y0; }
     if (auto old = lately(); !old.empty()) { Rect r{x, y, 194, 28}; bool on = group_ == "Lately"; if (ui_.button("g/Lately", r, "Used lately", on)) group_ = on ? "" : "Lately"; if (ui_.hover(r)) ui_.tip("The last objects you placed, newest first. I picks up the object under the mouse"); y += 31; y += ui_.fold("g/Lately", on, y, [&](float t) { float t0 = t; show(old, t); return t + 5 - t0; }); }
     for (const char* g : GROUPS) {
       Rect r{x, y, 194, 28}; bool on = group_ == g; if (ui_.button(std::string("g/") + g, r, g, on)) group_ = on ? "" : g; y += 31;
-      y += ui_.fold(std::string("g/") + g, on, y, [&](float t) { float t0 = t; std::vector<const Entry*> in; for (auto& e : catalog_.entries()) if (e.group == g) in.push_back(&e); show(in, t); return t + 5 - t0; });
+      y += ui_.fold(std::string("g/") + g, on, y, [&](float t) { float t0 = t; std::vector<const Entry*> in; for (auto& e : catalog_.entries()) if (e.group == g && e.offered()) in.push_back(&e); show(in, t); return t + 5 - t0; });
     }
+    if (!restyle_) { Rect r{x, y, 194, 28}; bool on = group_ == "Presets"; if (ui_.button("g/Presets", r, "Presets", on)) group_ = on ? "" : "Presets"; if (ui_.hover(r)) ui_.tip("Groups of objects you saved, to use again in any level"); y += 31; y += ui_.fold("g/Presets", on, y, [&](float t) { return presetRows(x, t, "") + 5; }); }
     return y - y0;
   });
 }
@@ -155,13 +155,13 @@ void Editor::inspectObject(Item& i, float x, float& y, float w) {
   if (ui_.number("sy", {r, y, h, 24}, tall, per, .02f, 200, zone ? "tall %.1f m" : "tall x %.2f")) i.scale.y = tall; if (e) if (Vec2 plain = make(*e, i.pos).scale; !(plain == i.scale) && undone("size", x + w - 18, y)) i.scale = plain; y += 28;
   about(x, "Below zero is behind the players, above zero in front. PgUp and PgDn"); if (!zone) about(r, "In degrees, to the left. 90 is a quarter turn. Q and E turn it too");
   ui_.number("z", {x, y, h, 24}, i.z, .02f, -1000, 1000, "depth %.2f"); if (!zone && ui_.number("a", {r, y, h, 24}, deg, .5f, -360, 360, "turn %.0f deg")) steady(i, [&] { i.angle = deg * PI / 180; }); if (!zone && i.angle != 0 && undone("turn", x + w - 18, y)) steady(i, [&] { i.angle = 0; }); y += 28;
-  depthButtons(i.z, x, y, w);
-  if (!e || !e->oneWay()) { ui_.checkbox("flip", {x, y, w, 24}, "Facing the other way", i.flip); if (ui_.hover({x, y, w, 24})) ui_.tip("Swaps its left and right (H)"); y += 32; } else y += 4;
+  const bool plain = e && e->family; if (!plain) depthButtons(i.z, x, y, w); // nobody sees those
+  if (plain && !i.flip) y += 4; else if (!e || !e->oneWay()) { ui_.checkbox("flip", {x, y, w, 24}, "Facing the other way", i.flip); if (ui_.hover({x, y, w, 24})) ui_.tip("Swaps its left and right (H)"); y += 32; } else y += 4;
   if (e && e->pictures > 1) {
     int now = picture(i); char t[32]; snprintf(t, 32, "Picture %d of %d", now + 1, e->pictures);
     if (ui_.iconButton("pic<", {x, y, 30, 30}, Icon::Left)) i.set("/AtlasIndex", (now + e->pictures - 1) % e->pictures); if (ui_.iconButton("pic>", {x + w - 30, y, 30, 30}, Icon::Right)) i.set("/AtlasIndex", (now + 1) % e->pictures); ui_.label(t, x + w / 2, y + 15, 14, INK, .5f); if (ui_.hover({x, y, w, 30})) ui_.tip("This scenery comes in several shapes. The arrows show the next one (, and .)"); y += 38;
   }
-  inspectBehaviour(i, x, y, w);
+  inspectKind(i, x, y, w); e = catalog_.find(i.ref); inspectBehaviour(i, x, y, w);
   if (e && e->file.find("cameramodifier") != std::string::npos) {
 #define CAM "6c8dd66e/CM/"
     float z = valueOf(i, CAM "lookAtOffset/2"); auto put = [&] { i.set(CAM "lookAtOffset/2", z); i.set(CAM "lookAtOffsetMax/2", z); };
@@ -170,7 +170,8 @@ void Editor::inspectObject(Item& i, float x, float& y, float w) {
     const float TO[] = {13, 22, 30}; int is = -1; for (int k = 0; k < 3; k++) if (std::fabs(z - TO[k]) < .05f) is = k; if (int k = choose("cd", x, y, w, {"Close", "Usual", "Wide"}, is); k >= 0) { z = TO[k]; put(); }
     field(i, CAM "lookAtOffset/0", "Look to the side", "Moves the view. Above zero shows more on the right, below zero more on the left", x, y, w, .05f, -40, 40, "%.1f m"); field(i, CAM "lookAtOffset/1", "Look up or down", "Moves the view. Above zero shows more above, below zero more below", x, y, w, .05f, -40, 40, "%.1f m");
     field(i, CAM "blendingZoneStart", "Soft edge", "Over how far the view changes when players come in. The game uses 0 to 15", x, y, w, .05f, 0, 40, "%.1f m"); field(i, CAM "modifierPriority", "Priority", "Only matters where camera zones overlap. The game uses 0 to 8", x, y, w, .1f, 0, 100, "%.0f");
-    const Value* keep = i.setting(CAM "constraintLeftIsActive"); bool in = keep && keep->truthy(); if (ui_.checkbox("keep", {x, y, w, 24}, "View stays inside it", in)) for (const char* side : {"Left", "Right", "Top", "Bottom"}) i.set(std::string(CAM "constraint") + side + "IsActive", Value(in)); if (ui_.hover({x, y, w, 24})) ui_.tip("The camera stops at the zone's edges. Make the zone larger than the screen"); y += 30;
+    const Value* keep = i.setting(CAM "constraintLeftIsActive"); bool in = keep && keep->truthy(); if (ui_.checkbox("keep", {x, y, w, 24}, "View stays inside it", in)) for (const char* side : {"Left", "Right", "Top", "Bottom"}) i.set(std::string(CAM "constraint") + side + "IsActive", Value(in)); if (ui_.hover({x, y, w, 24})) ui_.tip("The camera stops at the zone's edges. In a zone no larger than the screen it stands still"); y += 30;
+    if (in) for (const char* line : {"The edge of the screen stops players. Where they", "should leave, let a zone of higher priority overlap"}) { ui_.label(line, x, y + 6, 12, fade(INK, .7f)); y += 18; }
   }
 }
 void Editor::inspectMotion(Item& i, float x, float& y, float w) {
@@ -193,7 +194,7 @@ void Editor::inspectLinks(Item& i, float x, float& y, float w) {
   ui_.label("Links", x, y + 10, 15); if (can && ui_.button("lnk", {x + w - 110, y - 2, 110, 26}, tool_ == Tool::Link ? "Click a target" : "Link to...", tool_ == Tool::Link)) tool_ = tool_ == Tool::Link ? Tool::Select : Tool::Link; if (can && ui_.hover({x + w - 110, y - 2, 110, 26})) ui_.tip("Then click what this should set off: a trigger opens a door, starts a platform... (L)"); y += 30;
   int gone = 0; for (int id : i.links) if (const Item* to = level_.find(id)) { ui_.labelFit(to->name, x + 8, y + 12, w - 90, 13, INK); if (ui_.button("un" + std::to_string(id), {x + w - 70, y, 70, 23}, "Remove")) gone = id; y += 26; }
   if (gone) std::erase(i.links, gone);
-  if (can && i.links.empty() && kind && kind->file.find("logicactor/trigger/") != std::string::npos) { ui_.label("It sets nothing off yet", x + 8, y + 6, 12, 0xffa02818); y += 20; }
+  if (can && i.links.empty() && kind && !Cook::alone(kind->file) && (kind->file.find("logicactor/trigger/") != std::string::npos || kind->file.find("/cameradetector") != std::string::npos)) { ui_.label("It sets nothing off yet", x + 8, y + 6, 12, 0xffa02818); y += 20; }
   if (kind) {
     if (const char* t = Cook::forMurphy(kind->file) ? level_.goals.murphy ? "Murphy works it: press his button near it" : "!Murphy is off in About level" : i.links.empty() ? Cook::alone(kind->file) : nullptr; t && (*t != '!' || !set || Cook::forMurphy(kind->file))) { ui_.label(*t == '!' ? t + 1 : t, x + 8, y + 6, 12, *t == '!' ? 0xffa02818 : 0xff7a5030); y += 20; }
     if (float r = Cook::wakes(kind->file); !set && r >= 0) { ui_.label(r > 0 ? "Starts when a player comes close," : "Starts when a player lands on it,", x + 8, y + 6, 12, 0xff7a5030); ui_.label("or when a trigger you link says so", x + 8, y + 21, 12, 0xff7a5030); y += 35; }
@@ -237,16 +238,16 @@ void Editor::statusBar() {
 }
 
 void Editor::pages() {
-  static const int DEEP[] = {0, 2, 3, 1, 1, 1, 9, 1, 3, 3, 4, 4, 3, 1, 3, 1, 2, 5, 1}; // None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello
+  static const int DEEP[] = {0, 2, 3, 1, 1, 1, 9, 1, 3, 3, 4, 4, 3, 1, 3, 1, 2, 5, 1, 2}; static_assert(std::size(DEEP) == size_t(Page::COUNT)); // None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes
   static Vec2 from; static float turned = -9; auto name = [](Page p) { return "page" + std::to_string(int(p)); };
   if (page_ != shownPage_) { // deeper pages come from the right, and going back turns that around
     int was = DEEP[int(shownPage_)], now = DEEP[int(page_)]; if (backwards_ && now == was) now--; backwards_ = false; bool pop = !was || !now || was == 9 || now == 9; ui_.noise(now == 9 ? Sound::Ask : !now ? Sound::PageOut : pop ? Sound::PageIn : Sound::Swipe, pop || now >= was ? 1.f : .85f); float way = pop ? 0 : now >= was ? 1.f : -1.f; from = page_ == Page::Mood ? Vec2{340, 0} : pop ? Vec2{0, now == 9 ? 0.f : 40.f} : Vec2{110 * way, 0};
     if (shownPage_ != Page::None) ui_.leaveTo(name(shownPage_), shownPage_ == Page::Mood ? Vec2{340, 0} : pop ? Vec2{0, 40} : Vec2{-110 * way, 0}); turned = shownPage_ != Page::None && shownPage_ != Page::Mood && page_ != Page::Mood ? ui_.time() : -9; shownPage_ = page_; if (page_ == Page::Levels) ui_.replay("levels"); if (page_ == Page::Help) ui_.replay("help"); if (page_ == Page::Details) ui_.replay("times");
   }
-  if (float dark = ui_.glow("dark", page_ == Page::Pause || page_ == Page::Settings || page_ == Page::Changes || (page_ == Page::Confirm && other_), 9); dark > 0) gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, fade(0xa008142a, dark));
+  if (float dark = ui_.glow("dark", page_ == Page::Pause || page_ == Page::Settings || (page_ == Page::Changes && newsFrom_ == Page::Pause) || (page_ == Page::Confirm && other_), 9); dark > 0) gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, fade(0xa008142a, dark));
   if (page_ == Page::None) return;
   if (page_ != Page::Confirm) { asked_ = page_; other_ = nullptr; }
-  Page now0 = page_; float W = ui_.w(); bool side = page_ == Page::Mood; bool small = page_ == Page::Pause || page_ == Page::Settings; Rect r = side ? Rect{W - 330, 54, 324, 624} : now0 == Page::Rate ? Rect{W / 2 - 200, 270, 400, 230} : small ? Rect{W / 2 - 190, page_ == Page::Pause ? 86.f : 130.f, 380, page_ == Page::Pause ? 555.f : 456.f} : Rect{W / 2 - 380, 62, 760, 600};
+  Page now0 = page_; float W = ui_.w(); bool side = page_ == Page::Mood; bool small = page_ == Page::Pause || page_ == Page::Settings; Rect r = side ? Rect{W - 330, 54, 324, 624} : now0 == Page::Rate ? Rect{W / 2 - 200, 270, 400, 230} : small ? Rect{W / 2 - 190, page_ == Page::Pause ? 86.f : 110.f, 380, page_ == Page::Pause ? 555.f : 500.f} : Rect{W / 2 - 380, 62, 760, 600};
   if (ui_.time() - turned < .3f) ui_.panel(r); // so that the level does not shine through while one page takes over from another
   Page now = page_; ui_.layer(name(now), from, from.x ? 1 : now == Page::Confirm ? .75f : .9f, [&] { page(r); return page_ == now && open_; });
 }
@@ -366,5 +367,6 @@ void Editor::levelPage(Rect r) {
   olderRows(x, r.y + r.h - 158, w);
   if (p.empty() && level_.proven()) ui_.label((who_.empty() ? "" : "Shared as " + who_ + ". ") + "Its picture will be the view behind this page. Move the view first if you like another", r.x + r.w / 2, r.y + r.h - 76, 14, 0xff7a5030, .5f);
   if (ui_.button("share", {r.x + r.w / 2 - 230, r.y + r.h - 56, 190, 34}, level_.online.empty() ? "Share online" : "Share the new version", true, !online_.busy() && !sharing_ && p.empty() && level_.proven())) share();
+  if (const Rect b{r.x + r.w / 2 + 200, r.y + r.h - 56, 140, 34}; !level_.online.empty() && (level_.author.empty() || level_.author == who_)) { if (ui_.button("retake", b, "Retake picture", false, !online_.busy() && !sharing_)) return retakeHere(); if (ui_.hover(b)) ui_.tip("Choose a new picture for the level that is online. Nothing else about it changes"); }
   if (ui_.button("close", {r.x + r.w / 2 + 40, r.y + r.h - 56, 140, 34}, "Close")) page_ = Page::None;
 }

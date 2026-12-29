@@ -24,7 +24,7 @@ void Editor::pausePage(Rect r) {
   }
   if (go < 0) return; std::string id = all[go].id;
   if (id == "resume") page_ = Page::None; else if (id == "play") { page_ = Page::None; play(false); } else if (id == "save") save(); else if (id == "share") { goLevelPage(); if (ready) share(); }
-  else if (id == "mine") goLevels(false); else if (id == "online") goBrowse(); else if (id == "settings") page_ = Page::Settings; else if (id == "help") page_ = Page::Help; else if (id == "news") { page_ = Page::Changes; ui_.scrollTo("news", 0); ui_.replay("news"); } else leaveEditor();
+  else if (id == "mine") goLevels(false); else if (id == "online") goBrowse(); else if (id == "settings") page_ = Page::Settings; else if (id == "help") page_ = Page::Help; else if (id == "news") openNews(); else leaveEditor();
 }
 void Editor::changesPage(Rect r) {
   const float x = r.x + 60, w = r.w - 120, top = r.y + 76; ui_.label("What's new", r.x + r.w / 2, r.y + 42, 24, INK, .5f);
@@ -36,8 +36,9 @@ void Editor::changesPage(Rect r) {
     }
     return y - from;
   });
-  if (ui_.button("back", {r.x + r.w / 2 - 70, r.y + r.h - 58, 140, 36}, "Back", true)) page_ = Page::Pause;
+  if (ui_.button("back", {r.x + r.w / 2 - 70, r.y + r.h - 58, 140, 36}, "Back", true)) page_ = newsFrom_;
 }
+void Editor::openNews() { newsFrom_ = page_; page_ = Page::Changes; ui_.scrollTo("news", 0); ui_.replay("news"); }
 void Editor::settingsPage(Rect r) {
   float cx = r.x + r.w / 2, x = cx - 130, y = r.y + 92; ui_.label("Settings", cx, r.y + 42, 26, INK, .5f); auto keep = [&](const char* name, Value v) { settings_.at(name) = v; store_.saveSettings(settings_); };
   bool on = !settings_.find("sounds") || settings_["sounds"].truthy(); if (ui_.checkbox("psounds", {x, y, 260, 26}, "Editor sounds", on)) { keep("sounds", on); if (on) { sounds_.volume = bridge::effectsVolume(); ui_.noise(Sound::Place); } } y += 44;
@@ -46,6 +47,7 @@ void Editor::settingsPage(Rect r) {
   ui_.label("Size of the grid", x, y + 14, 15); char t[24]; snprintf(t, 24, "%g", double(step_)); ui_.label(t, x + 205, y + 14, 17, INK, .5f);
   if (ui_.iconButton("pless", {x + 146, y, 28, 28}, Icon::Left, false, step_ > .25f)) { step_ /= 2; keep("step", step_); } if (ui_.iconButton("pmore", {x + 236, y, 28, 28}, Icon::Right, false, step_ < 4)) { step_ *= 2; keep("step", step_); }
   y += 46; const bool own = !settings_.find("update") || settings_["update"].truthy(); if (bool to = own; ui_.checkbox("pupdate", {x, y, 260, 26}, "Update by itself", to)) { keep("update", to); if (to) lookForUpdate(true); } if (ui_.hover({x, y, 260, 26})) ui_.tip("Asks GitHub for a newer version with every start of the game");
+  y += 44; if (bool to = presenceOn_; ui_.checkbox("ppresence", {x, y, 260, 26}, "Show in Discord", to)) { keep("presence", to); presenceOn_ = to; } if (ui_.hover({x, y, 260, 26})) ui_.tip("Your Discord status says which level you play, or that you are in the editor");
   ui_.labelFit(updateState(), cx, y + 46, r.w - 50, 14, 0xff7a5030, .5f);
   if (ui_.button("back", {cx - 70, r.y + r.h - 60, 140, 36}, "Back", true)) page_ = Page::Pause;
 }

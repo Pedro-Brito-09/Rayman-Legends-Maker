@@ -5,6 +5,7 @@
 #include "doors.h"
 #include "online.h"
 #include "photo.h"
+#include "presence.h"
 #include "pictures.h"
 #include "stage.h"
 #include "import.h"
@@ -14,6 +15,8 @@
 class Editor {
 public:
   explicit Editor(const std::wstring& gameFolder);
+  /** Before a run begins the game hears nothing but the way into its pause menu. */
+  bool holding() const { return stage_ && !open() && stage_->holding(); }
   bool open() const { return open_ || watching_; } // the game hears no keys, mouse or gamepad meanwhile
   bool wantsKeys() const { return open(); }
   void frame(IDirect3DDevice9* dev, const Input& in, float clientW, float clientH);
@@ -23,7 +26,7 @@ public:
 private:
   enum class Tool { Select, Draw, Place, Link };
   struct Run { std::string name; Replay run; };
-  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes };
+  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, COUNT };
   enum class Drag { None, Pan, Move, Box, Point, Turn, Size, Path, Chain, Rect, Resize, Orbit, Depth, Whole };
   /** Which handles the selection has. Usual: the small ones for turning and resizing on its frame. The others: big ones for one job, also for several objects at once and for ground. */
   enum class Grips { Usual, Move, Turn, Size };
@@ -61,6 +64,7 @@ private:
   /** Big letters across the screen, with the time counting up, and paper flying. */
   void cheer(const std::string& title, double time) { cheer_ = title; cheerTime_ = time; cheerAge_ = 0; }
   void drawCheer(float dt);
+  bool countIn(float dt); void drawCount(); int counted_ = 0; float countAge_ = 9; // 3, 2, 1, and 0 for GO
   bool countTeensies(float dt);
   void teensyCount(int n, int of, float in, float hop);
   float teensyIn_ = 0, teensyHop_ = 0; int teensySeen_ = 0;
@@ -119,8 +123,6 @@ private:
 
   // presets.cpp: groups of things placed with one click
   struct Preset { std::string name, tip; std::wstring file; std::vector<Item> items; };
-  const Entry* levelStyle() const;
-  void readyPresets(const Entry& style);
   void readPresets();
   void askPreset();
   void presetPage(Rect r);
@@ -169,6 +171,8 @@ private:
   static void unset(Item& i, const std::string& path) { std::erase_if(i.settings, [&](auto& s) { return s.first == path; }); }
   bool triggered(int id) const;            // something is linked to it
   void inspectBehaviour(Item& i, float x, float& y, float w);
+  void inspectKind(Item& i, float x, float& y, float w), turnInto(Item& i, const char* file), settleTrigger(Item& i); // kinds.cpp
+  int pickRow(const char* id, float x, float& y, float w, const std::vector<std::pair<int, const char*>>& rows, int now, const char* tip); std::string opened_;
   void allSettings(Item& i, float x, float& y, float w);
   void effects(const Item& i);
 
@@ -233,6 +237,7 @@ private:
   bool needsAccount(int status);
   void startLink();
   bool offered_ = false; void helloPage(Rect r); // once per start, for somebody who has not linked Discord
+  void openNews(); Page newsFrom_ = Page::Pause; // where Back on the What's new page leads
   void openLink(), openWeb(const std::string& url), discordButton(Rect page);
   void watchLink();
   void learnTimes(const Value& v), forgetTime(const std::string& id, const Value& off);
@@ -278,6 +283,12 @@ private:
   // update.cpp
   struct Update; std::shared_ptr<Update> update_; bool updateTold_ = false; // outlives us while a download is on its way
   void tellUpdate(); std::string updateState() const;
+  // retake.cpp
+  void retake(const std::string& id), retakeHere(), endFraming(), framePicture(), sendPicture(const std::string& photo);
+  Page framing_ = Page::None; bool frameShot_ = false, framePan_ = false; Vec2 frameAt_; float flash_ = 0; // framing_: the page to go back to while a view is chosen
+  // status.cpp
+  std::unique_ptr<Presence> presence_; bool presenceOn_ = true; long long presenceSince_ = 0;
+  void tellDiscord();
   // skulls.cpp
   int skulls(const std::string& id, float x, float y, float size, int n);
   void skull(Rect r);
@@ -347,7 +358,7 @@ private:
   Vec2 from_, last_w_; float fromX_ = 0, fromY_ = 0; bool moved_ = false, addPick_ = false; int handle_ = 0, clicked_ = 0; Level before_;
   int hover_ = 0, hoverPoint_ = -1, point_ = -1;
   std::optional<Item> ghost_;              // what is about to be placed or being drawn
-  std::vector<Item> stamp_, saving_; std::string stampName_, readyFor_; std::vector<Preset> own_, ready_; // stamp_: the preset about to be placed. saving_: what goes into a new one. ready_: those that come with the editor, in the style `readyFor_`
+  std::vector<Item> stamp_, saving_; std::string stampName_; std::vector<Preset> own_; // stamp_: the preset about to be placed. saving_: what goes into a new one.
   const Entry* brush_ = nullptr; bool restyle_ = false;
   bool snap_ = true, grid_ = true, gridList_ = false; int lit_ = 1; /* whose light the mood page shows */ float step_ = 1; // gridList_: the list under the Grid button is open
   void showGrid(bool on); void gridList();

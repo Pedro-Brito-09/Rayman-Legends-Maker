@@ -15,6 +15,8 @@ bool givePicture(const char*, const char*) { return true; }
 bool paused() { return false; }
 std::vector<Vec2> players() { return {}; }
 bool Phantoms::playing() { return true; }
+unsigned pauseSteps() { return 0; }
+void songs(std::vector<SongSpot>) {}
 std::vector<Runner> runners() { return {}; } bool Phantoms::begin() { return true; } bool Phantoms::add(const Track&) { return true; } void Phantoms::show(int, const Track&, double) {} bool Phantoms::end() { return true; }
 std::vector<Object> objects() { return {}; } void move(void*, Vec2, float, float) {} void setScale(void*, Vec2) {} void setFlip(void*, bool) {} void remove(void*) {} void* spawn(const std::string&) { return nullptr; }
 std::vector<Ground> grounds() { return {}; } bool setPoints(void*, const std::vector<Vec2>&) { return true; } bool reshape(void*, std::vector<Vec2>, bool) { return true; } void moveDepth(void*, float) {}
@@ -55,6 +57,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     else if (c == "counter") { int a, b; float hop = 0; q >> a >> b >> hop; auto old = e.ui_.w(); (void)old; e.gfx_.begin(dev); e.ui_.begin(in, 1 / 60.f); e.teensyCount(a, b, 1, hop); e.ui_.end(); e.gfx_.end(); IDirect3DSurface9* t; dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &t); save((std::wstring(argv[3]) + L"\\counter.jpg").c_str(), 1, t, nullptr, nullptr); t->Release(); }
     else if (c == "listing") { std::string t; std::getline(q, t); Value::parse(t, e.listed_); e.listNote_.clear(); }
+    else if (c == "accounts") { e.accounts_ = true; e.who_ = "Somebody"; }
     else if (c == "guest") { e.guest_ = true; e.page_ = Editor::Page::None; }
     else if (c == "teensies") { int k; q >> k; e.roomFor(k); }
     else if (c == "hold") { q >> in.reach; frames(5); }
@@ -96,7 +99,7 @@ int wmain(int argc, wchar_t** argv) {
     else if (c == "both") { e.chosen_.clear(); for (auto& i : e.level_.items) e.chosen_.push_back(i.id); frames(40); }
     // The whole editor, with its own folder for what it saves: argv[4]
     else if (c == "full") { if (argc < 5) { puts("needs a folder"); return 1; } full = true; e.store_ = Store(argv[4]); e.readPresets(); e.group_ = "Presets"; e.cook_ = std::make_unique<Cook>(e.catalog_); e.stage_ = std::make_unique<Stage>(*e.cook_, argv[4]); frames(60); }
-    else if (c == "stamp") { q >> std::ws; std::getline(q, rest); if (auto* t = e.levelStyle()) e.readyPresets(*t); bool found = false; for (auto* v : {&e.own_, &e.ready_}) for (auto& k : *v) if (!found && k.name == rest) { found = true; e.usePreset(k); break; } if (!found) { printf("no preset %s\n", rest.c_str()); bad++; } frames(10); }
+    else if (c == "stamp") { q >> std::ws; std::getline(q, rest); bool found = false; for (auto* v : {&e.own_}) for (auto& k : *v) if (!found && k.name == rest) { found = true; e.usePreset(k); break; } if (!found) { printf("no preset %s\n", rest.c_str()); bad++; } frames(10); }
     else if (c == "turn") { // looks from the side, and checks that places and spots on the screen still belong together
       e.cam_.depth = 0; q >> e.turnTo_ >> e.tiltTo_ >> e.cam_.depth; e.solid_ = e.turnTo_ != 0 || e.tiltTo_ != 0; for (int k = 0; k < 90; k++) { frames(1); e.camera(); } float worst = 0;
       for (float back : {-20.f, -3.f, 0.f, 2.f}) if (float z = back + e.cam_.depth; true) for (float px : {-6.f, 0.f, 7.f}) for (float py : {-4.f, 0.f, 5.f}) { Vec2 p{px, py}, a = e.screen(p, z), b = e.under(e.world(a.x, a.y), z); worst = std::max(worst, (b - p).length()); }
@@ -104,7 +107,7 @@ int wmain(int argc, wchar_t** argv) {
     else if (c == "esc") { e.cancel(); frames(5); }
     else if (c == "every") { e.chosen_.clear(); for (auto& i : e.level_.items) e.chosen_.push_back(i.id); frames(30); }
     else if (c == "find") { e.search_.clear(); q >> e.search_; frames(20); }
-    else if (c == "say") printf("%s | page %d, %u things, %u about to be placed, %u undo steps, %u own presets, %u ready ones\n", e.message_.c_str(), int(e.page_), unsigned(e.level_.items.size()), unsigned(e.stamp_.size()), unsigned(e.undo_.size()), unsigned(e.own_.size()), unsigned(e.ready_.size()));
+    else if (c == "say") printf("%s | page %d, %u things, %u about to be placed, %u undo steps, %u own presets\n", e.message_.c_str(), int(e.page_), unsigned(e.level_.items.size()), unsigned(e.stamp_.size()), unsigned(e.undo_.size()), unsigned(e.own_.size()));
     else if (c == "send") { e.level_.cleared = "0123456789abcdef"; e.level_.time = 20; e.send(""); frames(60); } // shares the open level, without a picture
     else if (c == "things") for (auto& i : e.level_.items) { printf("  %d %s at %g %g group %d wait %d links", i.id, i.name.c_str(), double(i.centre().x), double(i.centre().y), i.group, i.motion.waits); for (int k : i.links) printf(" %d", k); puts(""); }
     else { printf("unknown: %s\n", line.c_str()); bad++; }

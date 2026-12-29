@@ -1,4 +1,5 @@
 #include "catalog.h"
+#include "kinds.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -23,6 +24,11 @@ bool Catalog::open(const std::wstring& folder) {
     if (n >= 7) { byRef_.emplace(part[3], entries_.size()); entries_.push_back({part[0] == "G" ? Entry::Ground : part[0] == "L" ? Entry::Line : part[0] == "S" ? Entry::Scenery : Entry::Object, part[1], part[2], part[3], part[4], atoi(part[5].c_str()), atoi(part[6].c_str()), strtof(part[7].c_str(), nullptr), n > 7 ? atoi(part[8].c_str()) : -1, n > 8 ? strtof(part[9].c_str(), nullptr) : 1}); }
     p = e + 1;
   }
+  for (auto& e : entries_) tested_ += e.tested(); // the ones pictures are taken of
+  auto join = [&](const char* family, const char* file, const char* name, bool first) { for (auto& e : entries_) if (e.kind == Entry::Object && !e.family && e.file.ends_with(file)) { e.family = family; e.first_ = first; e.name = name; if (first) e.group = "Logic"; return; } };
+  const char* last = ""; for (auto& k : KINDS) { join(k.family, k.file, k.name, strcmp(last, k.family) != 0); last = k.family; }
+  bool first = true; for (auto& k : NOISES) { join("Sound zone", k.file, k.name, first); first = false; }
+  for (auto& e : entries_) if (e.name == "Defeat trigger") e.group.clear(); // it cannot set anything off
   // One per line: name and the four sides of what shows, measured in the game.
   for (const char* p = boxesText; p < boxesTextEnd - 1;) {
     const char* e = static_cast<const char*>(memchr(p, '\n', size_t(boxesTextEnd - p))); if (!e) break; const char* t = static_cast<const char*>(memchr(p, '\t', size_t(e - p)));
@@ -32,6 +38,7 @@ bool Catalog::open(const std::wstring& folder) {
   return !entries_.empty();
 }
 const Entry* Catalog::named(const char* name) const { for (auto& e : entries_) if (!e.group.empty() && e.name == name) return &e; return nullptr; }
+const Entry* Catalog::kind(const char* file) const { for (auto& e : entries_) if (e.family && e.file.ends_with(file)) return &e; return nullptr; }
 const Entry* Catalog::find(const std::string& ref) const { auto i = byRef_.find(ref); return i == byRef_.end() ? nullptr : &entries_[i->second]; }
 
 const Value* Catalog::scene(const std::string& path) {
