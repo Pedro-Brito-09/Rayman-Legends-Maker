@@ -199,7 +199,8 @@ SHORT WINAPI onAsyncKey(int k) {
   if (testPlays) return SHORT(testKeys[k & 255] && !(editor && editor->holding() && k != VK_ESCAPE) ? 0xff80 : 0);
 #endif
   return deaf(k) ? SHORT(0) : realAsyncKey(k); }
-DWORD WINAPI onPad(DWORD index, void* state) { DWORD r = realPad(index, state); if (index < 4) padButtons[index] = !r && state ? reinterpret_cast<uint16_t*>(state)[2] : uint16_t(0); if (!r && state && editor && (editor->open() || editor->holding())) { const uint16_t start = editing() ? 0 : padButtons[index & 3] & 0x10; memset(static_cast<char*>(state) + 4, 0, 12); memcpy(static_cast<char*>(state) + 4, &start, 2); } return r; } // after the packet number come the buttons and sticks
+DWORD WINAPI onPad(DWORD index, void* state) { DWORD r = realPad(index, state);
+if (index < 4) padButtons[index] = !r && state ? reinterpret_cast<uint16_t*>(state)[2] : uint16_t(0); if (!r && state && editor && (editor->open() || editor->holding())) { const uint16_t start = editing() ? 0 : padButtons[index & 3] & 0x10; memset(static_cast<char*>(state) + 4, 0, 12); memcpy(static_cast<char*>(state) + 4, &start, 2); } return r; } // after the packet number come the buttons and sticks
 
 /** Points one imported function of the exe at ours. `name` may be an ordinal. */
 void* hookImport(const char* dll, const char* name, void* ours) {

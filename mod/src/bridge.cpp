@@ -40,6 +40,8 @@ uint8_t* exe() { static auto b = reinterpret_cast<uint8_t*>(GetModuleHandleA(nul
 /** Where the places are in an exe that is not Steam's; empty in that one. Sorted. */
 std::vector<std::pair<uint32_t, uint32_t>> elsewhere;
 bool has(uint32_t address) { auto p = std::lower_bound(elsewhere.begin(), elsewhere.end(), std::pair{address, 0u}); return elsewhere.empty() || (p != elsewhere.end() && p->first == address); }
+constexpr bool ghostly(uint32_t a) { return a == GHOST_LOAD || a == GHOST_START || a == GHOST_STOP || a == GHOST_FREE; }
+bool ghosts() { return has(GHOST_LOAD) && has(GHOST_START) && has(GHOST_STOP) && has(GHOST_FREE); }
 uint32_t place(uint32_t address) { if (elsewhere.empty()) return address; auto p = std::lower_bound(elsewhere.begin(), elsewhere.end(), std::pair{address, 0u}); if (p != elsewhere.end() && p->first == address) return p->second; logf("no place for %x", address); return address; }
 template <class T> T at(uint32_t address) { return reinterpret_cast<T>(exe() + (place(address) - BASE)); }
 template <class T> T& field(void* object, uint32_t offset) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(object) + offset); }
@@ -47,12 +49,11 @@ template <class T> T& field(void* object, uint32_t offset) { return *reinterpret
 /** Whether this is code. Other mods may have put their own in place of the game's; ours then goes before it. */
 bool code(const void* p) { MEMORY_BASIC_INFORMATION m; return VirtualQuery(p, &m, sizeof m) && m.State == MEM_COMMIT && (m.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)); }
 /** Replaces one entry of a function table. */
+template <class F> bool swapEntry(void** s, F& before, F ours) { DWORD old; if (!code(*s) || !VirtualProtect(s, 4, PAGE_READWRITE, &old)) return false; before = reinterpret_cast<F>(*s); *s = reinterpret_cast<void*>(ours); return VirtualProtect(s, 4, old, &old); }
 template <class F> bool hook(uint32_t slot, uint32_t expected, F& before, F ours) {
-  auto s = at<void**>(slot); DWORD old;
+  auto s = at<void**>(slot);
   if (*s != at<void*>(expected)) { bool fine = elsewhere.empty() && code(*s); logf("table entry %x was changed by another mod%s", slot, fine ? "" : " and is no code"); if (!fine) return false; }
-  if (!VirtualProtect(s, 4, PAGE_READWRITE, &old)) return false;
-  before = reinterpret_cast<F>(*s); *s = reinterpret_cast<void*>(ours);
-  return VirtualProtect(s, 4, old, &old);
+  return swapEntry(s, before, ours);
 }
 
 std::set<void*> live;
@@ -158,6 +159,32 @@ bool ownCount() { return !stay.empty() && goal.teensies >= 0 && goal.teensies !=
 int(__fastcall* ticket)(void*, int, const uint32_t*);
 int __fastcall onTicket(void* saved, int edx, const uint32_t* level) { return stay.empty() ? ticket(saved, edx, level) : 0; }
 void(__fastcall* setMarks)(void*, int, uint32_t);
+// Pausing hands the controls to the menu, makes everything stand still, and tells everyone so. In our levels the game only believes that it stands still, which the menu needs, so that nobody gains anything by pausing.
+constexpr uint32_t FREEZE = 0x5be2c0, FREEZE_SLOT = 0xd98c1c, OPEN_MENU_CALL = 0xc, /* in the game's own way to pause */ WORLD_STEP = 0x402730, WORLD_STEP_CALL = 0x402a97, MENU_STEP = 0x473910, MENU_STEP_CALL = 0x430a06, STILL_PICTURE = 0x476080, STILL_PICTURE_CALL = 0x472895;
+constexpr uint32_t KINDS = 0x160 + 0x2bc, KIND_SIZE = 0x28, KIND_COUNT = 5; // in what runs the worlds: which kinds of objects are updated, by who has the controls
+constexpr uint32_t STANDS_STILL = 0x10, CONTROL_COUNT = 0x1c, CONTROLS = 0x20, FOR_PAUSE = 2; // who has the controls, the last one counts
+void(__fastcall *freeze)(void*), (__fastcall *thaw)(void*), (__fastcall *pauseGame)(void*, int, int); void(__thiscall* openMenu)(void*, int); bool onlyMenu;
+void __fastcall onFreeze(void* game) {
+  const uint32_t n = field<uint32_t>(game, CONTROL_COUNT); int& still = field<int>(game, STANDS_STILL);
+  if (!stay.empty() && n && field<uint32_t*>(game, CONTROLS)[n - 1] == FOR_PAUSE) { if (!still) { still = 1; onlyMenu = true; freeze(game); /* with the mark set this only gives the menu its keys */ for (uint32_t k = 0; k < KIND_COUNT; k++) field<int>(*at<char**>(WORLDS), KINDS + k * KIND_SIZE) = 1; } return; }
+  if (onlyMenu) { still = 0; onlyMenu = false; } freeze(game);
+}
+void(__fastcall *worldStep)(void*, int, float, float), (__fastcall *menuStep)(void*, int, float);
+void markStill(int on) { char* game = *at<char**>(GAME); if (onlyMenu && game) field<int>(game, STANDS_STILL) = on; }
+/** Everything in the world looks at the mark, so it is off while the world moves on, except when the menus have their turn. */
+void __fastcall onWorldStep(void* me, int edx, float a, float b) { markStill(0); worldStep(me, edx, a, b); markStill(1); }
+void __fastcall onMenuStep(void* me, int edx, float dt) { markStill(1); menuStep(me, edx, dt); markStill(0); }
+void(__fastcall* stillPicture)(void*, int, void*, int);
+/** The menu shows one picture of the level behind itself. */
+void __fastcall onStillPicture(void* me, int edx, void* view, int on) { stillPicture(me, edx, view, on && !onlyMenu); }
+void __fastcall onThaw(void* game) { if (onlyMenu) { field<int>(game, STANDS_STILL) = 0; onlyMenu = false; } thaw(game); }
+void __fastcall onPauseGame(void* game, int edx, int on) { if (on && !stay.empty()) openMenu(game, on); else pauseGame(game, edx, on); }
+void letLevelsRun() { // all of it or nothing
+  void** table = at<void**>(FREEZE_SLOT); if (!code(table[1]) || !code(table[2])) return; // freeze, thaw, pause
+  uint8_t* c = static_cast<uint8_t*>(table[2]) + OPEN_MENU_CALL; int32_t to; memcpy(&to, c + 1, 4); if (*c != 0xe8 || !code(c + 5 + to)) { logf("the game pauses in another way, so levels still stop behind the menu"); return; } openMenu = reinterpret_cast<void(__thiscall*)(void*, int)>(c + 5 + to);
+  if (!divert(STILL_PICTURE_CALL, STILL_PICTURE, reinterpret_cast<void*&>(stillPicture), reinterpret_cast<void*>(onStillPicture)) || !divert(MENU_STEP_CALL, MENU_STEP, reinterpret_cast<void*&>(menuStep), reinterpret_cast<void*>(onMenuStep)) || !divert(WORLD_STEP_CALL, WORLD_STEP, reinterpret_cast<void*&>(worldStep), reinterpret_cast<void*>(onWorldStep))) return;
+  if (swapEntry(table + 1, thaw, onThaw) && hook(FREEZE_SLOT, FREEZE, freeze, onFreeze)) swapEntry(table + 2, pauseGame, onPauseGame);
+}
 void __fastcall onSetMarks(void* gauge, int edx, uint32_t most) {
   if (float* part = field<uint32_t>(gauge, MARK_COUNT) == 4 ? field<float*>(gauge, MARK_PARTS) : nullptr) {
     bool own = !stay.empty() && goal.cups[2] > 0; if (own) most = uint32_t(goal.cups[2]);
@@ -212,15 +239,73 @@ bool bridge::supported() {
     constexpr bool pretend = false;
 #endif
     if (l.same() && !pretend) return true;
-    known::Found f = known::find(exe()); std::string gone; bool all = true; for (uint32_t a : f.lost) { char b[12]; snprintf(b, 12, " %x", a); gone += b; all = all && (a == OPEN_FILE_SLOT + STEAM_FILES || a == READ_FILE_SLOT + STEAM_FILES); } // only Steam has those two
+    known::Found f = known::find(exe()); std::string gone; bool all = true; for (uint32_t a : f.lost) { char b[12]; snprintf(b, 12, " %x", a); gone += b; all = all && (a == OPEN_FILE_SLOT + STEAM_FILES || a == READ_FILE_SLOT + STEAM_FILES || ghostly(a)); } // only Steam has those two, and without the ghosts the rest still works
     logf("another build of the game: found %u places, not these:%s", unsigned(f.places.size()), gone.empty() ? " none" : gone.c_str()); for (auto& [a, b] : f.places) if (a == GAME) logf("the game is at %x here, %x in the Steam version", b, a);
-    if (all) elsewhere = std::move(f.places);
+    if (!f.votes.empty()) logf("clues:%s", f.votes.c_str()); for (auto& l : f.look) logf("%s", l.c_str()); std::string where; for (auto& [a, b] : f.places) { char w[24]; snprintf(w, sizeof w, " %x>%x", a, b); where += w; } logf("places:%s", where.c_str()); if (all) elsewhere = std::move(f.places); if (all && !ghosts()) logf("replay ghosts stay off");
     return all;
   }();
   return same;
 }
 bool bridge::started() { void* g = *at<void**>(GAME); return g && field<void*>(g, 0xc); }
+// The game has three beats, each a count and the part of the next one. What moves in step reads one of them anew with every step. The first is everybody's, and music can lead it. Nobody uses the third.
+constexpr uint32_t BEAT_STEP = 0x428b80, BEAT_STEP_CALLS[] = {0x401947, 0x40191d}, BEAT_SIZE = 0x60;
+struct Beat { void* table; float part, into; uint32_t inBar, count, bar, notes, unit, tempo; uint32_t unused; float whole, note; int on; float length; };
+static_assert(offsetof(Beat, count) == 0x10 && offsetof(Beat, on) == 0x30 && offsetof(Beat, length) == 0x34);
+constexpr float BEAT = 2; // it counts whole bars of four, at 120 a minute, and works out how long things take with that
+void(__thiscall* beatStep)(void*, float, int);
+struct { double at = 0, shown = 0; bool on = false, runs = false, first = false, common = false; uint32_t count = 0; float part = 0; void* game = nullptr; } run;
+void setBeat(Beat& b, bool all) {
+  const double n = std::floor(run.at / BEAT); b.count = uint32_t(n); b.part = float(run.at / BEAT - n); b.into = b.part * BEAT; b.inBar = b.count % 4;
+  if (all) { b.bar = b.notes = b.unit = 4; b.tempo = 120; b.whole = .5f; b.note = .25f; b.length = BEAT; b.on = 1; }
+}
+void __fastcall onBeatStep(void* game, int, float dt, int which) {
+  Beat& all = *static_cast<Beat*>(game); const bool led = all.count != run.count || all.part != run.part || all.length != BEAT; // music took it over
+  beatStep(game, dt, which); if (which || !run.on) return; run.game = game; if (run.runs) run.at += double(dt); // also behind the pause menu, see onFreeze
+  setBeat(field<Beat>(game, 2 * BEAT_SIZE), true); if (!run.first && led) run.common = false; run.first = false; if (run.common && all.length == BEAT) setBeat(all, false); run.count = all.count; run.part = all.part; run.shown = run.at;
+}
+// What moves by itself, like a saw that goes there and back, keeps which of its moves it is in and where that began, and only notices the end of one while it is updated. Whatever it missed, off screen or because the clock was set, it goes through first.
+constexpr uint32_t TWEEN = 0x9c45d0, TWEEN_SLOT = 0xde7594, TWEEN_AUTO = 0x18, TWEEN_KEEPS = 0x28, TWEEN_KIND = 0x30, TWEEN_COUNT = 0x38, TWEEN_FLAGS = 0x50, TWEEN_SET = 0x58, TWEEN_NEXT = 0x5c, TWEEN_LAPS = 0x60, TWEEN_PART = 0x68, TWEEN_IN = 0x6c, TWEEN_TURN = 0x70, TWEEN_TIME = 0x74, TWEEN_WAS = 0x78, TWEEN_BASE = 0x98;
+constexpr uint32_t KIND_SETS = 0x18, KIND_SYNC = 0x28, SET_BYTES = 0x78, SET_LAPS = 0x18, SET_LED = 0x34, SET_SECONDS = 0x54;
+struct Base { float v[8]; };
+struct Moved { double at = 0; int set = -1, laps = 0, part = 0, first = -1; Base start; }; // first: the move it starts with, from that place
+std::map<void*, Moved> moved; int caughtUp, caughtSteps;
+void(__thiscall* tween)(void*, float);
+void showBeat(double s) { const double was = run.at; run.at = s; setBeat(field<Beat>(run.game, 0), false); setBeat(field<Beat>(run.game, 2 * BEAT_SIZE), false); run.at = was; }
+char* tweenSet(void* c) { const uint32_t k = field<uint32_t>(c, TWEEN_SET); return k < field<uint32_t>(c, TWEEN_COUNT) ? field<char*>(field<char*>(c, TWEEN_KIND), KIND_SETS) + k * SET_BYTES : nullptr; }
+bool sameBase(void* c, const Base& b) { for (uint32_t k = 0; k < 8; k++) { float d = field<Base>(c, TWEEN_BASE).v[k] - b.v[k]; if (k == 3) d = std::remainder(d, 6.2831853f); if (std::fabs(d) > .006f) return false; } return true; } // the fourth is the angle, which counts whole turns too
+void catchUp(void* c, double from, double now, const Moved& m) {
+  if (now < from) { // from its start
+    if (m.first < 0) return; field<int>(c, TWEEN_SET) = m.first; field<int>(c, TWEEN_NEXT) = -1; for (uint32_t k : {TWEEN_LAPS, TWEEN_PART, TWEEN_IN, TWEEN_TURN, TWEEN_TIME}) field<int>(c, k) = 0;
+    field<Base>(c, TWEEN_BASE) = field<Base>(c, TWEEN_WAS) = m.start; field<uint32_t>(c, TWEEN_FLAGS) |= 0x80; from = 0;
+  }
+  int set = -1, laps = 0; Base base; double round = 0; bool skipped = false; caughtUp++; // since the first end of a move
+  for (int n = 0; from < now && n < 20000; n++) {
+    char* s = tweenSet(c); const double t = s ? double(field<float>(s, SET_SECONDS)) : 0; if (t < .02 || field<int>(s, SET_LED) != -1) break;
+    const int wasSet = field<int>(c, TWEEN_SET), wasLaps = field<int>(c, TWEEN_LAPS); const double step = std::min(field<int>(c, TWEEN_KEEPS) || !field<int>(s, SET_LAPS) ? t / 4 : std::min(t / 4, 1. / 60), now - from); from += step; showBeat(from); tween(c, float(step)); caughtSteps++;
+    if (field<int>(c, TWEEN_SET) == wasSet && field<int>(c, TWEEN_LAPS) == wasLaps) continue;
+    s = tweenSet(c); if (set < 0) { set = field<int>(c, TWEEN_SET); laps = field<int>(c, TWEEN_LAPS); base = field<Base>(c, TWEEN_BASE); continue; } round += t; if (skipped || !s || field<int>(c, TWEEN_SET) != set || (field<int>(s, SET_LAPS) && field<int>(c, TWEEN_LAPS) != laps) || !sameBase(c, base)) continue;
+    const double more = std::floor((now - from) / round) * round; from += more; skipped = true; if (float& turn = field<float>(c, TWEEN_TURN); turn != 0) turn = float(std::fmod(double(turn) - more / double(field<float>(s, SET_SECONDS)), 1.)); // it is back where it was: whole rounds change nothing
+  }
+  showBeat(now);
+}
+void __fastcall onTween(void* c, int, float dt) {
+  char* kind = field<char*>(c, TWEEN_KIND);
+  if (!run.on || !run.common || !run.game || !kind || !field<int>(kind, KIND_SYNC) || !tweenSet(c) || (field<uint32_t>(c, TWEEN_FLAGS) & 0x140) != 0x40) return tween(c, dt);
+  Moved& m = moved[c]; const int set = field<int>(c, TWEEN_SET), laps = field<int>(c, TWEEN_LAPS), part = field<int>(c, TWEEN_PART); const double now = run.shown; double from = now; // the clock may have been set since the last step
+  if (m.set == set && m.laps == laps && m.part == part) from = m.at;
+  else if (field<int>(c, TWEEN_AUTO) && !laps && !part && field<float>(c, TWEEN_IN) == 0 && field<float>(c, TWEEN_TIME) == 0) { from = 0; m.first = set; m.start = field<Base>(c, TWEEN_BASE); } // new, or put back to its start
+  else m.first = -1;
+  if (now < from || now - from > .2) catchUp(c, from, now, m);
+  tween(c, dt); m.at = now; m.set = field<int>(c, TWEEN_SET); m.laps = field<int>(c, TWEEN_LAPS); m.part = field<int>(c, TWEEN_PART);
+}
+void bridge::runClock(double s, bool runs) { run.at = std::max(0., s); run.runs = runs; if (!run.on || !runs) run.first = run.common = true; run.on = true; }
+void bridge::endRunClock() { if (run.on && run.game) field<Beat>(run.game, 2 * BEAT_SIZE).on = 0; run.on = run.runs = false; if (caughtUp) logf("%d moves caught up with the clock in %d steps", caughtUp, caughtSteps); caughtUp = caughtSteps = 0; moved.clear(); }
+double bridge::runClock() { return run.at; }
+
 bool bridge::install() {
+  letLevelsRun();
+  hook(TWEEN_SLOT, TWEEN, tween, reinterpret_cast<decltype(tween)>(onTween));
+  for (uint32_t c : BEAT_STEP_CALLS) divert(c, BEAT_STEP, reinterpret_cast<void*&>(beatStep), reinterpret_cast<void*>(onBeatStep));
   for (uint32_t c : SET_MARKS_CALLS) divert(c, SET_MARKS, reinterpret_cast<void*&>(setMarks), reinterpret_cast<void*>(onSetMarks));
   for (uint32_t c : TICKET_CALLS) divert(c, TICKET, reinterpret_cast<void*&>(ticket), reinterpret_cast<void*>(onTicket));
   hook(TEENSY_NEWS_SLOT, TEENSY_NEWS, teensyNews, onTeensyNews); divert(COPY_FREED_CALL, COPY_FREED, reinterpret_cast<void*&>(copyFreed), reinterpret_cast<void*>(onCopyFreed));
@@ -385,9 +470,9 @@ void bridge::logPhantoms() {
   for (void* o : phantoms()) { void* a = at<void*(__thiscall*)(void*)>(ANIMATED)(o); logf("  body at %.3f %.3f z %.2f state %x action %08x", field<Vec2>(o, OBJ_POS).x, field<Vec2>(o, OBJ_POS).y, field<float>(o, OBJ_POS + 8), field<uint32_t>(o, OBJ_STATE), a ? field<uint32_t>(a, A_ACTION) : 0); }
 }
 #endif
-bool bridge::Phantoms::begin() { void* g = *at<void**>(GHOSTS); if (!g || !field<void*>(g, G_READY) || !end()) return false; at<void(__thiscall*)(void*, int)>(GHOST_START)(g, 0); return true; }
+bool bridge::Phantoms::begin() { if (!ghosts()) return false; void* g = *at<void**>(GHOSTS); if (!g || !field<void*>(g, G_READY) || !end()) return false; at<void(__thiscall*)(void*, int)>(GHOST_START)(g, 0); return true; }
 bool bridge::Phantoms::add(const Track& t) {
-  void* g = *at<void**>(GHOSTS); if (!g || t.poses.empty()) return false; std::string f = ghostFile(t); GameString name{"", 1, 0, 0xffffff, 0};
+  if (!ghosts()) return false; void* g = *at<void**>(GHOSTS); if (!g || t.poses.empty()) return false; std::string f = ghostFile(t); GameString name{"", 1, 0, 0xffffff, 0};
   return at<int(__thiscall*)(void*, const void*, uint32_t, GameString*, int, int, int)>(GHOST_LOAD)(g, f.data(), uint32_t(f.size()), &name, 0, 1, 1) != 0; // it takes a copy
 }
 void bridge::Phantoms::show(int number, const Track& t, double when) {
@@ -397,7 +482,7 @@ void bridge::Phantoms::show(int number, const Track& t, double when) {
   f[0] = a.x + (b.x - a.x) * part; f[1] = a.y + (b.y - a.y) * part;
 }
 bool bridge::Phantoms::playing() { char* g = *at<char**>(GHOSTS); return g && field<int>(g, 0x14c); }
-bool bridge::Phantoms::end() { void* g = *at<void**>(GHOSTS); if (!g) return true; if (field<int>(g, G_LOADING)) return false; at<void(__thiscall*)(void*)>(GHOST_STOP)(g); at<void(__thiscall*)(void*)>(GHOST_FREE)(g); return true; }
+bool bridge::Phantoms::end() { void* g = *at<void**>(GHOSTS); if (!g || !ghosts()) return true; if (field<int>(g, G_LOADING)) return false; at<void(__thiscall*)(void*)>(GHOST_STOP)(g); at<void(__thiscall*)(void*)>(GHOST_FREE)(g); return true; }
 /** The level's main scene. Loading screens live in a world of their own, far from the origin. */
 static void* mainScene() {
   void* m = *at<void**>(WORLDS); if (!m) return nullptr;

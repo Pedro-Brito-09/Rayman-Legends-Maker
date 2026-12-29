@@ -150,9 +150,11 @@ void Editor::inspectObject(Item& i, float x, float& y, float w) {
   auto about = [&](float at, const char* t) { if (ui_.hover({at, y, h, 24})) ui_.tip(t); };
   ui_.label("Place and size", x, y + 10, 15); y += 24;
   about(x, "Where it is. More is further right"); about(r, "Where it is. More is higher up"); ui_.number("x", {x, y, h, 24}, i.pos.x, .05f, -99999, 99999, "x %.2f m"); ui_.number("y", {r, y, h, 24}, i.pos.y, .05f, -99999, 99999, "y %.2f m"); y += 28;
+  if (Chain c; curved(i) && chain(i, c)) { about(x, "How long it is. Its shape stays the same"); float length = c.length; if (ui_.number("long", {x, y, h, 24}, length, .05f, .5f, 2000, "long %.1f m")) lengthen(i, length); y += 28; } // its size means nothing to the game
+  else {
   about(x, zone ? "How wide the zone is" : "How wide it is, 1 is the size it was made in. Its height follows, unless you hold Shift"); about(r, zone ? "How tall the zone is" : "How tall it is, 1 is the size it was made in");
   float size = i.scale.x, tall = i.scale.y, per = zone ? .05f : .01f; if (ui_.number("sx", {x, y, h, 24}, size, per, .02f, 200, zone ? "wide %.1f m" : "wide x %.2f")) { bool even = i.scale.x == i.scale.y && !ui_.in.shift; i.scale.x = size; if (even) i.scale.y = size; }
-  if (ui_.number("sy", {r, y, h, 24}, tall, per, .02f, 200, zone ? "tall %.1f m" : "tall x %.2f")) i.scale.y = tall; if (e) if (Vec2 plain = make(*e, i.pos).scale; !(plain == i.scale) && undone("size", x + w - 18, y)) i.scale = plain; y += 28;
+  if (ui_.number("sy", {r, y, h, 24}, tall, per, .02f, 200, zone ? "tall %.1f m" : "tall x %.2f")) i.scale.y = tall; if (e) if (Vec2 plain = make(*e, i.pos).scale; !(plain == i.scale) && undone("size", x + w - 18, y)) i.scale = plain; y += 28; }
   about(x, "Below zero is behind the players, above zero in front. PgUp and PgDn"); if (!zone) about(r, "In degrees, to the left. 90 is a quarter turn. Q and E turn it too");
   ui_.number("z", {x, y, h, 24}, i.z, .02f, -1000, 1000, "depth %.2f"); if (!zone && ui_.number("a", {r, y, h, 24}, deg, .5f, -360, 360, "turn %.0f deg")) steady(i, [&] { i.angle = deg * PI / 180; }); if (!zone && i.angle != 0 && undone("turn", x + w - 18, y)) steady(i, [&] { i.angle = 0; }); y += 28;
   const bool plain = e && e->family; if (!plain) depthButtons(i.z, x, y, w); // nobody sees those

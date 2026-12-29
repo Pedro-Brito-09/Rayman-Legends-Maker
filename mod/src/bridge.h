@@ -29,6 +29,11 @@ void freeCamera();
 
 /** Lets time stand still. The game keeps updating, so things that are moved or added show at once. */
 void still(bool on);
+/** The clock of the run, in seconds, which everything that goes by the game's beat takes its place from: set it, and they are where they are at that moment. Goes on by itself with the game's own steps if it `runs`. */
+void runClock(double seconds, bool runs);
+/** Back to the game's own beat. */
+void endRunClock();
+double runClock();
 /** Lets time run at another speed, 1 as usual. still(false) ends it. */
 void pace(float speed);
 extern float slowest;

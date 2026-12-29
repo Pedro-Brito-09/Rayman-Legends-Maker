@@ -76,7 +76,7 @@ void Editor::watchBar() {
     ui_.label(clock(watchAt_), x, y + 17, 15, INK); x += 82; float v = float(watchAt_); if (ui_.slider("wtime", {x, y, 196, 34}, v, 0, float(end))) { watchTo(v); if (over && watchAt_ < end) watchPaused_ = false; } x += 206; ui_.label(clock(end), x, y + 17, 15, 0xff7a5030); x += 80;
     char t[12]; snprintf(t, 12, "%gx", double(watchSpeed_)); if (ui_.button("wspeed", {x, y, 58, 34}, t, watchSpeed_ != 1)) speed(9); if (ui_.hover({x, y, 58, 34})) ui_.tip("How fast it plays (Up and Down)"); x += 66;
     if (ui_.button("wagain", {x, y, 106, 34}, "Start over")) act = 1; x += 114; if (ui_.button("wstop", {x, y, 74, 34}, "Stop")) act = 2;
-    ui_.label(watchOff_ ? "You skipped, so moving parts of the level are out of step. Start over fixes that" : n > 1 ? "Space: pause   Left, Right: skip 5 s   Tab: the next ghost   Wheel: zoom   Esc: stop" : "Space: pause   Left, Right: skip 5 s   Up, Down: speed   Wheel: zoom   Esc: stop", r.x + r.w / 2, r.y + r.h - 29, 13, watchOff_ ? 0xffb05a00 : 0xff7a5030, .5f);
+    ui_.label(watchOff_ ? "You skipped, so enemies and things that were touched can be out of step. Start over fixes that" : n > 1 ? "Space: pause   Left, Right: skip 5 s   Tab: the next ghost   Wheel: zoom   Esc: stop" : "Space: pause   Left, Right: skip 5 s   Up, Down: speed   Wheel: zoom   Esc: stop", r.x + r.w / 2, r.y + r.h - 29, 13, watchOff_ ? 0xffb05a00 : 0xff7a5030, .5f);
     return watching_;
   });
   if (act == 1) watchAgain(); else if (act == 2) stopWatching();

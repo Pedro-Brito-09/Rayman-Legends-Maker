@@ -275,7 +275,7 @@ void Editor::whole(bool mirror, float turn, float size) {
   for (Item* i : v) {
     i->motion.to = way(i->motion.to);
     if (i->ground) { for (auto& p : i->points) p.at = c + way(p.at - c); if (mirror && !i->closed) { std::vector<GroundPoint> r; for (size_t k = i->points.size(); k--;) r.push_back({i->points[k].at, k ? i->points[k - 1].edge : 0}); i->points = std::move(r); } continue; } // a line keeps its upper side
-    i->pos = c + way(i->pos - c); if (mirror) { i->flip = !i->flip; i->angle = -i->angle; } i->angle = std::remainder(i->angle + turn, 2 * PI); i->scale = i->scale * size;
+    i->pos = c + way(i->pos - c); if (mirror) { i->flip = !i->flip; i->angle = -i->angle; } i->angle = std::remainder(i->angle + turn, 2 * PI); if (size != 1) resize(*i, {size, size});
   }
 }
 void Editor::alike() {
@@ -563,7 +563,7 @@ void Editor::keys() {
   if (in.key(VK_LEFT)) by.x -= n; if (in.key(VK_RIGHT)) by.x += n; if (in.key(VK_UP)) by.y += n; if (in.key(VK_DOWN)) by.y -= n;
   float turn = (in.key('Q') ? 1.f : 0.f) - (in.key('E') ? 1.f : 0.f), bigger = (in.key(VK_OEM_PLUS) ? 1.1f : 1.f) / (in.key(VK_OEM_MINUS) ? 1.1f : 1.f), deeper = (in.key(VK_NEXT) ? -.1f : 0.f) + (in.key(VK_PRIOR) ? .1f : 0.f);
   bool many = chosen_.size() > 1 && !ghost_; if (many && (turn != 0 || bigger != 1)) whole(false, turn * (in.shift ? 1.f : 15.f) * PI / 180, bigger);
-  auto change = [&](Item& i) { i.shift(by); if (!i.ground && !many && (turn || bigger != 1)) steady(i, [&] { i.angle += turn * (in.shift ? 1.f : 15.f) * PI / 180; i.scale = i.scale * bigger; }); i.z += deeper; };
+  auto change = [&](Item& i) { i.shift(by); if (!i.ground && !many && (turn || bigger != 1)) steady(i, [&] { i.angle += turn * (in.shift ? 1.f : 15.f) * PI / 180; if (bigger != 1) resize(i, {bigger, bigger}); }); i.z += deeper; };
   if (ghost_ && !ghost_->ground) { change(*ghost_); if (in.key('H')) ghost_->flip = !ghost_->flip; }
   if (Item* i = only(); i && i->ground && !i->locked && point_ >= 0) i->points[size_t(point_)].at = i->points[size_t(point_)].at + by;
   else for (int id : chosen_) if (Item* k = level_.find(id); k && !k->locked) change(*k);
@@ -684,7 +684,8 @@ void Editor::mouse() {
       const Item* o = before_.find(one->id); Vec2 a = (from - o->pos).turned(-o->angle), b = (w - o->pos).turned(-o->angle); const Entry* e = catalog_.find(one->ref);
       if (e && e->metres()) { // its upper left corner stays where it is
         auto even = [&](float v, float least) { return std::clamp(e->dig() ? std::round(v) : v, least, 400.f); }; Vec2 was{std::fabs(o->scale.x), std::fabs(o->scale.y)}, now{even(was.x + b.x - a.x, 1), even(was.y - b.y + a.y, 1)}; one->scale = now; one->pos = o->pos + Vec2{(now.x - was.x) / 2, (was.y - now.y) / 2};
-      } else if (in.shift) { auto k = [](float n, float d) { return std::clamp(std::fabs(d) < .05f ? 1.f : n / d, .05f, 50.f); }; one->scale = {o->scale.x * k(b.x, a.x), o->scale.y * k(b.y, a.y)}; }
+      } else if (curved(*o)) { auto k = [&](float n, float d) { return in.shift ? std::clamp(std::fabs(d) < .05f ? 1.f : n / d, .05f, 50.f) : std::clamp(b.length() / std::max(.1f, a.length()), .05f, 50.f); }; Item to = *o; resize(to, {k(b.x, a.x), k(b.y, a.y)}); one->settings = to.settings; }
+      else if (in.shift) { auto k = [](float n, float d) { return std::clamp(std::fabs(d) < .05f ? 1.f : n / d, .05f, 50.f); }; one->scale = {o->scale.x * k(b.x, a.x), o->scale.y * k(b.y, a.y)}; }
       else { float k = std::clamp(b.length() / std::max(.1f, a.length()), .05f, 50.f); one->scale = o->scale * k; }
       for (float* k : {&one->scale.x, &one->scale.y}) *k = std::copysign(std::clamp(std::fabs(*k), .02f, 200.f), *k);
     } break;

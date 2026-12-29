@@ -8,12 +8,13 @@ public:
   explicit Cook(Catalog& c) : catalog_(c) {}
   /** Name the game knows a thing by. */
   /** Which place in the counter a Teensy has. Cages keep it too, for the one that comes with them. */
-  static constexpr const char* PLACE = "2fba13a8/prisonerIndexType";
+  static constexpr const char *PLACE = "2fba13a8/prisonerIndexType", *LOOK = "2fba13a8/prisonerVisualType";
   static constexpr const char* SONG = "music/song"; // of a music trigger, the id of one in songs.h
   static constexpr int lastPlace(int room) { return room == 3 || room == 10 ? 9 : 998; } // the game's own counter has ten
   /** The places of all Teensies: those chosen, and for the others (-1) the first free ones from left to right. Counters for 3 use the last three places. */
   static std::vector<int> places(int room, const std::vector<std::pair<float, int>>& all);
   static int firstPlace(int room) { return room == 3 ? 7 : 0; }
+  /** Makes a Teensy one of the seven kinds: plain, baby, jester, princess, prince, queen, king. */ void dress(Value& teensy, const Item& i) const;
   static std::string liveName(int id) { return "le_" + std::to_string(id); }
   /** The number in such a name, or 0. */
   static int idOf(const std::string& name);

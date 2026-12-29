@@ -74,7 +74,9 @@ int wmain(int, wchar_t** a) {
     int named = 0; for (auto& f : FRIENDLY) {
       int works = 0, listed = 0; for (const char* q = f.only ? f.only : ""; *q; q++) listed += *q == '|'; if (f.only) listed++;
       for (auto& e : c.entries()) { if ((!e.tested() && !e.family) || (f.only && ("|" + std::string(f.only) + "|").find("|" + e.name + "|") == std::string::npos)) continue; const Value* was = Cook::peek(*c.example(e.ref), f.path); if (!was || !was->isNumber()) continue;
-        Item i; i.ref = e.ref; double to = was->num() == 2 ? 3 : 2; i.set(f.path, Value(to)); Bytes b; Value v; if (!k.piece(i, "x", b) || !c.codec().read(b, "scene", v)) continue; const Value* is = Cook::peek(v["ACTORS"][0], f.path); works += is && is->num() == to; }
+        Item i; i.ref = e.ref; double to = was->num() == 2 ? 3 : 2; i.set(f.path, Value(to)); i.id = 1; Level l; l.items.push_back(i); Bytes b; Value v; if (!k.level(l, true, nullptr, b) || !c.codec().read(b, "scene", v)) continue; // as it is played
+        const Value* is = nullptr; for (auto& a : v["ACTORS"].items()) if (a["USERFRIENDLY"].str() == Cook::liveName(1)) is = Cook::peek(a, f.path); works += is && is->num() == to;
+        if (!strcmp(f.path, "8ddacc87/appearType")) { Bytes d; Value w; if (!k.piece(i, "x", d) || !c.codec().read(d, "scene", w) || Cook::peek(w["ACTORS"][0], f.path)->i() != 3) { printf("BAD %s is not seen in the editor\n", e.name.c_str()); bad++; } } }
       if (!works || (f.only && works != listed)) { printf("BAD setting %s works on %d of %d\n", f.path, works, listed); bad++; } else named++;
     }
     printf("%d friendly settings\n", named);

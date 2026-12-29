@@ -193,6 +193,9 @@ private:
   /** `at`, `way`: the path's points and how it leaves them, seen from the thing. `line`: the path in the level. `need`: how long it has to be for the space between the lums. `lums`: none for a root. */
   struct Chain { std::vector<Vec2> at, way, line; int lums = 0, groups = 1; float space = 0, gap = 0, need = 0, length = 0; bool rope = false; int tied = 0; /* to this thing */ int handles() const { return tied ? 1 : int(at.size()) + (at.size() == 2 && !rope); } };
   bool chain(const Item& i, Chain& c);
+  /** Makes a thing `by` times as big. One along a curve gets a bigger curve, for the game builds those without looking at their size. */
+  void resize(Item& i, Vec2 by);
+  bool curved(const Item& i);
   static Vec2 place(const Item& i, Vec2 p);
   static Vec2 unplace(const Item& i, Vec2 w);
   void setPath(Item& i, const Chain& c);
@@ -281,7 +284,7 @@ private:
   double watchEnd() const;
   bool watching_ = false, watchPaused_ = false, watchOff_ = false, watchRuns_ = false; int watched_ = 0; float watchSpeed_ = 1, watchZoom_ = 22, watchIdle_ = 0, watchX_ = 0, watchY_ = 0; double watchAt_ = 0, watchWas_ = 0, watchReal_ = 0; Steady watchClock_; // watched_: whom the view goes along with. watchOff_: the time was moved, the level was not
   // update.cpp
-  struct Update; std::shared_ptr<Update> update_; bool updateTold_ = false; // outlives us while a download is on its way
+  struct Update; std::shared_ptr<Update> update_; std::string updateTold_; // outlives us while a download is on its way
   void tellUpdate(); std::string updateState() const;
   // retake.cpp
   void retake(const std::string& id), retakeHere(), endFraming(), framePicture(), sendPicture(const std::string& photo);

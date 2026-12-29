@@ -21,15 +21,15 @@ void flatten(const Value& v, const std::string& path, const std::string& group, 
   size_t n = 0; if (v.isArray()) for (auto& x : v.items()) { n++; if (x.isNumber()) flatten(x, path + "/" + std::to_string(n - 1), group, name + " " + std::to_string(n), out, depth + 1); else flatten(x, path + "/" + std::to_string(n - 1), group + ", " + name + " " + std::to_string(n), "", out, depth + 1); }
   for (auto& [k, x] : v.members()) if (k != "$class" && k != "Children") flatten(x, path + "/" + k, name.empty() ? group : group + ", " + name, words(k), out, depth + 1);
 }
-float shown(const Friendly& f, float v) { return f.show == Friendly::Turned ? (v ? -v : 0) : f.show == Friendly::Beat ? (v ? ROUND / std::fabs(v) : 0) : f.show == Friendly::Degrees ? v * 360 / ROUND : f.show == Friendly::Half ? v * 2 : v; }
-float stored(const Friendly& f, float v) { if (f.none && f.off < 0 && v < 1) return f.off; return f.show == Friendly::Whole ? std::round(v) : f.show == Friendly::Turned ? (v ? -v : 0) : f.show == Friendly::Beat ? ROUND / std::max(v, .01f) : f.show == Friendly::Degrees ? v * ROUND / 360 : f.show == Friendly::Half ? v / 2 : v; }
+float shown(const Friendly& f, float v) { return f.show == Friendly::Turned ? (v ? -v : 0) : f.show == Friendly::Beat ? (v ? ROUND / std::fabs(v) : 0) : f.show == Friendly::Degrees ? v * 360 / ROUND : f.show == Friendly::Percent ? v * 100 : f.show == Friendly::Half ? v * 2 : v; }
+float stored(const Friendly& f, float v) { if (f.none && f.off < 0 && v < 1) return f.off; return f.show == Friendly::Whole ? std::round(v) : f.show == Friendly::Turned ? (v ? -v : 0) : f.show == Friendly::Beat ? ROUND / std::max(v, .01f) : f.show == Friendly::Degrees ? v * ROUND / 360 : f.show == Friendly::Percent ? v / 100 : f.show == Friendly::Half ? v / 2 : v; }
 }
 
 std::string Editor::placeOf(const Item& i, const std::string& path) {
   const Value* e = catalog_.example(i.ref); if (!e) return "";
   auto ok = [&](const std::string& p) { const Value* v = Cook::peek(*e, p); return v && (v->isNumber() || v->type() == Value::Bool); };
   if (ok(path)) return path;
-  if (path.rfind("8ddacc87/", 0) == 0) if (std::string p = "42014318" + path.substr(8); ok(p)) return p; // the red fish
+  if (path.rfind("8ddacc87/", 0) == 0) for (const char* part : {"42014318", "aeae137a", "b5aa3b09"}) if (std::string p = part + path.substr(8); ok(p)) return p; // the red fish, a few shooters, the anglerfish
   return "";
 }
 float Editor::valueOf(const Item& i, const std::string& path) {
@@ -58,10 +58,22 @@ void Editor::depthButtons(float& z, float x, float& y, float w) {
 void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
   bool settle = false;
   const Entry* e = catalog_.find(i.ref); bool any = false; if (level_.goals.framed() && holdsTeensy(i)) { ui_.label("Teensy", x, y + 10, 15); y += 24; teensyRow(i, x, y, w); y += 4; }
+  if (holdsTeensy(i)) {
+    static const std::vector<std::pair<int, const char*>> WHO{{0, "Teensy"}, {1, "Baby"}, {2, "Jester"}, {3, "Princess"}, {4, "Prince"}, {5, "Queen"}, {6, "King"}};
+    const Value *own = i.setting(Cook::LOOK), *has = Cook::peek(*catalog_.example(i.ref), Cook::LOOK); ui_.label("Who it is", x, y + 10, 13, own ? CHANGED : INK); y += 22;
+    if (int k = pickRow("teensylook", x, y, w, WHO, own ? own->i() : has ? has->i() : 5, "The Teensy that waits here"); k >= 0) i.set(Cook::LOOK, Value(k)); y += 4;
+  }
+  if (e && !placeOf(i, "35f701e3/actorSpawnType").empty()) {
+    static constexpr struct { const char *name, *dir, *file; int type; } INSIDE[] = {{"A turnip with a heart", "world/common/enemy/turnipheart/", "turnipheart.act", 0}, {"A turnip", "world/common/enemy/turnip/", "turnip.act", 1}, {"A lum cage", "world/common/enemy/lumscage/", "lumscage.act", 2}, {"A Lividstone", "world/common/enemy/jacquouille/basicjacquouille/", "basicjacquouille_drag.act", 0}, {"A skeleton", "world/food/common/enemy/mexicanskeleton/", "mexicanskeleton_drag.act", 0}, {"A janod", "world/music/common/enemy/musicjanod/", "musicjanod_drag.act", 0}, {"A minotaur", "world/mountain/common/enemy/minotaur/", "minotaur_grab.act", 0}};
+    static const std::vector<std::pair<int, const char*>> ROWS = [] { std::vector<std::pair<int, const char*>> r; for (auto& p : INSIDE) r.push_back({int(r.size()), p.name}); return r; }();
+    const std::string at = "35f701e3/actorSpawnedPath/"; auto text = [&](const std::string& p) { const Value* v = i.setting(p); if (!v) v = Cook::peek(*catalog_.example(i.ref), p); return v ? v->str() : std::string(); };
+    int now = -1; for (auto& r : ROWS) if (text(at + "file") == INSIDE[r.first].file) now = r.first; ui_.label("What is inside", x, y + 10, 13, i.setting(at + "file") ? CHANGED : INK); y += 22;
+    if (int k = pickRow("inside", x, y, w, ROWS, now, "What players pull out when they hit it"); k >= 0) { i.set(at + "dir", Value(INSIDE[k].dir)); i.set(at + "file", Value(INSIDE[k].file)); i.set("35f701e3/actorSpawnType", Value(INSIDE[k].type)); } y += 4;
+  }
   for (auto& f : FRIENDLY) {
     std::string p = placeOf(i, f.path); if (p.empty()) continue; const Value* s = i.setting(p);
     if (f.only && !s && !(e && listed(f.only, e->name))) continue;
-    if (f.needs && valueOf(i, f.needs) <= 0) continue;
+    if (f.needs && (f.is ? int(valueOf(i, f.needs)) != f.is : valueOf(i, f.needs) <= 0)) continue;
     if (!any) { any = true; ui_.label(e && e->family ? "How often" : "What it does", x, y + 10, 15); y += 24; }
     float was = valueOf(i, p), v = shown(f, was);
     Chain c; bool grows = (!strcmp(f.path, "7a3f8663/nbLumsInPattern") || !strcmp(f.path, "7a3f8663/distanceBetweenFinalPositions")) && chain(i, c); float spare = std::max(0.f, c.length - c.need);
@@ -77,11 +89,12 @@ void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
       bool none = f.none && (std::fabs(v - f.off) < .005f || (f.off < 0 && v < 1));
       int c = amount("s/" + p, f.name, f.tip, x, y, w, v, f.per, f.lo, f.hi, none ? f.none : f.format, s); if (c == 1 && stored(f, v) != was) put(stored(f, v)); if (c == 2) drop();
     } else {
-      int n = int(f.options.size()), at = 0; for (int k = 0; k < n; k++) if (f.options.begin()[k].value == int(was)) at = k; auto& o = f.options.begin()[at];
-      ui_.label(f.name, x, y + 12, 13, s ? CHANGED : INK); if (s && undone(p, x + 60, y)) drop(); y += 24; if (ui_.hover({x, y, w, 28})) ui_.tip(o.tip);
-      int step = ui_.iconButton(p + "<", {x, y, 28, 28}, Icon::Left) ? n - 1 : ui_.iconButton(p + ">", {x + w - 28, y, 28, 28}, Icon::Right) ? 1 : 0; ui_.labelFit(o.name, x + w / 2, y + 14, w - 64, 14, INK, .5f); if (step) { put(float(f.options.begin()[(at + step) % n].value)); settle |= !strcmp(f.path, "5e302a40/mode"); } y += 32;
+      std::vector<Friendly::Option> can; for (auto& o : f.options) if (!o.only || o.value == int(was) || (e && listed(o.only, e->name))) can.push_back(o); int n = int(can.size()), at = 0; for (int k = 0; k < n; k++) if (can[size_t(k)].value == int(was)) at = k; auto& o = can[size_t(at)];
+      ui_.label(f.name, x, y + 12, 13, s ? CHANGED : INK); if (s && undone(p, x + gfx_.textWidth(f.name, 13) + 8, y)) drop(); y += 24; if (ui_.hover({x, y, w, 28})) ui_.tip(o.tip);
+      int step = ui_.iconButton(p + "<", {x, y, 28, 28}, Icon::Left) ? n - 1 : ui_.iconButton(p + ">", {x + w - 28, y, 28, 28}, Icon::Right) ? 1 : 0; ui_.labelFit(o.name, x + w / 2, y + 14, w - 64, 14, INK, .5f); if (step) { const int to = can[size_t((at + step) % n)].value; put(float(to)); if (!strcmp(f.path, FOE "appearType") && to != 3 && to < 6 && valueOf(i, FOE "useTrigger") == 0) i.set(placeOf(i, FOE "useTrigger"), Cook::peek(*catalog_.example(i.ref), placeOf(i, FOE "useTrigger"))->type() == Value::Bool ? Value(true) : Value(1)); settle |= !strcmp(f.path, "5e302a40/mode"); } y += 32;
     }
     if (!strcmp(f.path, "8ddacc87/useTrigger") && was != 0 && !triggered(i.id)) { ui_.label("No trigger is linked to it yet", x + 28, y + 6, 12, WARN); y += 18; }
+    if ((((!strcmp(f.path, "b5a9e174/autoStart") || !strcmp(f.path, GROW "startCursor")) && was == 0) || (!strcmp(f.path, "7a3f8663/spawnMode") && (was == 0 || was == 4))) && !triggered(i.id)) { ui_.label("Needs a trigger linked to it", x, y + 4, 12, WARN); y += 18; }
   }
   if (Chain c; chain(i, c)) {
     if (!any) { any = true; ui_.label("Shape", x, y + 10, 15); y += 24; }

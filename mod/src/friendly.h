@@ -5,15 +5,15 @@
 
 struct Friendly {
   enum Kind { Switch, Amount, Choice };
-  /** How the stored number is shown. Turned: the other way round, so that left of something counts up too. Beat: radians a second as seconds per round. Degrees: radians as degrees. Half: the game counts from the middle, people count the whole. */
-  enum Show { Plain, Whole, Turned, Beat, Degrees, Half };
-  struct Option { int value; const char *name, *tip; };
+  /** How the stored number is shown. Turned: the other way round, so that left of something counts up too. Beat: radians a second as seconds per round. Degrees: radians as degrees. Half: the game counts from the middle, people count the whole. Percent: a part of one as percent. */
+  enum Show { Plain, Whole, Turned, Beat, Degrees, Half, Percent };
+  struct Option { int value; const char *name, *tip; const char* only = nullptr; }; // only: the tested objects that can do it
   const char *path, *name, *tip;
   Kind kind = Switch;
   float per = 0, lo = 0, hi = 0; const char* format = "";   // Amount, as shown
   Show show = Plain;
   const char* none = nullptr; float off = 0;                // Amount: what `off` and anything below it is called, when that is a special value
-  const char* needs = nullptr;                              // only does something while this other setting is above zero
+  const char* needs = nullptr; int is = 0;                              // only does something while this other setting is above zero, or exactly `is`
   const char* only = nullptr;                               // the tested objects it works for; others keep it in the full list
   std::initializer_list<Option> options = {};
   std::initializer_list<const char*> with = {};             // changes along with it; after a "1:" as one divided by it
@@ -22,11 +22,21 @@ struct Friendly {
 #define FOE "8ddacc87/"
 #define SHOT "b782c5cd/timedSpawnerData/"
 #define MINE "15da355c/"
+#define GROW "760b164e/branch/components/0/"
 #define DARK "44c66e5e/"
 #define CAM "6c8dd66e/CM/"
 inline const Friendly FRIENDLY[] = {
   // Enemies. The red fish has the same settings under another number, see Editor::placeOf.
   {.path = FOE "useTrigger", .name = "Hidden until triggered", .tip = "It is not there until a trigger linked to it goes off"},
+  {.path = FOE "appearType", .name = "Arrives", .tip = "", .kind = Friendly::Choice, .only = "Lividstone|Toad|Shooting toad|Toad in armour|Toad with shield|Big red toad|Ogre|Ogre with weapon|Skeleton|Skeleton with guitar|Skeleton with trumpet", .options = {
+    {3, "It is just there", "Nothing special. With \"Hidden until triggered\" it pops up"},
+    {0, "Out of the ground", "It leaps out of the ground when its trigger goes off", "Lividstone|Shooting toad|Toad in armour|Toad with shield"},
+    {1, "By parachute", "It floats down when its trigger goes off", "Lividstone|Toad|Shooting toad|Toad in armour"},
+    {2, "Jumps in", "It leaps in from the background and lands here when its trigger goes off. Give it a depth above 1 to come from the front", "Lividstone|Toad|Shooting toad|Toad in armour|Big red toad"},
+    {4, "Rolls in", "It leaps in rolled up like a ball and lands here when its trigger goes off. Give it a depth above 1 to come from the front", "Lividstone|Toad|Shooting toad|Toad in armour"},
+    {6, "Falls from the sky", "It crashes down", "Ogre|Ogre with weapon"},
+    {8, "Drops in from above", "It comes down from above when players get near", "Skeleton|Skeleton with guitar|Skeleton with trumpet"}}},
+  {.path = FOE "useChargeDirect", .name = "Runs at the players", .tip = "It charges as soon as it is there", .only = "Lividstone|Toad|Ogre|Minotaur"},
   {.path = FOE "useRoaming", .name = "Walks about", .tip = "Otherwise it waits where it stands", .only = "Toad|Shooting toad|Lividstone|Lividstone with shield|Minotaur|Skeleton|Skeleton with guitar|Underwater toad|Toad in armour|Toad with shield|Cleaning minotaur|Skeleton with trumpet|Red dark one"},
   {.path = FOE "limitLeft", .name = "Left at most", .tip = "How far to the left of its place it walks. The two lines in the level show it", .kind = Friendly::Amount, .per = .05f, .lo = 0, .hi = 50, .format = "%.1f m", .show = Friendly::Turned, .none = "no limit", .needs = FOE "useRoaming"},
   {.path = FOE "limitRight", .name = "Right at most", .tip = "How far to the right of its place it walks. The two lines in the level show it", .kind = Friendly::Amount, .per = .05f, .lo = 0, .hi = 50, .format = "%.1f m", .none = "no limit", .needs = FOE "useRoaming"},
@@ -37,6 +47,13 @@ inline const Friendly FRIENDLY[] = {
   {.path = FOE "RA_timeBetweenSequence", .name = "Break after the row", .tip = "How long it waits before the next row of shots", .kind = Friendly::Amount, .per = .02f, .lo = 0, .hi = 60, .format = "%.1f s", .needs = FOE "useRangedAttack"},
   {.path = FOE "RA_useAim", .name = "Aims at the players", .tip = "Otherwise it shoots straight ahead", .needs = FOE "useRangedAttack"},
   {.path = FOE "sleep", .name = "Asleep at first", .tip = "It sleeps when the players get there", .only = "Lividstone|Dark one|Red dark one"},
+  // Things that move by themselves
+  {.path = "b5a9e174/autoStart", .name = "Moves from the start", .tip = "Off: it waits for a trigger linked to it", .only = "Moving bean|Da Vinci platform|Glowing fish|Anglerfish|Fakir with long beard|Spiky fish|Swinging pan|Swinging spiked gear|Circling janod|Jellyfish|Press|Blowfish|Turning pepper mill|Fakir with plate|Red fish"},
+  {.path = "b5a9e174/syncOffset", .name = "Starts at", .tip = "How far along its round it begins. Give several of them different numbers and they take turns", .kind = Friendly::Amount, .per = .5f, .lo = 0, .hi = 99, .format = "%.0f%%", .show = Friendly::Percent, .only = "Moving bean|Da Vinci platform|Glowing fish|Anglerfish|Fakir with long beard|Spiky fish|Swinging pan|Swinging spiked gear|Circling janod|Jellyfish|Press|Blowfish|Turning pepper mill|Fakir with plate|Red fish|Moving saw|Saw going round"},
+  // Roots
+  {.path = GROW "startCursor", .name = "Out from the start", .tip = "Off: it grows out when a trigger linked to it goes off. On: a trigger pulls it back in", .only = "Thorn root|Green thorn root|Friendly root|Lava root|Root on a trigger|Waterfall"},
+  {.path = GROW "growSpeed", .name = "How fast it grows", .tip = "The game uses 2 to 30, mostly 10", .kind = Friendly::Amount, .per = .1f, .lo = .5f, .hi = 60, .format = "%.1f m/s", .only = "Thorn root|Green thorn root|Friendly root|Lava root|Root on a trigger|Waterfall"},
+  {.path = GROW "retractSpeed", .name = "How fast it goes back", .tip = "The game uses 2 to 30, mostly 10", .kind = Friendly::Amount, .per = .1f, .lo = .5f, .hi = 60, .format = "%.1f m/s", .only = "Thorn root|Green thorn root|Friendly root|Lava root|Root on a trigger|Waterfall"},
   // Triggers
   {.path = "5e302a40/mode", .name = "Goes off", .tip = "", .kind = Friendly::Choice, .only = "Trigger, once|Trigger, every time|Trigger, on and off|Trigger on hit|Trigger, turns on|Trigger, turns off|Camera trigger|Music trigger", .options = {
     {1, "Once", "Only the first time. It stays used up when players restart from a checkpoint"}, {2, "Once, for good", "Only the first time. When players restart from a checkpoint it goes off again by itself"},
@@ -70,10 +87,15 @@ inline const Friendly FRIENDLY[] = {
   {.path = "c4bd15d/Regeneration_Speed", .name = "Grows back", .tip = "How fast holes close again. Zero: never", .kind = Friendly::Amount, .per = .02f, .lo = 0, .hi = 10, .format = "%.1f", .none = "never"},
   {.path = "c4bd15d/Regeneration_StartDelay", .name = "Waits before that", .tip = "How long a hole stays open before it starts to close", .kind = Friendly::Amount, .per = .02f, .lo = 0, .hi = 60, .format = "%.1f s", .needs = "c4bd15d/Regeneration_Speed"},
   // Collectibles
+  {.path = "7a3f8663/spawnMode", .name = "Appear", .tip = "", .kind = Friendly::Choice, .only = "Lum chain", .options = {
+    {1, "From the start", "They are there when players come"}, {0, "On a trigger", "They come out one after the other when a trigger linked to them goes off"}, {4, "On a trigger, with a spark", "A spark flies ahead, then they come out one after the other"}}},
+  {.path = "7a3f8663/chainOrder", .name = "The purple one", .tip = "", .kind = Friendly::Choice, .only = "Lum chain", .options = {{1, "At the start", "The end it is placed by"}, {0, "At the far end", "The other end of the path"}}},
   {.path = "7a3f8663/nbLumsInPattern", .name = "Lums", .tip = "How many come out", .kind = Friendly::Amount, .per = .05f, .lo = 1, .hi = 50, .format = "%.0f", .show = Friendly::Whole, .only = "Lum chain"},
   {.path = "7a3f8663/distanceBetweenFinalPositions", .name = "Space between them", .tip = "The path gets longer or shorter with it", .kind = Friendly::Amount, .per = .02f, .lo = .3f, .hi = 20, .format = "%.1f m", .only = "Lum chain"},
   {.path = "7a3f8663/moveSpeed", .name = "How fast they fly", .tip = "Metres a second along the path. The game's usual is 8", .kind = Friendly::Amount, .per = .05f, .lo = .5f, .hi = 60, .format = "%.1f m/s", .only = "Lum chain"},
   {.path = "f2dc9ca7/lumsGiven", .name = "Lums inside", .tip = "How many lums it gives", .kind = Friendly::Amount, .per = .05f, .lo = 0, .hi = 50, .format = "%.0f", .show = Friendly::Whole},
+  {.path = "7764263/numColumn", .name = "Rows of fish", .tip = "How many next to each other. The game uses 2 to 10", .kind = Friendly::Amount, .per = .05f, .lo = 1, .hi = 14, .format = "%.0f", .show = Friendly::Whole},
+  {.path = "7764263/numFishPerColumn", .name = "Fish in a row", .tip = "The game uses 2 to 8", .kind = Friendly::Amount, .per = .05f, .lo = 1, .hi = 14, .format = "%.0f", .show = Friendly::Whole},
   // Dark creatures
   {.path = DARK "MaxCreatures", .name = "How many", .tip = "At most this many at once. Stock levels use 30 to 250", .kind = Friendly::Amount, .per = .5f, .lo = 1, .hi = 250, .format = "%.0f", .show = Friendly::Whole},
   {.path = DARK "AllAtStart", .name = "All there at once", .tip = "Otherwise they come out one after the other"},

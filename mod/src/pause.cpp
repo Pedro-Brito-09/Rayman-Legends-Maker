@@ -46,7 +46,7 @@ void Editor::settingsPage(Rect r) {
   if (bool shown = grid_; ui_.checkbox("pgrid", {x, y, 260, 26}, "Show the grid", shown)) showGrid(shown); y += 50;
   ui_.label("Size of the grid", x, y + 14, 15); char t[24]; snprintf(t, 24, "%g", double(step_)); ui_.label(t, x + 205, y + 14, 17, INK, .5f);
   if (ui_.iconButton("pless", {x + 146, y, 28, 28}, Icon::Left, false, step_ > .25f)) { step_ /= 2; keep("step", step_); } if (ui_.iconButton("pmore", {x + 236, y, 28, 28}, Icon::Right, false, step_ < 4)) { step_ *= 2; keep("step", step_); }
-  y += 46; const bool own = !settings_.find("update") || settings_["update"].truthy(); if (bool to = own; ui_.checkbox("pupdate", {x, y, 260, 26}, "Update by itself", to)) { keep("update", to); if (to) lookForUpdate(true); } if (ui_.hover({x, y, 260, 26})) ui_.tip("Asks GitHub for a newer version with every start of the game");
+  y += 46; const bool own = !settings_.find("update") || settings_["update"].truthy(); if (bool to = own; ui_.checkbox("pupdate", {x, y, 260, 26}, "Update by itself", to)) { keep("update", to); if (to) lookForUpdate(true); } if (ui_.hover({x, y, 260, 26})) ui_.tip("Asks GitHub for a newer version when the game starts and every 5 minutes while it is open");
   y += 44; if (bool to = presenceOn_; ui_.checkbox("ppresence", {x, y, 260, 26}, "Show in Discord", to)) { keep("presence", to); presenceOn_ = to; } if (ui_.hover({x, y, 260, 26})) ui_.tip("Your Discord status says which level you play, or that you are in the editor");
   ui_.labelFit(updateState(), cx, y + 46, r.w - 50, 14, 0xff7a5030, .5f);
   if (ui_.button("back", {cx - 70, r.y + r.h - 60, 140, 36}, "Back", true)) page_ = Page::Pause;

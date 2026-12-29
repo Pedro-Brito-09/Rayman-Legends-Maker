@@ -87,6 +87,8 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "musicvolume") { w >> x; bridge::musicVolume(x); }
     else if (c == "shift") { std::string n; Vec2 d; w >> n >> d.x >> d.y; for (auto& o : bridge::objects()) if (o.name == n) bridge::move(o.at, o.pos + d, o.z, o.angle); }
     else if (c == "who") { for (auto& o : bridge::objects()) if (o.name == "rayman") logf("rayman at %.2f %.2f", o.pos.x, o.pos.y); }
+    else if (c == "movers") { std::string s; char t[60]; for (auto& i : level_.items) if (i.motion.kind) for (auto& o : bridge::objects()) if (o.name == Cook::liveName(i.id) + "m") { snprintf(t, 60, " %d:%.2f,%.2f", i.id, double(o.pos.x - i.centre().x), double(o.pos.y - i.centre().y)); s += t; } for (auto& i : level_.items) if (!i.ground && !i.motion.kind) for (auto& o : bridge::objects()) if (o.name == Cook::liveName(i.id)) { snprintf(t, 60, " | %d:%.2f,%.2f,%.2f", i.id, double(o.pos.x - i.pos.x), double(o.pos.y - i.pos.y), double(o.angle)); s += t; } logf("movers %.3f clock %.3f%s", double(stage_->playTime()), bridge::runClock(), s.c_str()); }
+    else if (c == "runat") { w >> x; bridge::runClock(double(x), true); }
     else if (c == "nodes") bridge::nodes();
     else if (c == "view") { // where the game's camera goes for so many frames
       static int left = 0; static bridge::Camera lo, hi; bridge::Camera k = bridge::camera(); if (!left) { w >> x; left = std::max(1, int(x)); lo = hi = k; } lo.x = std::min(lo.x, k.x); lo.y = std::min(lo.y, k.y); lo.z = std::min(lo.z, k.z); hi.x = std::max(hi.x, k.x); hi.y = std::max(hi.y, k.y); hi.z = std::max(hi.z, k.z);
@@ -99,9 +101,16 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
       if (!ready()) { logf("not ready"); continue; } std::string id, f; w >> id; std::vector<Run> runs; while (w >> f) { std::string b; Replay r; if (!Store::read(store_.runs() + std::wstring(f.begin(), f.end()), b) || !Replay::unpack(b, r)) { logf("no run %s", f.c_str()); continue; } for (auto& t : r.tracks) t.start += uint32_t(24 * runs.size()); r.ms += uint32_t(400 * runs.size()); runs.push_back({"Ghost " + std::to_string(runs.size() + 1), r}); }
       connect(); fetchLevel(id, true, runs);
     }
+    else if (c == "lookhere") { // the open level with run files of ours
+      std::string f; std::vector<Run> runs; while (w >> f) { std::string b; Replay r; if (!Store::read(store_.runs() + std::wstring(f.begin(), f.end()), b) || !Replay::unpack(b, r)) { logf("no run %s", f.c_str()); continue; } runs.push_back({"Ghost", r}); } visiting_ = true; startWatching(runs);
+    }
+    else if (c == "skipto") { w >> x; watchTo(double(x)); }
     else if (c == "cutghosts") bridge::Phantoms::end(); // as the game does
     else if (c == "hushed") bridge::logHushed();
     else if (c == "looking") { logf("looking %d at %.2f of %.2f, stage %d, with %d, speed %g, paused %d, view %.1f %.1f %.1f", watching_, watchAt_, watching_ ? watchEnd() : 0, int(stage_->state()), watched_, double(watchSpeed_), watchPaused_, double(cam_.x), double(cam_.y), double(cam_.z)); }
+    else if (c == "second") { // keys for a second player, 31 hex on: join, menu, back, left, right, up, down, jump, hit. In memory only, the game's settings stay
+      int* k = reinterpret_cast<int*>(*reinterpret_cast<char**>(reinterpret_cast<char*>(GetModuleHandleW(nullptr)) + 0xae1674) + 0xcb4); std::string s; for (int i = 0; i < 13; i++) { char b[12]; snprintf(b, 12, " %x", k[i * 4 + 2]); s += b; k[(13 + i) * 4] = 0; k[(13 + i) * 4 + 1] = 0; k[(13 + i) * 4 + 2] = 0x31 + i; k[(13 + i) * 4 + 3] = 0; } logf("first player's keys%s", s.c_str()); }
+    else if (c == "spots") { std::string s; char b[40]; for (auto& p : bridge::players()) { snprintf(b, 40, " (%.2f %.2f)", double(p.x), double(p.y)); s += b; } logf("spots%s", s.c_str()); }
     else if (c == "press") { testPlays = true; for (bool& k : testKeys) k = false; std::string k; while (w >> k) testKeys[std::stoi(k, nullptr, 16) & 255] = true; } // keys to hold in the game, none lets go. Also works behind other windows
     else if (c == "end") logf("END");
     else if (c == "real") faking_ = false;
@@ -127,6 +136,8 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "page") { int n = 0; w >> n; page_ = Page(n); levels_ = store_.list(); }
     else if (c == "group") { w >> std::ws; std::getline(w, group_); }
     else if (c == "cam") { w >> cam_.x >> cam_.y >> cam_.z; }
+    else if (c == "grow") { int id = 0; float x = 1, y = 1; w >> id >> x >> y; if (Item* i = level_.find(id)) resize(*i, {x, y}); }
+    else if (c == "dress") { int id = 0; w >> id; dress(id); for (int k : dressed_[id]) if (Item* i = level_.find(k)) logf("dressed %d with %d: %s z %.2f", id, k, catalog_.find(i->ref)->name.c_str(), i->z); }
     else if (c == "sel") { int id = 0; w >> id; select(id, false); }
     else if (c == "set") { std::string k; w >> k; Item* i = only(); if (i) { if (k == "motion") { w >> i->motion.kind >> i->motion.to.x >> i->motion.to.y >> i->motion.seconds >> i->motion.offset >> i->motion.waits; } else if (k == "at") { w >> i->pos.x >> i->pos.y; } else if (k == "link") { int id = 0; w >> id; i->links.push_back(id); } else { w >> x; i->set(k, x); } } }
     else if (c == "items") for (auto& i : level_.items) { Vec2 a{}, b{}; bool ok = stage_->box(i, a, b); logf("item %d %s%s at %.2f %.2f points %u live %d middle %.2f %.2f half %.2f %.2f", i.id, i.name.c_str(), selected(i.id) ? " [selected]" : "", i.centre().x, i.centre().y, unsigned(i.points.size()), ok, a.x, a.y, b.x, b.y); }

@@ -17,7 +17,7 @@ const server = net.createServer((s) => {
   spawn(exe, [pipe], { stdio: 'inherit' }).on('close', (code) => {
     const seen = got.map((g) => g.args.activity?.details ?? null); console.log(seen.map((s) => s?.slice(0, 40) ?? 'nothing').join(' | '));
     check(code === 0, 'ends well'); check(hellos === 3, `connected 3 times: ${hellos}`); check(pongs.length === 3 && pongs[0].n === 7, 'answers pings');
-    check(got.every((g) => g.cmd === 'SET_ACTIVITY' && g.args.pid > 0 && g.nonce), 'well formed'); check(seen[0] === 'In the level editor' && got[0].args.activity.state === 'Building a level' && got[0].args.activity.timestamps.start === 1700000000, 'first state');
+    check(got.every((g) => g.cmd === 'SET_ACTIVITY' && g.args.pid > 0 && g.nonce), 'well formed'); check(seen[0] === 'In the level editor' && got[0].args.activity.state === 'Building a level' && got[0].args.activity.timestamps.start === 1700000000, 'first state'); check(got.every((g) => !g.args.activity || g.args.activity.created_at === g.args.activity.timestamps.start * 1000), 'says when it began, to win over Rayman Control Panel');
     const quo = got[1]?.args.activity; check(quo?.details.startsWith('Playing "Quo\\te" é? a') && Buffer.byteLength(quo.details) <= 120 && !('state' in quo), 'odd letters, long names'); check(!seen.some((s) => /number/.test(s ?? '')), 'skips what is already over'); check(got[1].at - got[0].at >= 3900, 'not too often');
     check(seen.includes('Playing after a restart of Discord'), 'comes back when Discord does'); check(seen.at(-3) === null && seen.at(-2) === 'Back' && seen.at(-1) === null, 'off, on again, and off at the end');
     server.close(); console.log(`${bad} bad`); process.exit(bad ? 1 : 0);

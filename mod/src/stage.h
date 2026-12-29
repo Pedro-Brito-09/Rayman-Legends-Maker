@@ -83,6 +83,7 @@ private:
   bridge::Haul got_, before_; int teensies_ = 0; // before_: what the game still had from an earlier run when this one began
   void count(bool running);
   bool look_ = false; // the level being loaded is only for watching
+  DWORD restartAt_ = 0; // since when the level is being restarted
   bool watching_ = false; double watchAt_ = 0; Vec2 aside_; // aside_: where the players wait meanwhile
   /** Settle: until everybody has landed. */
   enum class Wait { Settle, Count, Over } wait_ = Wait::Over; bool counts_ = false, menu_ = false; unsigned menuSteps_ = 0; double left_ = 0, calm_ = 0, waited_ = 0; std::vector<Vec2> stood_;

@@ -47,7 +47,7 @@ void Editor::pullWhole(Vec2 w) {
     if (one && one->ground) for (auto& p : one->points) { Vec2 d = p.at - g.at; p.at = g.at + Vec2{d.x * by.x, d.y * by.y}; }
     else if (one) {
       const Entry* e = catalog_.find(one->ref); const bool metres = e && e->metres();
-      steady(*one, [&] { one->scale = {one->scale.x * by.x, one->scale.y * by.y}; for (float* v : {&one->scale.x, &one->scale.y}) { float n = std::clamp(std::fabs(*v), metres ? 1.f : .02f, metres ? 400.f : 200.f); *v = std::copysign(e && e->dig() ? std::round(n) : n, *v); } });
+      if (curved(*one)) resize(*one, by); else steady(*one, [&] { one->scale = {one->scale.x * by.x, one->scale.y * by.y}; for (float* v : {&one->scale.x, &one->scale.y}) { float n = std::clamp(std::fabs(*v), metres ? 1.f : .02f, metres ? 400.f : 200.f); *v = std::copysign(e && e->dig() ? std::round(n) : n, *v); } });
     } else whole(false, 0, k); // turned to all sides, so several keep their proportions
   }
   for (int id : chosen_) if (Item* i = level_.find(id); i && i->locked) if (const Item* o = before_.find(id)) *i = *o;

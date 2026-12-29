@@ -27,7 +27,7 @@ Mods that change the game's `.exe` are fine. Ubisoft Connect support is new: if 
 
 Windows may warn about an unknown publisher, because the installer is not signed.
 
-From 1.9.9 on, the mod updates itself: it looks on GitHub when the game starts, and a new version is there the next time you play. You can turn that off in the editor under **Menu > Settings**. If you have an older version, run the installer once.
+From 1.9.9 on, the mod updates itself: it looks on GitHub when the game starts and while it is open, and a new version is there the next time you play. You can turn that off in the editor under **Menu > Settings**. If you have an older version, run the installer once.
 
 ### Without the installer
 

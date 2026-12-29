@@ -40,7 +40,7 @@ bool Stage::load(const Level& l, bool play, const Vec2* from) {
   std::string mood = "level" + std::to_string(serial_); // tells this load from the one before, which may still be showing
   if (!cook_.level(l, play, from, b, mood)) { error_ = cook_.error(); return false; } bridge::songs(cook_.songs());
   if (!write(name.c_str(), b)) return false;
-  endRace(); bridge::hush(false, false); bridge::still(false); bridge::allowSaving(false); watching_ = false;
+  endRace(); bridge::endRunClock(); bridge::hush(false, false); bridge::still(false); bridge::allowSaving(false); watching_ = false;
   for (auto& [id, v] : live_) if (v.piece) for (void* p : v.parts) bridge::remove(p);
   live_.clear(); moodName_ = mood; moodNext_.clear(); sweep();
   file_ = DIR + name + ".isc"; loads_ = bridge::loads(); bridge::stayIn(file_);
@@ -57,14 +57,13 @@ void Stage::count(bool running) {
 }
 /** Between the level being visible and the start. True once the players may go. */
 bool Stage::begin(double step) {
-  if (menu_) { settle(); return false; } // counts from 3 again
   std::vector<Vec2> now = bridge::players(); bool calm = !now.empty() && now.size() == stood_.size(); for (size_t k = 0; calm && k < now.size(); k++) calm = (now[k] - stood_[k]).length() < .02f; stood_ = std::move(now);
   calm_ = calm ? calm_ + step : 0; waited_ += step; race.ready();
   if (wait_ == Wait::Settle) { if (calm_ < .25 && waited_ < 4) return false; wait_ = Wait::Count; left_ = counts_ ? 3 : 0; } else left_ -= step; // on a platform that moves nobody ever stands still
   if (left_ > 0) return false; wait_ = Wait::Over; logf("go, %.2f s after the level showed", waited_); return true;
 }
 bool Stage::play(const Level& l, const Vec2* from, std::vector<int> exits, bool watch, bool countdown) { settle(); counts_ = countdown; menu_ = false; look_ = watch; exits_.clear(); for (int id : exits) exits_.push_back(Cook::liveName(id)); reached_ = there_ = sure_ = again_ = false; if (!load(l, true, from)) return false; watching_ = watch; watchAt_ = 0; teensies_ = cook_.teensies(); got_ = {}; before_ = bridge::haul(); state_ = Starting; bridge::freeCamera(); return true; }
-void Stage::leave() { endRace(); bridge::hush(false, false); watching_ = false; state_ = Off; live_.clear(); partOf_.clear(); moodName_ = "level"; moodNext_.clear(); sweep(); bridge::still(false); bridge::freeCamera(); bridge::stayIn(""); }
+void Stage::leave() { endRace(); bridge::endRunClock(); bridge::hush(false, false); watching_ = false; state_ = Off; live_.clear(); partOf_.clear(); moodName_ = "level"; moodNext_.clear(); sweep(); bridge::still(false); bridge::freeCamera(); bridge::stayIn(""); }
 
 bool Stage::measured(const Item& i) const { auto s = shapes_.find(i.id); return state_ == Editing && s != shapes_.end() && s->second.ref == i.ref && s->second.settings == i.settings; }
 bool Stage::box(const Item& i, Vec2& mid, Vec2& half) const {
@@ -128,18 +127,19 @@ void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool bu
     if (bridge::loads() == loads_ || !sawLoading_ || !here || !player || bridge::activeViews() > 1) ready_ = 0; else if (!ready_) { ready_ = now; frames_ = 0; }
     if (ready_ && ++frames_ > FADE_FRAMES && now - ready_ > FADE) { state_ = state_ == Loading ? Editing : Playing; logf("level ready after %.1f s", float(now - began_) / 1000); }
   }
-  sweep(); if (state_ == Starting) count(false);
+  sweep(); if (state_ == Starting) { count(false); if (sawLoading_ && bridge::loads() != loads_) bridge::runClock(0, false); } // everything waits at its start for the run
+  if (watching_ && state_ == Playing) bridge::runClock(watchAt_, false);
   if (watching_ && state_ == Starting) { if (ready_) bridge::hush(false, true); return; }
   if (watching_ && state_ == Playing) { bridge::park(aside_); if (bridge::leftLevel()) { finished_ = true; reached_ = false; } else race.look(watchAt_); return; }
   menu_ = bridge::pauseSteps() != menuSteps_; menuSteps_ = bridge::pauseSteps();
   if (state_ == Playing) {
-    if (bridge::restarting()) { if (!again_) before_ = bridge::haul(); got_ = {}; count(false); again_ = true; ready_ = now; frames_ = 0; race.stop(); return; }
-    count(!again_);
+    if (bridge::restarting()) { if (!again_) { before_ = bridge::haul(); restartAt_ = now; } if (now - restartAt_ > 700) bridge::runClock(0, false); /* not before the screen is dark */ got_ = {}; count(false); again_ = true; ready_ = now; frames_ = 0; race.stop(); return; }
+    count(!again_); if (again_) bridge::runClock(0, false);
     if (again_ && !bridge::leftLevel()) { // a new run, which begins when the level can be seen, as the first one did
       if (++frames_ <= FADE_FRAMES || now - ready_ <= FADE) return;
       again_ = reached_ = there_ = sure_ = false; logf("the player restarted after %.3f s", playTime_); playTime_ = reachedAt_ = 0; settle();
     } else if (again_) { finished_ = true; reached_ = false; return; }
-    if (wait_ != Wait::Over) { if (bridge::leftLevel()) { finished_ = true; reached_ = false; return; } if (!begin(step)) return; step = 0; }
+    if (wait_ != Wait::Over) { if (bridge::leftLevel()) { finished_ = true; reached_ = false; return; } bridge::runClock(0, false); if (!begin(step)) return; step = 0; bridge::runClock(0, true); }
     bool there = false; for (auto& e : all) if (std::find(exits_.begin(), exits_.end(), e.name) != exits_.end()) for (auto& o : all) if (o.name == "rayman" || o.name == "globox") there |= std::fabs(o.pos.x - e.pos.x) < 4 && std::fabs(o.pos.y - e.pos.y) < 6;
     if (bridge::Exit e = bridge::exits(); e != bridge::Exit::None) { sure_ = true; there = e == bridge::Exit::Entered; } else if (sure_) there = there_; // only if the level has none of the game's exits does it matter who stands where
     if (there && !there_ && !(sure_ && reached_)) { reachedAt_ = std::max(playTime_, .001); if (sure_) logf("a player went into the exit after %.3f s", reachedAt_); } // the score screen after it does not count

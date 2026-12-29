@@ -69,7 +69,7 @@ Presence::~Presence() { box_->over = true; }
 void Presence::hide() { std::lock_guard<std::mutex> hold(box_->lock); box_->want.clear(); }
 void Presence::show(const std::string& details, const std::string& state, long long since) {
   Value a = Value::object({{"details", proper(details)}}); if (!state.empty()) a.at("state") = proper(state); a.at("instance") = false;
-  std::string text = a.dump(); text.insert(text.size() - 1, ",\"timestamps\":{\"start\":" + std::to_string(since) + "}"); // too big a number for a Value
+  std::string text = a.dump(); text.insert(text.size() - 1, ",\"created_at\":" + std::to_string(since * 1000) + ",\"timestamps\":{\"start\":" + std::to_string(since) + "}"); // too big numbers for a Value. Discord shows only one game per person, and of several it takes the one created last. Without this Rayman Control Panel, which tells Discord about the same game, stays on top
   std::lock_guard<std::mutex> hold(box_->lock); box_->want = text; if (box_->started) return;
   box_->started = true;
   std::thread([box = box_] {
