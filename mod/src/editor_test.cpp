@@ -57,6 +57,10 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "measure") { w >> std::ws; std::string t; std::getline(w, t); if (!ready()) { logf("not ready"); continue; } measureStart(t); return; }
     else if (c == "pictures") wantPictures_ = true;
     else if (c == "music") { w >> level_.music; }
+
+    else if (c == "recap") { level_.recap.clear(); w >> level_.recap; }
+    else if (c == "startat") { w >> x >> y; for (auto& i : level_.items) if (auto* e = catalog_.find(i.ref); e && e->name == "Start") i.pos = {x, y}; }
+    else if (c == "scene") { std::string s; w >> s; bridge::stayIn(s); bridge::loadLevel(s); } // any scene of the game, as it is
     else if (c == "prove") { level_.cleared = level_.fingerprint(); level_.time = 42; }
     else if (c == "cost") { logf("cost: %.2f ms on average, %.2f at most, over %d frames", costN_ ? cost_ / costN_ : 0, costMost_, costN_); cost_ = costMost_ = 0; costN_ = 0; }
     else if (c == "meter") { // the loudest the game's own output got since the last time it was asked

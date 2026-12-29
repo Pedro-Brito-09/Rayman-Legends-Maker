@@ -4,6 +4,7 @@
 #include <cmath>
 #include <set>
 #include "themes.h"
+#include "recaps.h"
 
 namespace {
 constexpr float PI = 3.14159265f;
@@ -296,7 +297,7 @@ Item Editor::make(const Entry& e, Vec2 at) {
   if (auto t = TURNED.find(e.name); t != TURNED.end() && !i.ground) i.angle = t->second * PI / 180;
   freshen(i, e); return i;
 }
-void Editor::freshen(Item& i, const Entry& e) { i.settings.clear(); if (e.first >= 0) i.set("/AtlasIndex", e.first); if (e.name == "Laser") i.set("d6ae6b90/LaserSendPafAlone", 1); if (e.name == "Geyser") i.set("4890020d/startOpen", 1); if (e.name == "Lum chain") if (Chain c; chain(i, c)) lengthen(i, c.need + 4);
+void Editor::freshen(Item& i, const Entry& e) { i.settings.clear(); if (e.first >= 0) i.set("/AtlasIndex", e.first); if (e.name == "Laser") i.set("d6ae6b90/LaserSendPafAlone", 1); if (e.name == "Geyser") i.set("4890020d/startOpen", 1); if (e.name == "Wagon") for (auto& [k, v] : {std::pair{"anchorData/pivotPos/0", 0.f}, {"move/initPos", 0.f}, {"move/minPosLimit", 0.f}, {"move/maxPosLimit", 8.f}}) i.set(std::string("fff2ff90/") + k, v); if (e.name == "Murphy's wheel") { i.set("9b9ee530/angleMin", -70); i.set("9b9ee530/angleMax", 70); } if (e.name == "Lum chain") if (Chain c; chain(i, c)) lengthen(i, c.need + 4);
   static const std::map<std::string, float> THIN{{"Fog", .45f}, {"Shadow", .5f}, {"Dark shade", .5f}, {"Light rays", .6f}}; if (auto t = THIN.find(e.name); t != THIN.end()) i.set("/PrimitiveParameters/colorFactor/3", t->second); // at full strength nothing is seen through them
   if (e.dig()) { i.set("c4bd15d/Brush_Radius", 1.6f); i.set("c4bd15d/Regeneration_Speed", 0.f); i.set("c4bd15d/Regeneration_StartDelay", 1.5f); i.set("c4bd15d/Brush_ActionFill", 0); } // one stock example is filled by Murphy instead
   if (e.name == "Rising platform") i.set("394ed704/move/initPos", 0); // stands low until Murphy lifts it
@@ -407,7 +408,7 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
 #endif
   sounds_.volume = heard && !(settings_.find("sounds") && !settings_["sounds"].truthy()) ? bridge::effectsVolume() : 0;
   online_.poll(); watchLink(); tellUpdate(); tellDiscord();
-  if (wantPictures_) { wantPictures_ = false; startPictures(dev); }
+  if (wantPictures_ || wantRecaps_) { startPictures(dev); wantPictures_ = wantRecaps_ = false; }
   photos_.tidy(); if (sharing_) { sharing_ = false; send(takePhoto(dev)); } if (frameShot_) { frameShot_ = false; sendPicture(takePhoto(dev)); } // now, before anything of the editor is drawn over the level
   if (ui_.dropping()) { if (dropper_.came()) ui_.dropped(dropper_.x, dropper_.y, dropper_.pixels); Vec2 at = ui_.dropAt(); if (ui_.dropping()) dropper_.ask(dev, int(at.x), int(at.y)); }
   if (shooting_) { if (now.key(VK_ESCAPE)) stopPictures(false); else shootNext(dev); now = Input{}; }
@@ -429,7 +430,7 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
   now.x *= gfx_.width() / cw; now.y *= gfx_.height() / ch; ui_.begin(now, dt);
   if (open_) {
     if (shooting_) {
-      gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, 0xff14233c); float done = float(shot_n_ + size_t(look_n_)) / float(shots_.size() + LOOKS), x = ui_.w() / 2 - 200; ui_.label("Taking pictures in your game. This happens once", ui_.w() / 2, 330, 22, WHITE, .5f);
+      gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, 0xff14233c); float done = wantLooks_ ? float(shot_n_ + size_t(look_n_)) / float(shots_.size() + LOOKS) : float(recap_n_) / float(std::size(RECAPS)), x = ui_.w() / 2 - 200; ui_.label("Taking pictures in your game. This happens once", ui_.w() / 2, 330, 22, WHITE, .5f);
       gfx_.fill({x * ui_.s, 366 * ui_.s, 400 * ui_.s, 14 * ui_.s}, 0xff2c4468); gfx_.fill({x * ui_.s, 366 * ui_.s, 400 * done * ui_.s, 14 * ui_.s}, GOLD); ui_.label("Esc: not now", ui_.w() / 2, 402, 14, 0xffd8e8ff, .5f);
     } else if (stage_->state() == Stage::Loading) ui_.layer("loading", {}, 1, [&] { gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, 0xff14233c); ui_.note("Opening the editor...", ui_.w() / 2, 360, 24, WHITE); return true; });
     else {
@@ -451,14 +452,14 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
   }
   if (watching_) watchBar(); else if (tags) { const auto was = cam_; cam_ = bridge::camera(); cam_.turn = cam_.tilt = cam_.depth = 0; nameGhosts(stage_->clock()); cam_ = was; }
   if (teensyIn_ > 0) teensyCount(teensySeen_, level_.goals.teensies, outBack(teensyIn_), teensyHop_);
-  if (countAge_ < 1.2f) drawCount(); ui_.rest(); drawCheer(dt); if (flash_ > 0) { gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, fade(WHITE, flash_ * flash_ * .8f)); flash_ -= dt * 3; } toast(dt);
+  if (countAge_ < float(Stage::COUNT)) drawCount(); ui_.rest(); drawCheer(dt); if (flash_ > 0) { gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, fade(WHITE, flash_ * flash_ * .8f)); flash_ -= dt * 3; } toast(dt);
   ui_.end(); gfx_.end();
 }
 
 /** Before a run of an online level: which number of 3, 2, 1, GO is due. True while one shows. */
 bool Editor::countIn(float dt) {
   countAge_ += dt; if (!stage_ || open() || stage_->state() != Stage::Playing) { counted_ = 0; countAge_ = 9; return false; }
-  const int n = int(std::ceil(stage_->countdown())); if (n == counted_) return countAge_ < 1.2f;
+  const int n = int(std::ceil(stage_->countdown())); if (n == counted_) return countAge_ < float(Stage::COUNT);
   if (!n && stage_->holding()) { counted_ = 0; countAge_ = 9; return false; } // the pause menu came in between
   if (!n && bridge::paused()) { counted_ = 0; countAge_ = 9; return false; }
   counted_ = n; countAge_ = 0; ui_.noise(n == 3 ? Sound::Three : n == 2 ? Sound::Two : n == 1 ? Sound::One : Sound::Start); return true;
@@ -466,8 +467,8 @@ bool Editor::countIn(float dt) {
 /** The number, with the picture the game has for its challenges. 1 and 3 lie on their side there. */
 void Editor::drawCount() {
   static constexpr struct { Rect at; bool lies; } PARTS[] = {{{6, 12, 560, 350}, false}, {{402, 354, 306, 148}, true}, {{798, 4, 222, 300}, false}, {{724, 318, 298, 188}, true}};
-  const Texture& t = gfx_.texture("world/adversarial/soccerpunch/actor/countdown/animation/countdown_pack_basic_001_0.tga"); const auto& p = PARTS[counted_]; const float stay = counted_ ? .75f : .6f, out = std::clamp((countAge_ - stay) / .2f, 0.f, 1.f), s = ui_.s; if (out >= 1) return;
-  gfx_.push(Pose::of({ui_.w() / 2 * s, 250 * s}, (.35f + .65f * outBack(countAge_ / .22f)) * (1 + .35f * out), {}, std::min(1.f, countAge_ * 12) * (1 - out)));
+  const Texture& t = gfx_.texture("world/adversarial/soccerpunch/actor/countdown/animation/countdown_pack_basic_001_0.tga"); const auto& p = PARTS[counted_]; constexpr float ALL = float(Stage::COUNT), LEAVES = .07f; const float out = std::clamp((countAge_ - (ALL - LEAVES)) / LEAVES, 0.f, 1.f), s = ui_.s; if (out >= 1) return;
+  gfx_.push(Pose::of({ui_.w() / 2 * s, 250 * s}, (.35f + .65f * outBack(countAge_ / .1f)) * (1 + .35f * out), {}, std::min(1.f, countAge_ * 25) * (1 - out)));
   if (t.t) { const float k = t.w / 1024.f, w = p.at.w * .6f, h = p.at.h * .6f; gfx_.image(t, {(ui_.w() / 2 - w / 2) * s, (250 - h / 2) * s, w * s, h * s}, {p.at.x * k, p.at.y * k, p.at.w * k, p.at.h * k}, WHITE, p.lies ? -1.5707963f : 0); }
   else ui_.label(counted_ ? std::to_string(counted_) : "GO!", ui_.w() / 2, 250, 120, WHITE, .5f);
   gfx_.pop();
@@ -537,7 +538,7 @@ void Editor::camera() {
 void Editor::keys() {
   const Input& in = ui_.in; if (ui_.typing()) return;
   if (page_ == Page::Mood && in.ctrl && stage_->state() == Stage::Editing) { if (in.key('Z')) undo(in.shift); if (in.key('Y')) undo(true); }
-  if (page_ != Page::None) { if (in.key(VK_ESCAPE) && stage_->state() == Stage::Editing) page_ = page_ == Page::Rate ? Page::Details : page_ == Page::Changes ? newsFrom_ : page_ == Page::Settings ? Page::Pause : page_ == Page::Confirm && other_ ? asked_ : Page::None; return; }
+  if (page_ != Page::None) { if (in.key(VK_ESCAPE) && stage_->state() == Stage::Editing) page_ = page_ == Page::Rate ? Page::Details : page_ == Page::Changes ? newsFrom_ : page_ == Page::Recap ? Page::Level : page_ == Page::Settings ? Page::Pause : page_ == Page::Confirm && other_ ? asked_ : Page::None; return; }
   if (!editing()) return;
   if (in.key(VK_ESCAPE)) { if (gridList_) gridList_ = false; else if (tool_ != Tool::Select || ghost_ || !stamp_.empty() || restyle_) cancel(); else if (point_ >= 0) point_ = -1; else if (!chosen_.empty()) chosen_.clear(); else pauseMenu(); }
   if (in.key(VK_RETURN)) finishDrawing();

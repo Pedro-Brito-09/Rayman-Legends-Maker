@@ -16,7 +16,7 @@ struct Editor::Update { std::mutex lock; bool busy = false; std::string ready, b
 /** Does not keep the game waiting. */
 void Editor::lookForUpdate(bool asked) {
   if (!update_) { update_ = std::make_shared<Update>(); release::tidy(folder_); }
-  update_->next = GetTickCount64() + EVERY;
+  static_assert(EVERY >= 15'000); update_->next = GetTickCount64() + EVERY; // a member of Editor by the same name once made it ask without end
 #if defined(EDITOR_TEST) && !defined(RELEASE_TEST)
   return; // a test build must not turn into another one
 #endif

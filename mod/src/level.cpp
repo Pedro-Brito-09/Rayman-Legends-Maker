@@ -44,7 +44,7 @@ std::string Level::save() const {
   auto lamp = [&](const char* k, uint32_t c, uint32_t plain) { if (c != plain) look.at(k) = c & 0xffffff; }; lamp("midLight", m.midLight, Mood::PLAIN); lamp("midBack", m.midBack, Mood::NONE); lamp("foreLight", m.foreLight, Mood::PLAIN); lamp("foreBack", m.foreBack, Mood::NONE);
   // The goals lie with the look: the server keeps whatever is in there, and older versions of the mod skip it.
   if (goals.cups()) look.at("bronze") = goals.bronze, look.at("silver") = goals.silver, look.at("gold") = goals.gold;
-  if (goals.teensies != 10) look.at("teensies") = goals.teensies; if (!goals.murphy) look.at("noMurphy") = 1; if (remix) look.at("remix") = 1;
+  if (goals.teensies != 10) look.at("teensies") = goals.teensies; if (!goals.murphy) look.at("noMurphy") = 1; if (goals.critters) look.at("critters") = 1; if (remix) look.at("remix") = 1; if (!recap.empty()) look.at("recap") = recap;
   Value v = Value::object({{"format", 1}, {"game", "Rayman Legends"}, {"name", name}, {"author", author}, {"about", about}, {"hard", hard}, {"online", online}, {"music", music}, {"cleared", cleared}, {"time", time},
     {"mood", std::move(look)},
     {"items", std::move(list)}});
@@ -53,7 +53,7 @@ std::string Level::save() const {
 }
 
 std::string Level::fingerprint() const {
-  Level l; l.items = items; l.goals.murphy = goals.murphy; for (auto& i : l.items) { i.name.clear(); i.group = 0; i.locked = false; }
+  Level l; l.items = items; l.goals.murphy = goals.murphy; l.goals.critters = goals.critters; for (auto& i : l.items) { i.name.clear(); i.group = 0; i.locked = false; }
   uint64_t h = 14695981039346656037ull; for (char c : l.save()) h = (h ^ uint8_t(c)) * 1099511628211ull;
   char t[20]; snprintf(t, 20, "%016llx", static_cast<unsigned long long>(h)); return t;
 }
@@ -70,7 +70,7 @@ bool Level::load(const std::string& source, std::string& error) {
     d.sky = colour(m["sky"], d.sky); d.light = colour(m["light"], d.light); d.back = colour(m["back"], d.back); d.midLight = colour(m["midLight"], d.midLight); d.midBack = colour(m["midBack"], d.midBack); d.foreLight = colour(m["foreLight"], d.foreLight); d.foreBack = colour(m["foreBack"], d.foreBack);
     d.glow = number(m["glow"], 0, 0, 5); d.saturation = number(m["saturation"], 1, 0, 5); d.contrast = number(m["contrast"], 0, -5, 5); d.brightness = number(m["brightness"], 0, -5, 5); d.blur = number(m["blur"], 0, 0, 20);
     d.oldTv = m["oldTv"].truthy(); d.noise = m["noise"].truthy(); d.fisheye = m["fisheye"].truthy(); d.negative = m["negative"].truthy(); d.mosaic = m["mosaic"].truthy();
-    Goals& g = l.goals; g.bronze = int(number(m["bronze"], 150, 1, 99999)); g.silver = int(number(m["silver"], 300, 1, 99999)); g.gold = int(number(m["gold"], 600, 1, 99999)); g.teensies = int(number(m["teensies"], 10, 0, 999)); g.murphy = !m["noMurphy"].truthy(); g.tidy(); l.remix = m["remix"].truthy();
+    Goals& g = l.goals; g.bronze = int(number(m["bronze"], 150, 1, 99999)); g.silver = int(number(m["silver"], 300, 1, 99999)); g.gold = int(number(m["gold"], 600, 1, 99999)); g.teensies = int(number(m["teensies"], 10, 0, 999)); g.murphy = !m["noMurphy"].truthy(); g.critters = m["critters"].truthy(); g.tidy(); l.remix = m["remix"].truthy(); l.recap = text(m["recap"], 20);
     if (v["items"].items().size() > 5000) throw Bad{"it has more than 5,000 objects in it"};
     for (auto& x : v["items"].items()) {
       Item i; i.id = x["id"].i(); i.ref = text(x["ref"], 300); i.name = text(x["name"], 60);

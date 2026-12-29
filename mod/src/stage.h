@@ -12,6 +12,8 @@ public:
   Stage(Cook& cook, std::wstring gameFolder);
   State state() const { return state_; }
   /** Loads the level into the game, standing still, ready to edit. */
+  /** While editing: stands the backdrop of a score screen in the level, in place of the one before; an empty name only takes that away. */
+  bool backdrop(const std::string& scene, Vec2 at);
   bool edit(const Level& l);
   /** Loads the level for playing. `from` moves the start. */
   bool play(const Level& l, const Vec2* from = nullptr, std::vector<int> exits = {}, bool watch = false, bool countdown = false);
@@ -21,7 +23,9 @@ public:
   std::string waiting() const { char b[80]; snprintf(b, sizeof b, "step %d, calm %.2f, waited %.2f, menu %d", int(wait_), calm_, waited_, menu_); return b; }
 #endif
   /** The seconds until they may go, while 3, 2, 1 is counted; otherwise 0. */
-  double countdown() const { return state_ == Playing && !again_ && !menu_ && wait_ == Wait::Count ? left_ : 0; }
+  static constexpr double COUNT = .25; // how long each of 3, 2, 1 and GO shows, in seconds
+  /** How many of 3, 2, 1 are left, with the part of the one that shows. */
+  double countdown() const { return state_ == Playing && !again_ && !menu_ && wait_ == Wait::Count ? left_ / COUNT : 0; }
   /** After play(): nobody plays, the runs in `race` are watched instead. The one who asked says each frame where they are. */
   void watchAt(double seconds) { watchAt_ = seconds; }
   /** Lets go of the game. Saving stays off: what was picked up in custom levels must not end up in the player's progress. */
@@ -72,7 +76,7 @@ private:
   Mood mood_, moodComing_; std::string moodName_ = "level", moodNext_; DWORD moodSince_ = 0;
   std::map<void*, int> partOf_;
   std::set<std::string> gone_;             // names already removed
-  unsigned loads_ = 0, serial_ = 0;
+  unsigned loads_ = 0, serial_ = 0, turn_ = 0;
   std::string file_, error_;
   DWORD ready_ = 0, began_ = 0, last_ = 0;
   int frames_ = 0;          // since `ready_`

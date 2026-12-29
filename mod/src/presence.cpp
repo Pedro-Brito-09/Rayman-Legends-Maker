@@ -81,7 +81,7 @@ void Presence::show(const std::string& details, const std::string& state, long l
       if (want.empty()) { if (line.up()) { line.activity("null"); ::Sleep(200); line.shut(); shown.clear(); } continue; }
       if (!line.up()) { if (now < retry) continue; if (!line.open(box->pipe, box->app)) { retry = GetTickCount64() + (line.refused ? 600000 : 15000); line.refused = false; continue; } logf("discord: connected"); shown.clear(); last = 0; }
       if (want == shown || (last && now - last < 4000)) continue; // Discord takes five in twenty seconds
-      if (line.activity(want)) shown = want, last = now; else retry = now + 15000;
+      if (line.activity(want)) shown = want, last = GetTickCount64(); else retry = now + 15000;
     }
     if (line.up()) { line.activity("null"); ::Sleep(200); }
   }).detach();

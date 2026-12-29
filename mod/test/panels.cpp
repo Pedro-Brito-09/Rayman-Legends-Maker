@@ -8,7 +8,7 @@ void logf(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end
 namespace bridge { // a game in which nothing happens
 void runClock(double, bool) {} void endRunClock() {}
 std::vector<std::pair<std::string, Vec2>> cast() { return {}; } bool supported() { return true; } bool started() { return true; } bool install() { return true; } Camera camera() { return {}; } float viewSlope() { return .5773f; } float viewAspect() { return 1.78f; } int activeViews() { return 1; } void holdCamera(const Camera&) {} void freeCamera() {}
-void still(bool) {} void pace(float) {} void hush(bool, bool) {} void park(Vec2) {} float slowest = 0; void loadLevel(const std::string&) {} void stayIn(const std::string&) {} bool leftLevel() { return false; } void goals(int, int, int, int) {} bool gaveUp() { return false; } Teensies teensies() { return {}; } Haul haul() { return {}; } bool restarting() { return false; } Exit exits() { return Exit::None; } bool musicMuted() { return false; } float effectsVolume() { return 0; } void allowSaving(bool) {} unsigned loads() { return 0; } const std::string& level() { static std::string s; return s; }
+void still(bool) {} void pace(float) {} void hush(bool, bool) {} void park(Vec2) {} float slowest = 0; void loadLevel(const std::string&) {} void stayIn(const std::string&) {} void recap(const char*) {} bool leftLevel() { return false; } void goals(int, int, int, int) {} bool gaveUp() { return false; } Teensies teensies() { return {}; } Haul haul() { return {}; } bool restarting() { return false; } Exit exits() { return Exit::None; } bool musicMuted() { return false; } float effectsVolume() { return 0; } void allowSaving(bool) {} unsigned loads() { return 0; } const std::string& level() { static std::string s; return s; }
 void swapFiles(std::string (*)(const std::string&)) {}
 void onPause(bool (*)(uint32_t)) {}
 void onPainting(void (*)(const char*, bool)) {}
@@ -92,6 +92,8 @@ int wmain(int argc, wchar_t** argv) {
     else if (c == "visit" || c == "left" || c == "late") { // opens the page of a level; leaves one that was played from the list; hears of a finished one, all by number
       std::string id; q >> id; Value l = Value::object({{"id", id}, {"name", "Level " + id}, {"author", "x"}, {"rev", 1}}); if (c == "visit") e.openDetails(l); else if (c == "late") e.fetchTimes(id); else { e.detail_ = l; e.level_.online = id; e.visiting_ = true; e.endVisit(); } frames(1); }
     else if (c == "board") printf("page %s shows %s\n", e.detail_["id"].str().c_str(), e.times_.isNull() ? "nothing" : e.times_["times"].items().empty() ? "nobody" : e.times_["times"].items()[0]["name"].str().c_str());
+    else if (c == "times") { std::string t; std::getline(q, t); Value::parse(t, e.times_); e.timesOf_ = e.detail_["id"].str(); e.timesNote_.clear(); e.accounts_ = e.categories_ = e.ghosts_ = true; frames(60); } // what the server would say
+    else if (c == "version") printf("version %d\n", e.version_);
     else if (c == "wait") { for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } }
     else if (c == "page") { int n; q >> n; e.levels_ = e.store_.list(); e.page_ = Editor::Page(n); if (n == 5) e.goLevelPage(); frames(60); }
     else if (c == "imported") { for (int k = 0; k < 1200; k++) { { auto& i = e.import_.state(); std::lock_guard g(i.lock); if (!i.busy) break; } Sleep(50); } frames(60); }

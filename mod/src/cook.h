@@ -23,6 +23,8 @@ public:
   bool keepStart = false;
   bool level(const Level& l, bool play, const Vec2* from, Bytes& out, const std::string& mood = "level");
   /** A scene with only this thing in it, for adding it to the running level. */
+  /** The backdrop of a score screen, without the rest of it. Only for the editor's own pictures: no level can have one. */
+  bool backdrop(const std::string& scene, const std::string& name, Vec2 at, Bytes& out);
   bool piece(const Item& i, const std::string& name, Bytes& out);
   /** A scene with sky, light and picture effects, called name_sky and so on. */
   bool mood(const Mood& m, const std::string& name, Bytes& out);
@@ -44,6 +46,10 @@ public:
   /** Ropes that are tied to something at their other end. Alone, they are tied to a point of the air. */
   /** True for things only Murphy can work. */
   static bool forMurphy(const std::string& file);
+  /** True for the wheel he turns, along with what is linked to it. */
+  static bool wheel(const std::string& file);
+  /** True for a small creature in the scenery that does something when he touches it. */
+  static bool critter(const Value& example);
   bool digs(const std::string& ref) const { const Entry* q = catalog_.find(ref); return q && q->dig(); }
   static Vec2 digs(const Item& i);
   static bool rope(const std::string& file) { return file.find("chainrope_attach") != std::string::npos || file.find("/splitrope_drc_cut") != std::string::npos; }

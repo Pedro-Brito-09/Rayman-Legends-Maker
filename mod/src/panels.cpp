@@ -5,6 +5,7 @@
 #include "editor.h"
 #include "sign.h"
 #include "songs.h"
+#include "recaps.h"
 #include "themes.h"
 #include "version.h"
 
@@ -193,15 +194,16 @@ void Editor::inspectMotion(Item& i, float x, float& y, float w) {
 }
 void Editor::inspectLinks(Item& i, float x, float& y, float w) {
   const Value* ex = catalog_.example(i.ref); bool can = !i.ground && ex && Cook::peek(*ex, "44376f1b/Children") && !Cook::peek(*ex, "d6ae6b90/Length"), set = triggered(i.id); const Entry* kind = catalog_.find(i.ref); if (!can && !set && i.links.empty() && !(kind && (Cook::forMurphy(kind->file) || Cook::wakes(kind->file) >= 0 || Cook::alone(kind->file)))) return;
-  ui_.label("Links", x, y + 10, 15); if (can && ui_.button("lnk", {x + w - 110, y - 2, 110, 26}, tool_ == Tool::Link ? "Click a target" : "Link to...", tool_ == Tool::Link)) tool_ = tool_ == Tool::Link ? Tool::Select : Tool::Link; if (can && ui_.hover({x + w - 110, y - 2, 110, 26})) ui_.tip("Then click what this should set off: a trigger opens a door, starts a platform... (L)"); y += 30;
+  ui_.label("Links", x, y + 10, 15); if (can && ui_.button("lnk", {x + w - 110, y - 2, 110, 26}, tool_ == Tool::Link ? "Click a target" : "Link to...", tool_ == Tool::Link)) tool_ = tool_ == Tool::Link ? Tool::Select : Tool::Link; if (can && ui_.hover({x + w - 110, y - 2, 110, 26})) ui_.tip(kind && Cook::wheel(kind->file) ? "Then click what this should turn. A group turns as one, round its middle (L)" : "Then click what this should set off: a trigger opens a door, starts a platform... (L)"); y += 30;
   int gone = 0; for (int id : i.links) if (const Item* to = level_.find(id)) { ui_.labelFit(to->name, x + 8, y + 12, w - 90, 13, INK); if (ui_.button("un" + std::to_string(id), {x + w - 70, y, 70, 23}, "Remove")) gone = id; y += 26; }
   if (gone) std::erase(i.links, gone);
   if (can && i.links.empty() && kind && !Cook::alone(kind->file) && (kind->file.find("logicactor/trigger/") != std::string::npos || kind->file.find("/cameradetector") != std::string::npos)) { ui_.label("It sets nothing off yet", x + 8, y + 6, 12, 0xffa02818); y += 20; }
+  if (can && i.links.empty() && kind && Cook::wheel(kind->file)) { ui_.label("It turns nothing yet: link it to something", x + 8, y + 6, 12, 0xffa02818); y += 20; }
   if (kind) {
     if (const char* t = Cook::forMurphy(kind->file) ? level_.goals.murphy ? "Murphy works it: press his button near it" : "!Murphy is off in About level" : i.links.empty() ? Cook::alone(kind->file) : nullptr; t && (*t != '!' || !set || Cook::forMurphy(kind->file))) { ui_.label(*t == '!' ? t + 1 : t, x + 8, y + 6, 12, *t == '!' ? 0xffa02818 : 0xff7a5030); y += 20; }
     if (float r = Cook::wakes(kind->file); !set && r >= 0) { ui_.label(r > 0 ? "Starts when a player comes close," : "Starts when a player lands on it,", x + 8, y + 6, 12, 0xff7a5030); ui_.label("or when a trigger you link says so", x + 8, y + 21, 12, 0xff7a5030); y += 35; }
   }
-  for (auto& k : level_.items) if (std::find(k.links.begin(), k.links.end(), i.id) != k.links.end()) { ui_.labelFit("Set off by " + k.name, x + 8, y + 10, w - 8, 12, 0xff7a5030); y += 20; }
+  for (auto& k : level_.items) if (std::find(k.links.begin(), k.links.end(), i.id) != k.links.end()) { const Entry* by = catalog_.find(k.ref); ui_.labelFit((by && Cook::wheel(by->file) ? "Turned by " : "Set off by ") + k.name, x + 8, y + 10, w - 8, 12, 0xff7a5030); y += 20; }
   y += 6;
 }
 void Editor::inspectSettings(Item& i, float x, float& y, float w) {
@@ -240,7 +242,7 @@ void Editor::statusBar() {
 }
 
 void Editor::pages() {
-  static const int DEEP[] = {0, 2, 3, 1, 1, 1, 9, 1, 3, 3, 4, 4, 3, 1, 3, 1, 2, 5, 1, 2}; static_assert(std::size(DEEP) == size_t(Page::COUNT)); // None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes
+  static const int DEEP[] = {0, 2, 3, 1, 1, 1, 9, 1, 3, 3, 4, 4, 3, 1, 3, 1, 2, 5, 1, 2, 2}; static_assert(std::size(DEEP) == size_t(Page::COUNT)); // None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, Recap
   static Vec2 from; static float turned = -9; auto name = [](Page p) { return "page" + std::to_string(int(p)); };
   if (page_ != shownPage_) { // deeper pages come from the right, and going back turns that around
     int was = DEEP[int(shownPage_)], now = DEEP[int(page_)]; if (backwards_ && now == was) now--; backwards_ = false; bool pop = !was || !now || was == 9 || now == 9; ui_.noise(now == 9 ? Sound::Ask : !now ? Sound::PageOut : pop ? Sound::PageIn : Sound::Swipe, pop || now >= was ? 1.f : .85f); float way = pop ? 0 : now >= was ? 1.f : -1.f; from = page_ == Page::Mood ? Vec2{340, 0} : pop ? Vec2{0, now == 9 ? 0.f : 40.f} : Vec2{110 * way, 0};
@@ -257,7 +259,7 @@ void Editor::page(Rect r) {
   float W = ui_.w(); ui_.panel(r);
   if (page_ == Page::Levels) levelsPage(r); else if (page_ == Page::New) newPage(r); else if (page_ == Page::Mood) moodPage(r); else if (page_ == Page::Help) helpPage(r); else if (page_ == Page::Level) levelPage(r);
   else if (page_ == Page::Browse) browsePage(r); else if (page_ == Page::Details) detailsPage(r); else if (page_ == Page::Hidden) hiddenPage(r); else if (page_ == Page::Link) linkPage(r); else if (page_ == Page::Account) accountPage(r); else if (page_ == Page::Profile) profilePage(r); else if (page_ == Page::Preset) presetPage(r); else if (page_ == Page::Import) importPage(r);
-  else if (page_ == Page::Pause) pausePage(r); else if (page_ == Page::Settings) settingsPage(r); else if (page_ == Page::Rate) ratePage(r); else if (page_ == Page::Hello) helloPage(r); else if (page_ == Page::Changes) changesPage(r);
+  else if (page_ == Page::Pause) pausePage(r); else if (page_ == Page::Settings) settingsPage(r); else if (page_ == Page::Rate) ratePage(r); else if (page_ == Page::Hello) helloPage(r); else if (page_ == Page::Changes) changesPage(r); else if (page_ == Page::Recap) recapPage(r);
   else if (page_ == Page::Confirm) {
     if (other_) {
       ui_.labelFit(confirmText_, W / 2, 300, r.w - 60, 18, INK, .5f); float x = W / 2 - 266;
@@ -302,12 +304,25 @@ void Editor::newPage(Rect r) {
   ui_.label("Look (you can change everything later)", x, r.y + 126, 15);
   if (picturesMissing()) { if (ui_.button("pics", {r.x + r.w - 50 - 150, r.y + 109, 150, 28}, "Show pictures")) wantPictures_ = true; if (ui_.hover({r.x + r.w - 200, r.y + 109, 150, 28})) ui_.tip("Photographs the looks in your own game. Takes up to four minutes, once"); }
   for (int k = 0; k < int(std::size(THEMES)); k++) {
-    Rect q{x + float(k % 3) * (w / 3), r.y + 146 + float(k / 3) * 88, w / 3 - 10, 78}; bool over = ui_.hover(q), on = theme_ == k; float lit = ui_.glow("th" + std::to_string(k), over || on); ui_.grow(q, 1 + .045f * lit); gfx_.fill({(q.x - 3) * ui_.s, (q.y - 3) * ui_.s, (q.w + 6) * ui_.s, (q.h + 6) * ui_.s}, on ? 0xffe2742a : over ? GOLD : 0xff7a4d22); gfx_.fill({q.x * ui_.s, q.y * ui_.s, q.w * ui_.s, q.h * ui_.s}, THEMES[k].sky);
-    if (auto* t = lookPicture(k)) { float cut = t->w * q.h / q.w; gfx_.image(*t, {q.x * ui_.s, q.y * ui_.s, q.w * ui_.s, q.h * ui_.s}, {0, (t->h - cut) / 2, t->w, cut}); }
-    gfx_.fill({q.x * ui_.s, (q.y + 52) * ui_.s, q.w * ui_.s, 26 * ui_.s}, 0xb014233c); ui_.label(THEMES[k].name, q.x + q.w / 2, q.y + 65, 15, WHITE, .5f); gfx_.pop(); if (over && ui_.in.pressed) theme_ = k;
+    Rect q{x + float(k % 3) * (w / 3), r.y + 146 + float(k / 3) * 88, w / 3 - 10, 78}; if (tile("th" + std::to_string(k), q, THEMES[k].name, THEMES[k].sky, lookPicture(k), theme_ == k)) theme_ = k;
   }
   if (ui_.button("create", {r.x + r.w / 2 - 170, r.y + r.h - 66, 160, 38}, "Create", true)) { auto go = [this] { newLevel(theme_, newName_); }; if (stage_->state() == Stage::Editing && dirty_) { confirmText_ = "Leave the open level without saving it?"; confirm_ = go; page_ = Page::Confirm; } else go(); return; }
   if (ui_.button("cancel", {r.x + r.w / 2 + 10, r.y + r.h - 66, 160, 38}, "Cancel")) page_ = Page::Levels;
+}
+bool Editor::tile(const std::string& id, Rect q, const char* name, uint32_t colour, const Texture* t, bool on) {
+  bool over = ui_.hover(q); float lit = ui_.glow(id, over || on); const Rect in = q; ui_.grow(q, 1 + .045f * lit); auto fill = [&](Rect b, uint32_t c) { gfx_.fill({b.x * ui_.s, b.y * ui_.s, b.w * ui_.s, b.h * ui_.s}, c); };
+  fill({in.x - 3, in.y - 3, in.w + 6, in.h + 6}, on ? 0xffe2742a : over ? GOLD : 0xff7a4d22); fill(in, colour);
+  const bool small = in.w < 150; const float bar = small ? 22 : 26, ph = small ? in.h - bar : in.h; // on a small one the name stands below the picture
+  if (t) { const float k = std::min(t->w / in.w, t->h / ph), cw = in.w * k, ch = ph * k; gfx_.image(*t, {in.x * ui_.s, in.y * ui_.s, in.w * ui_.s, ph * ui_.s}, {(t->w - cw) / 2, (t->h - ch) / 2, cw, ch}); }
+  fill({in.x, in.y + in.h - bar, in.w, bar}, small ? 0xff14233c : 0xb014233c); ui_.label(name, in.x + in.w / 2, in.y + in.h - bar / 2, small ? 13 : 15, WHITE, .5f); gfx_.pop(); return over && ui_.in.pressed;
+}
+void Editor::recapPage(Rect r) {
+  const float x = r.x + 40, step = (r.w - 80 + 10) / 6; float y = r.y + 70; ui_.label("Behind the score screen", r.x + r.w / 2, r.y + 40, 22, INK, .5f); int at = 0;
+  if (recapsMissing()) { const Rect b{r.x + r.w - 40 - 130, r.y + 28, 130, 28}; if (ui_.button("recappics", b, "Show pictures")) wantRecaps_ = true; if (ui_.hover(b)) ui_.tip("Photographs them in your own game. Takes less than a minute, once"); }
+  auto put = [&](const char* id, const char* name, const Texture* t) { Rect q{x + float(at % 6) * step, y + float(at / 6) * 94, step - 10, 84}; at++; if (tile("rc" + std::string(id), q, name, *id ? 0xff2c4468 : 0xff05070a, t, level_.recap == id) && level_.recap != id) { level_.recap = id; ui_.noise(Sound::Place); } };
+  auto part = [&](const char* t) { if (at) y += float((at + 5) / 6) * 94; at = 0; ui_.label(t, x, y + 10, 15, 0xff7a5030); y += 24; };
+  part("Rayman Legends"); put("", "Plain dark", nullptr); bool old = false; for (int k = 0; k < int(std::size(RECAPS)); k++) { if (RECAPS[k].origins && !old) old = true, part("Back to Origins"); put(RECAPS[k].id, RECAPS[k].name, recapPicture(k)); }
+  if (ui_.button("recapdone", {r.x + r.w / 2 - 70, r.y + r.h - 56, 140, 34}, "Done", true)) page_ = Page::Level;
 }
 void Editor::moodPage(Rect r) {
   float x = r.x + 22, w = r.w - 50; Mood& m = level_.mood; ui_.label("Mood", r.x + r.w / 2, r.y + 34, 20, INK, .5f);
@@ -350,13 +365,15 @@ void Editor::levelPage(Rect r) {
   ui_.label("Difficulty", x, y + 12, 15); if (int k = skulls("lhard", x + 110, y + 12, 24, level_.hard)) level_.hard = level_.hard == k ? 0 : k; ui_.label(level_.hard ? "Your guess, until a few players have voted" : "How hard is it? Players who finish it vote later", x + 256, y + 12, 14, 0xff7a5030); y += 36;
   Goals& g = level_.goals; ui_.label("Lums for", x, y + 12, 15); float at = x + 110; int* cup[] = {&g.bronze, &g.silver, &g.gold}; static constexpr const char* CUPS[] = {"bronze", "silver", "gold"};
   for (int k = 0; k < 3; k++) { ui_.label(CUPS[k], at, y + 12, 14, 0xff7a5030); float v = float(*cup[k]); if (ui_.number(std::string("cup") + CUPS[k], {at + 50, y, 66, 24}, v, 5, float(k + 1), 99997.f + float(k), "%.0f")) { *cup[k] = int(std::lround(v)); if (k == 2 && g.silver >= g.gold) { g.silver = std::max(2, g.gold / 2); g.bronze = g.gold / 4; } if (k == 1 && g.bronze >= g.silver) g.bronze = g.silver / 2; g.tidy(); } if (ui_.hover({at, y, 116, 24})) ui_.tip("How many lums this cup takes on the score screen"); at += 134; }
-  if (g.cups() && ui_.button("cupsback", {at, y, 90, 24}, "Normal")) { Goals was = g; g = Goals{}; g.teensies = was.teensies; g.murphy = was.murphy; } y += 34;
+  if (g.cups() && ui_.button("cupsback", {at, y, 90, 24}, "Normal")) { Goals was = g; g = Goals{}; g.teensies = was.teensies; g.murphy = was.murphy; g.critters = was.critters; } y += 34;
   ui_.label("Teensies", x, y + 12, 15); at = x + 110; static constexpr struct { int room; const char *text, *tip; } ROOMS[] = {{10, "Out of 10", "The big counter, like in most levels of the game"}, {3, "Out of 3", "The small counter, like in the short levels of the game"}, {0, "None", "No Teensy counter at all, also not in the pause menu"}};
   for (auto& o : ROOMS) { if (ui_.button("room" + std::to_string(o.room), {at, y, 100, 24}, o.text, g.teensies == o.room)) roomFor(o.room); if (ui_.hover({at, y, 100, 24})) ui_.tip(o.tip); at += 108; }
   { float v = float(g.teensies); ui_.label("or", at + 2, y + 12, 14, 0xff7a5030); if (ui_.number("roomown", {at + 24, y, 60, 24}, v, .1f, 0, 999, "%.0f")) roomFor(int(std::lround(v))); if (ui_.hover({at, y, 84, 24})) ui_.tip("Any other number. Then a Teensy with the count shows instead of the game's counter"); at += 92; }
   const int cages = teensies(), fit = g.teensies; ui_.label(!fit ? cages ? std::to_string(cages) + " placed, not counted" : "" : !cages ? "None placed yet" : cages > fit ? std::to_string(cages) + " placed, more than fit" : std::to_string(cages) + " placed", at + 6, y + 12, 14, fit && cages > fit ? 0xffa02818 : 0xff7a5030); y += 34;
+  { const Recap* k = recapOf(level_.recap.c_str()); ui_.label("Score screen", x, y + 12, 15); const Rect b{x + 110, y, 208, 24}; if (ui_.button("recap", b, k ? std::string(k->name) + (k->origins ? " (Origins)" : "") : "Plain dark", k != nullptr)) page_ = Page::Recap; if (ui_.hover(b)) ui_.tip("What players see behind their lums and cups at the end"); y += 34; }
   if (const bool was = g.murphy; ui_.checkbox("murphy", {x, y, 330, 24}, "Murphy helps with objects he can work", g.murphy), was != g.murphy) doubts_ = doubts(); if (ui_.hover({x, y, 330, 24})) ui_.tip("He comes when a player is near one. When off, those objects do nothing");
-  ui_.checkbox("remix", {x + 350, y, 220, 24}, "Others can remix this", level_.remix); if (ui_.hover({x + 350, y, 220, 24})) ui_.tip("Once shared, anyone can open a copy in their editor. When off, they can only play it. Counts from the next time you share"); y += 32;
+  if (g.murphy) { y += 28; ui_.checkbox("critters", {x + 20, y, 310, 24}, "He plays with small creatures too", g.critters); if (ui_.hover({x + 20, y, 310, 24})) ui_.tip("Rats, spiders, bats, owls and the like. His button makes them react. It is only for show"); y -= 28; }
+  ui_.checkbox("remix", {x + 350, y, 220, 24}, "Others can remix this", level_.remix); if (ui_.hover({x + 350, y, 220, 24})) ui_.tip("Once shared, anyone can open a copy in their editor. When off, they can only play it. Counts from the next time you share"); y += g.murphy ? 60 : 32;
   int ground = 0, objects = 0, moving = 0, links = 0, locked = 0; for (auto& i : level_.items) { (i.ground ? ground : objects)++; moving += i.motion.kind != 0; links += int(i.links.size()); locked += i.locked; }
   char t[160]; snprintf(t, 160, "%d ground pieces, %d objects, %d moving, %d links", ground, objects, moving, links); ui_.label(t, x, y + 16, 15); y += 40;
   ui_.label("Check-up", x, y + 10, 17); y += 30; auto p = problems(); if (p.empty()) ui_.label(level_.proven() ? "Ready to share. You finished it in " + clock(level_.time) : "Ready to play. Finish it from the start (F5) and you can share it", x + 10, y + 10, 15, level_.proven() ? 0xff287a30 : 0xff1c4a90), y += 26; for (auto& q : p) { ui_.label(q, x + 10, y + 10, 15, 0xffa02818); y += 24; }

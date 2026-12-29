@@ -36,6 +36,8 @@ O	Platforms	Falling cloud	world/music_retro/level/mu_b5/subscene/mu_b5_doublesna
 O	Platforms	Breaking ground, small	world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#0	world/common/platform/rocks_roots/breakableground/components/breakableground_2m_1s_shake2.tpl	21	0	9.5
 O	Platforms	Breaking ground, large	world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#165	world/common/platform/rocks_roots/breakableground/components/breakableground_4m_1s_shake2.tpl	21	0	9.5
 O	Platforms	Sliding platform	world/challenge/drc/drc_run/brick/medium/subscene/ld/brick_medium_105_ld.isc#6/0	world/landofthedead/common/platform/slidingplatform/components/slidingplatformhorizontal_horizontal.tpl	83	0	0.75
+O	Platforms	Wagon	world/challenge/drc/drc_run/brick/easy/subscene/ld/brick_small_002_ld.isc#4/0	world/landofthedead/deadjail/commun/platform/wagon/components/wagon_horizontal.tpl	45	0	1
+O	Platforms	Murphy's wheel	world/ocean/level/oc_rl_4_lab_am/subscene/ld/oc_rl_4_lab_page1_ld.isc#17	world/common/logicactor/gyroscope/components/gyrocontroller.tpl	56	0	2.2
 O	Platforms	Rising platform	world/challenge/drc/drc_run/brick/medium/subscene/ld/brick_small_004_ld.isc#3/0	world/landofthedead/common/platform/slidingplatform/components/slidingplatformvertical_vertical.tpl	182	0	1
 O	Platforms	Da Vinci platform	world/mountain_retro/level/cages/subscene/mo_soufflemortel_ld.isc#2	world/mountain/common/platform/davinciplatform/components/davinciplatform.tpl	31	0	1
 O	Platforms	Pontoon	world/challenge/musical/ocean/subscene/musical_4_gloogloo_ld.isc#275	world/ocean/common/breakable/pontoon/pontoon.tpl	30	0	1
@@ -827,7 +829,6 @@ O		room	world/home/level/jungle_retro/subscene/jungle_retro_ld.isc#5	world/home/
 O		all powers default	world/challenge/run/challengerun/challenge_run_main.isc#0	world/common/logicactor/map_setting/components/all_powers_default.tpl	57	0	1
 O		fx swampleafbezierfrieze 01	world/music/level/mu_rl_4_goinguppursuit_inv/page/subscene/graph/mu_rl_4_goinguppursuit_page1_inv_graph.isc#37/3	world/common/fx/lifeelements/swamp/fx_swampleafbezierfrieze_01.tpl	57	0	1
 O		musicaljacquouille arm 02	world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_ld.isc#304/0	world/common/enemy/jacquouille/musicaljacquouille/components/musicaljacquouille_arm_02.tpl	57	0	1
-O		gyrocontroller	world/ocean/level/oc_rl_4_lab_am/subscene/ld/oc_rl_4_lab_page1_ld.isc#17	world/common/logicactor/gyroscope/components/gyrocontroller.tpl	56	0	2.2
 O		triggerbusreverb ocean small cave	world/ocean_retro/level/oc_chest_b/subscene/oc_chest_b_sound.isc#4	sound/common/mix/ocean_retro/triggerbusreverb_ocean_small_cave.tpl	56	0	6.2
 O		bulb anemonetree	world/ocean_retro/level/oc_chest_b/subscene/oc_chest_b_ld.isc#64	world/ocean/common/enemy/anemonetree/components/bulb_anemonetree.tpl	56	0	1
 O		bulb trap leaves	world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#15	world/jungle/common/enemy/bulb_trap/components/bulb_trap_leaves.tpl	55	0	2
@@ -910,7 +911,6 @@ O		dragondeathzone trigger activate	world/mountain/level/mo_rl_3_hellgate/page/s
 O		pagedoorz noreturn	world/ocean/level/oc_rl_4_lab_inv/subscene/ld/oc_rl_4_lab_page1_inv_ld.isc#11	world/common/pagesystem/page/pagedoorz/components/pagedoorz_noreturn.tpl	45	0	1
 O		fxlavarootsplashinlava	world/mountain/level/pal/subscene/ld/mo_rl_pal_drc_tomahawklaunch_ld_am.isc#16	world/common/fx/lavaroot/fxlavarootsplashinlava.tpl	45	0	1
 O		mo rl2 twn backcubes	world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_4_ld.isc#10/2	world/mountain/level/mo_rl_2_mazecube/actor/tweening/mo_rl2_twn_backcubes.tpl	45	0	1
-O		wagon horizontal	world/challenge/drc/drc_run/brick/easy/subscene/ld/brick_small_002_ld.isc#4/0	world/landofthedead/deadjail/commun/platform/wagon/components/wagon_horizontal.tpl	45	0	1
 O		fx feather playground 01	world/jungle/level/ju_rl_4_babeltower/page/subscene/graph/ju_rl_4_babeltower_page3_graph.isc#1	world/common/fx/lifeelements/babel/fx_feather_playground_01.tpl	45	0	1
 O		blowfish squashable	world/ocean_retro/level/cages/subscene/oc_pm_ld.isc#0	world/ocean/common/enemy/blowfish/components/blowfish_squashable.tpl	45	0	1
 O		bossp climb stand scream	world/jungle_retro/level/ju_bosspursuit/subscene/bossplant_ld.isc#104	world/jungle/common/enemy/bossplant/components/bossp_climb_stand_scream.tpl	45	0	1

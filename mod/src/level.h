@@ -53,6 +53,7 @@ struct Mood {
 struct Goals {
   int bronze = 150, silver = 300, gold = 600, teensies = 10;
   bool murphy = true; // whether he comes to help when there is something he can work
+  bool critters = false; // whether he plays with the small creatures too
   /** Keeps every cup above the one before it. */
   void tidy() { bronze = std::clamp(bronze, 1, 99997); silver = std::clamp(silver, bronze + 1, 99998); gold = std::clamp(gold, silver + 1, 99999); teensies = std::clamp(teensies, 0, 999); }
   bool framed() const { return teensies == 3 || teensies == 10; }
@@ -67,6 +68,7 @@ struct Level {
   Goals goals;
   bool remix = false;            // others may open it in their editor once it is shared
   std::string music;             // a song's id, or empty
+  std::string recap;             // what is behind the score screen: an id of recaps.h, or empty for the dark one
   std::string cleared;           // the fingerprint its author last finished it with, from the start
   float time = 0;                // how long that took, in seconds
   std::vector<Item> items;

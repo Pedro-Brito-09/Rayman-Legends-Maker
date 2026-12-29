@@ -26,7 +26,7 @@ public:
 private:
   enum class Tool { Select, Draw, Place, Link };
   struct Run { std::string name; Replay run; };
-  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, COUNT };
+  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, Recap, COUNT };
   enum class Drag { None, Pan, Move, Box, Point, Turn, Size, Path, Chain, Rect, Resize, Orbit, Depth, Whole };
   /** Which handles the selection has. Usual: the small ones for turning and resizing on its frame. The others: big ones for one job, also for several objects at once and for ground. */
   enum class Grips { Usual, Move, Turn, Size };
@@ -260,6 +260,9 @@ private:
   void fetchTimes(const std::string& id, int tell = 0);
   void openDetails(const Value& l);
   void leaderboard(Rect r);
+  static constexpr int NEWEST_VERSION = -1, ALL_VERSIONS = -2; int version_ = NEWEST_VERSION; // the version of the level whose times the leaderboards show
+  int newestVersion() const;
+  int pickVersion(float x, float y); // the buttons to change it; gives the one to show, or ALL_VERSIONS
   // rival.cpp
   struct Rival { std::string who, name; List list = Fastest; bool operator==(const Rival& o) const { return who == o.who && list == o.list; } };
   struct Racing { std::string name; uint32_t ms; }; // name: empty for the player's own
@@ -320,6 +323,13 @@ private:
   void shootLook(IDirect3DDevice9* dev);
   std::wstring lookFile(int theme) const;
   const Texture* lookPicture(int theme);
+  void recapPage(Rect r);
+  void shootRecap(IDirect3DDevice9* dev);
+  const Texture* recapPicture(int n);
+  std::wstring recapFile(int n) const;
+  bool recapsMissing();
+  /** A choice with a picture, or a colour while there is none. True when it is clicked. */
+  bool tile(const std::string& id, Rect q, const char* name, uint32_t colour, const Texture* picture, bool on);
   bool picturesMissing();                  // of the objects or of the looks
   void stopPictures(bool keep);
   void newPage(Rect r);
@@ -378,7 +388,7 @@ private:
   Page shownPage_ = Page::None;
   std::vector<std::string> problems_; float checked_ = 0;
   std::vector<Store::Entry> levels_;
-  Pictures pictures_; bool wantPictures_ = false, shooting_ = false; Level studio_; std::vector<std::pair<int, std::string>> shots_; DWORD cameAt_ = 0; bridge::Camera camWas_; size_t shot_n_ = 0, shotsOnce_ = 0; DWORD shotAt_ = 0; int shotFrames_ = 0, shotStep_ = 0; bool shootObjects_ = false; int look_n_ = 0, looksThere_ = -1; DWORD lookSince_ = 0;
+  Pictures pictures_; bool wantPictures_ = false, wantRecaps_ = false, shooting_ = false; Level studio_; std::vector<std::pair<int, std::string>> shots_; DWORD cameAt_ = 0; bridge::Camera camWas_; size_t shot_n_ = 0, shotsOnce_ = 0; DWORD shotAt_ = 0; int shotFrames_ = 0, shotStep_ = 0; bool shootObjects_ = false, wantLooks_ = true; int look_n_ = 0, looksThere_ = -1, recap_n_ = 0, recapsThere_ = -1; bool backdrop_ = false; DWORD lookSince_ = 0;
   Online online_;
   std::string server_, find_, listNote_; Value listed_, detail_, times_; std::string timesOf_, timesNote_; int timesAsk_ = 0; bool tools_ = false; int visitRev_ = 0; Photos photos_; Dropper dropper_; bool sharing_ = false; bool moderator_ = false; int sort_ = 0, sortWas_ = 0, listPage_ = 0, listAsk_ = 0; float listWait_ = -1;
   std::string who_, accountOf_, maker_; bool accounts_ = false, synced_ = false; // the linked Discord name, for the server in `accountOf_`; whether that server has accounts

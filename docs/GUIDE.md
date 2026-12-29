@@ -32,7 +32,9 @@ Once you open the editor, the game stops saving until you start it again, so tes
 - **Music trigger:** plays another song when a player gets in, or stops the music. **Sound zone** plays rain, wind and other sounds of the game around the players.
 - **Links:** place a trigger from Logic, select it, press L and click what it should set off.
 - **Secret rooms:** put a wall from **Walls behind** or scenery over the room and bring it to the front. Place **Hide when close** (in Logic), press L and click each object that covers the room. It fades away while a player is inside and comes back when they leave. To keep it open, choose **Hides for good**.
-- **Murphy:** objects he can move, cut or tickle need nothing else. When a player is near one, Murphy comes; press the Murphy button and he does it. To keep him out of a level, turn him off in **About level**.
+- **Murphy:** objects he can move, cut or tickle need nothing else. When a player is near one, Murphy comes; press the Murphy button and he does it. To keep him out of a level, turn him off in **About level**. There you can also let him play with small creatures, like rats and spiders; that is off by default.
+- **Wagon** (in Platforms): Murphy pushes it along. **How far it goes** sets where it stops.
+- **Murphy's wheel** (in Platforms): link it to what it should turn. A group turns as one, round its middle; a single object turns round its own. The wheel's settings say how far it turns each way.
 - **Dress it up:** select ground and press this to grow fitting plants or props on top of it. **Another try** rolls again, **Clear** takes them away.
 - **Several objects at once:** drag a box around them. H mirrors them as one, Q and E turn them, + and - resize them. **K** selects everything of the same kind.
 - **Locked objects:** tick **Locked** on an object, and clicks go past it. Hold **X** to see and click locked ones anyway. They still cannot be moved or deleted until you untick **Locked**; **About level** can unlock them all at once.
@@ -72,6 +74,8 @@ That right belongs to the secret `id` in `LevelEditor\settings.json`, so keep th
 
 When you share, the game takes a screenshot of the view behind the **About level** page, without the editor's panels. Move the view first to choose it; sharing again replaces it. To change only the picture, press **Retake picture** on the page of your level (**More**) or in **About level**, move the view and press **Take picture**. A level without a screenshot shows a small picture of its busiest spot, drawn on your PC with your palette pictures. If you see dots in place of objects, open a level and press **Show pictures** on the left once.
 
+Both need a level server. The mod uses https://rayman-legends-editor.duckdns.org; players cannot change it in the game. To try another one, close the game and set `"server"` in `LevelEditor\settings.json`. To move everyone, change the address in `mod/src/browse.cpp` and hand out a new version.
+
 ## Difficulty
 
 Levels have one to five skulls, the ones the game uses itself.
@@ -81,6 +85,19 @@ Levels have one to five skulls, the ones the game uses itself.
 - **What is shown:** the maker's guess until 3 players voted, then the average of the votes. A level without a guess shows the votes from the first one on.
 - **Finding levels:** the skull button above the list shows only levels of one difficulty. Click it again for the next.
 - **Moderators** see a **Lock** button there. It keeps the difficulty as it is; clicking a skull sets another one and locks that. Votes are still counted meanwhile, and decide again after **Unlock**.
+
+## Moderators
+
+A level disappears for everyone once 3 different addresses reported it, until a moderator looks. To make yourself a moderator:
+
+1. In the game open **Levels > Online** and click your name at the bottom, then **Account**. Your maker code is there.
+2. Run `powershell -ExecutionPolicy Bypass -File tools\vps.ps1 -Vps <address> -Key <key file> moderator` and type the code, or run `levels moderator <code>` on the VPS itself. The same command again undoes it. (On a PC: `node relay/server.mjs moderator <code>`, then restart the server.)
+
+You then get a **Reports** tab, and more buttons under **More**: *It is fine* (clears the reports and shows the level again), *Hide for everyone*, *Block maker* (all their levels disappear and they cannot share or report) and *Remove for ever*.
+
+- A blocked maker stays blocked with that Discord account, but could make another one. On a server without accounts, deleting the mod's `settings.json` is enough.
+- If the server runs behind a proxy, set `"trustProxy": true` in its settings. Otherwise all reports seem to come from one address and nothing is hidden by itself. Without a proxy leave it out, or anyone can fake their address.
+- `"hideAfter": 5` in the settings changes the 3.
 
 ## Accounts
 
@@ -100,7 +117,7 @@ Name and picture are taken from Discord when you link. After changing them there
 - **All Teensies**: the best times of runs in which every Teensy of the level was freed. Nobody gets on it in a level without Teensies.
 - **Most lums**: who finished with the most lums. Between equals the faster one is first. When several play together, their lums are added up.
 
-One run can count on all three, and each keeps your own best. Finish a level from the browser, from its start, and your best time goes there if your Discord account is linked. A maker's own run counts too. Times never reset. When a maker changes the objects in a level it gets a new version, and every time shows on which one it was set (v1, v2, ...).
+One run can count on all three, and each keeps your own best. Finish a level from the browser, from its start, and your best time goes there if your Discord account is linked. A maker's own run counts too. Times never reset. When a maker changes the objects in a level it gets a new version, and every time shows on which one it was set (v1, v2, ...). The leaderboards then show the times on the newest version; the arrows next to the lists go to older versions, or to all of them together. Each list keeps one run for each player, their best on any version, so someone whose best was on version 1 shows there until they beat it.
 
 When a moderator takes a time off, the player starts over on that level: any other time counts again, also a slower one. The same time never comes back. That takes them off the other two lists as well; **Take off** on **All Teensies** or **Most lums** only takes them off that one.
 
@@ -110,7 +127,7 @@ The game measures the times itself, so someone who changes the mod can send a fa
 
 When you finish a level from its start, the mod keeps a recording of your best run on each of the three leaderboards: where every player was, how they moved and what they wore, 60 times a second. Play the level again and that run plays along as a ghost: see-through, silent, and in nobody's way. **Restart level** in the pause menu starts the ghost and the clock over with you; going back to a checkpoint does not.
 
-An online level begins with **3, 2, 1, GO**, when you join and when you restart it. Until GO everybody stands at the start and only the pause menu works; then the clock, the recording and the ghosts start together. When you try your own level from the editor there is no countdown, but the clock also waits until you have landed. Runs from before version 1.9.10 began a moment after the player could move, so those ghosts have a small lead.
+An online level begins with a quick **3, 2, 1, GO** (one second in all), when you join and when you restart it. Until GO everybody stands at the start and only the pause menu works; then the clock, the recording and the ghosts start together. When you try your own level from the editor there is no countdown, but the clock also waits until you have landed. Runs from before version 1.9.10 began a moment after the player could move, so those ghosts have a small lead.
 
 **More** on a level has a **Ghost** button that says who runs along whenever you press **Play**: nobody, your best, or the fastest. **Race** next to a time picks that run for one go, on any of the three leaderboards. At the end you see how much faster or slower you were.
 
@@ -136,6 +153,58 @@ If your Discord account is linked, your best runs go online, where anyone can ra
 
 Your own runs are in `LevelEditor\ghosts`. When a level gets a new version its old ghosts stay, so one may run through ground that was moved since.
 
+## The level server
+
+To put it online for everyone, with screenshots in Discord, see [SERVER.md](SERVER.md).
+
+The server stands between players and Roblox, so the Roblox key never leaves it. It needs Node.js and nothing else.
+
+To try it on this PC, with levels kept as files in `relay/data`:
+
+    npm run server
+
+To keep levels in your Roblox experience:
+
+1. At https://create.roblox.com/dashboard/credentials make an API key for your experience, with the data store permission to read, create, update and delete **objects/entries**.
+2. Copy `relay/settings.example.json` to `relay/settings.json`. Put the key in `key` and the experience's universe ID in `universe`. Do not share this file.
+3. Run `node relay/server.mjs check`. It writes, reads and deletes one test entry.
+4. Run `npm run server`.
+
+By default only this PC can reach the server. For other players it has to run on a computer that is always on, behind an HTTPS address. Set `"trustProxy": true` if a proxy in front of it adds `X-Forwarded-For`. Run only one server per datastore: it keeps the list of levels in memory.
+
 ## Remove the mod
 
 Delete `dinput8.dll` and `LevelEditor` from the game's folder, and `cache\itf_cooked\pc\world\leveleditor`. Copy `LevelEditor\levels` first if you want to keep your levels.
+
+### How it saves space and requests
+
+Levels and the list are packed before they are stored (`relay/pack.mjs`): levels to about 1/17 of their size or less. Places are kept to the millimetre. The list is stored in pieces of 500 levels, as in Prism's database, and only pieces that changed are written.
+
+| What happens | Roblox requests |
+|---|---|
+| Server starts | 1, plus 1 for every 500 levels |
+| Browse, search, sort | 0 |
+| Look at a profile | 0 to 2 the first time, then 0 while the server remembers it |
+| Link Discord for the first time | 4 at most |
+| Look at a level's leaderboard | 1 the first time, then 0 while the server remembers it |
+| Open a level | 1 the first time, then 0 while the server remembers it |
+| Set a new best time with its run | 1 for the run; the time goes with the leaderboard and the account |
+| Set a new best with all Teensies or most lums | 1 for its run, if it is not the best time too; the rest goes with the leaderboard |
+| Race a ghost | 1 the first time, then 0 while the server remembers it |
+| Share a new level | 3 |
+| Update or remove a level | 2 |
+| Report a level, or lock its difficulty | 1 |
+| Plays, likes and difficulty votes | together, at most 1 a minute for every 500 levels |
+| Keep a vote with the player who gave it | at most 1 a minute for each player |
+
+A run is squeezed to 5 to 10 KB for a minute of play (`mod/src/replay.cpp`), and a player has one to three for each level they finished: one for each different run that is their best on a leaderboard. It is the biggest object stored after the levels themselves.
+
+No image is stored in Roblox. The list holds which objects stand where for the drawn picture (`relay/look.mjs`, about 28 characters) and the number of the screenshot's Discord message (about 10). The server remembers recently seen screenshots; only others are fetched from Discord, with 2 requests each. Profile pictures (128 by 128, a few KB) are kept in the same Discord channel; an account holds only the number of that message. A new picture replaces the old one.
+
+Never change `relay/typical.json`, or the order of `relay/refs.txt` and `relay/looks.tsv`: stored levels can only be opened with them. A test guards this.
+
+## Give the mod to others
+
+`npm run package` builds the mod and writes `dist/rayman-legends-level-editor-<version>.zip` with `dinput8.dll` and a read-me. It stops if folder names of this PC or a key from `relay/settings.json` are in the file. Raise the number in `mod/src/version.h` first for every version you hand out. It works with the current Steam version of the game only; with another one the mod says so and stays off. Never add `LevelEditor` to the zip: its `settings.json` holds your account and `pictures.png` the game's art.
+
+It also writes `dist/Rayman-Legends-Maker-Setup.exe`, the installer. That one holds no copy of the mod: it finds the game through Steam or Ubisoft Connect, takes the newest release from GitHub, compares it with the fingerprint GitHub gives and puts `dinput8.dll` into the game. A release needs the tag `v<version>` and both files; as soon as it is public, every mod out there from 1.9.9 on takes it. `node installer/test.mjs` tries it all against a pretend GitHub.

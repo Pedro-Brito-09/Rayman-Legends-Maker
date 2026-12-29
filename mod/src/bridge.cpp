@@ -1,4 +1,5 @@
 #include "bridge.h"
+#include <atomic>
 #include <windows.h>
 #include <algorithm>
 #include <cmath>
@@ -63,21 +64,27 @@ void*(__fastcall* friezeDelete)(void*, int, unsigned);
 void* __fastcall onFriezeDelete(void* f, int edx, unsigned a) { live.erase(f); return friezeDelete(f, edx, a); }
 
 bool readable(const void* p, size_t n) { MEMORY_BASIC_INFORMATION m; auto a = reinterpret_cast<uintptr_t>(p); return a > 0xffff && !(a & 3) && VirtualQuery(p, &m, sizeof m) && m.State == MEM_COMMIT && !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) && a + n <= reinterpret_cast<uintptr_t>(m.BaseAddress) + m.RegionSize; }
+constexpr uint32_t HOLDER = 0xdbc740, HELD[3][2] = {{0x5c, 0x18}, {0x70, 0x1c}, {0x98, 0xc}}; // each: where the count is (the list follows it), and the size of an entry
+std::set<std::pair<void*, void*>> stale; // a holder and what we took away from it: the game soon uses that memory for something else
+/** Part of an object of the level itself. Nothing that a holder brought along has such a name. */
+bool oursByName(void* o) { auto q = field<const char*>(o, OBJ_NAME); return q && readable(reinterpret_cast<void*>(uintptr_t(q) & ~3u), 8) && !strncmp(q, "le_", 3) && !strstr(q, "_spawned"); }
 /** One kind of part (the exit door has it) keeps the objects it brought along by address and lets go of them when it sleeps. Some are destroyed by then, their memory perhaps used for something else, and calling those crashes the game at random. */
 void forgetLost(void* a) {
-  constexpr uint32_t HOLDER = 0xdbc740, LISTS[3][2] = {{0x5c, 0x18}, {0x70, 0x1c}, {0x98, 0xc}}, DEAD = 0xd35c94;
+  constexpr uint32_t DEAD = 0xd35c94;
   auto nt = reinterpret_cast<IMAGE_NT_HEADERS*>(exe() + reinterpret_cast<IMAGE_DOS_HEADER*>(exe())->e_lfanew); auto part = IMAGE_FIRST_SECTION(nt); // the second holds the tables. Other mods may add some of theirs behind the last of the game's five
   const uint32_t more = BASE + nt->OptionalHeader.SizeOfImage, DATA = BASE + part[1].VirtualAddress, DATA_END = DATA + part[1].SizeOfRawData, END = BASE + ((part[4].VirtualAddress + part[4].Misc.VirtualSize + 0xfff) & ~0xfffu);
   for (uint32_t k = 0; k < field<uint32_t>(a, PART_COUNT); k++) {
     void* c = field<void**>(a, PART_LIST)[k]; if (!c || field<void*>(c, 0) != at<void*>(HOLDER)) continue;
-    for (auto& [count, size] : LISTS) for (uint32_t i = 0, n = field<uint32_t>(c, count); n <= 1000 && i < n; i++) {
+    for (auto& [count, size] : HELD) for (uint32_t i = 0, n = field<uint32_t>(c, count); n <= 1000 && i < n; i++) {
       auto* list = field<uint8_t*>(c, count + 4); if (!list) break; void*& h = field<void*>(list, i * size); if (!h) continue;
+      if (stale.count({c, h})) { h = nullptr; continue; }
       uint32_t t = readable(h, 0x100) ? field<uint32_t>(h, 0) - uint32_t(uintptr_t(exe())) + BASE : 0; bool object = t == place(0xd3e130) || t == place(0xd99230) || t == place(FRIEZE_DELETE_SLOT);
 #ifdef EDITOR_TEST
       static std::map<uint32_t, int> seen; if (++seen[t ^ count] == 1) logf("HELD %x list %x by %s", t, count, field<const char*>(a, OBJ_NAME));
 #endif
-      if (count == 0x70 ? !object : t < DATA || (t >= DATA_END && (t < END || t >= more)) || t == place(DEAD) || (t & 3)) h = nullptr;
+      if (count == 0x70 ? !object : t < DATA || (t >= DATA_END && (t < END || t >= more)) || t == place(DEAD) || (t & 3)) h = nullptr; else if (count != 0x5c && object && oursByName(h)) h = nullptr; // the memory of a lost one went to an object of the next level, which would go with this one
     }
+    std::erase_if(stale, [&](auto& s) { return s.first == c; });
   }
 }
 template <uint32_t Slot, uint32_t Was> struct Sleeping { // as a level closes
@@ -247,7 +254,7 @@ bool bridge::supported() {
   return same;
 }
 bool bridge::started() { void* g = *at<void**>(GAME); return g && field<void*>(g, 0xc); }
-// The game has three beats, each a count and the part of the next one. What moves in step reads one of them anew with every step. The first is everybody's, and music can lead it. Nobody uses the third.
+// The game has three beats, each a count and the part of the next one. What moves in step reads one of them anew with every step. The first is everybody's, and music can lead it. Most songs lead the third, which our own movers use: it stays off during a run, as a song only writes to a beat that is on.
 constexpr uint32_t BEAT_STEP = 0x428b80, BEAT_STEP_CALLS[] = {0x401947, 0x40191d}, BEAT_SIZE = 0x60;
 struct Beat { void* table; float part, into; uint32_t inBar, count, bar, notes, unit, tempo; uint32_t unused; float whole, note; int on; float length; };
 static_assert(offsetof(Beat, count) == 0x10 && offsetof(Beat, on) == 0x30 && offsetof(Beat, length) == 0x34);
@@ -256,7 +263,7 @@ void(__thiscall* beatStep)(void*, float, int);
 struct { double at = 0, shown = 0; bool on = false, runs = false, first = false, common = false; uint32_t count = 0; float part = 0; void* game = nullptr; } run;
 void setBeat(Beat& b, bool all) {
   const double n = std::floor(run.at / BEAT); b.count = uint32_t(n); b.part = float(run.at / BEAT - n); b.into = b.part * BEAT; b.inBar = b.count % 4;
-  if (all) { b.bar = b.notes = b.unit = 4; b.tempo = 120; b.whole = .5f; b.note = .25f; b.length = BEAT; b.on = 1; }
+  if (all) { b.bar = b.notes = b.unit = 4; b.tempo = 120; b.whole = .5f; b.note = .25f; b.length = BEAT; b.on = 0; }
 }
 void __fastcall onBeatStep(void* game, int, float dt, int which) {
   Beat& all = *static_cast<Beat*>(game); const bool led = all.count != run.count || all.part != run.part || all.length != BEAT; // music took it over
@@ -265,7 +272,7 @@ void __fastcall onBeatStep(void* game, int, float dt, int which) {
 }
 // What moves by itself, like a saw that goes there and back, keeps which of its moves it is in and where that began, and only notices the end of one while it is updated. Whatever it missed, off screen or because the clock was set, it goes through first.
 constexpr uint32_t TWEEN = 0x9c45d0, TWEEN_SLOT = 0xde7594, TWEEN_AUTO = 0x18, TWEEN_KEEPS = 0x28, TWEEN_KIND = 0x30, TWEEN_COUNT = 0x38, TWEEN_FLAGS = 0x50, TWEEN_SET = 0x58, TWEEN_NEXT = 0x5c, TWEEN_LAPS = 0x60, TWEEN_PART = 0x68, TWEEN_IN = 0x6c, TWEEN_TURN = 0x70, TWEEN_TIME = 0x74, TWEEN_WAS = 0x78, TWEEN_BASE = 0x98;
-constexpr uint32_t KIND_SETS = 0x18, KIND_SYNC = 0x28, SET_BYTES = 0x78, SET_LAPS = 0x18, SET_LED = 0x34, SET_SECONDS = 0x54;
+constexpr uint32_t KIND_SETS = 0x18, KIND_SYNC = 0x28, KIND_BEAT = 0x2c, SET_BYTES = 0x78, SET_LAPS = 0x18, SET_LED = 0x34, SET_SECONDS = 0x54;
 struct Base { float v[8]; };
 struct Moved { double at = 0; int set = -1, laps = 0, part = 0, first = -1; Base start; }; // first: the move it starts with, from that place
 std::map<void*, Moved> moved; int caughtUp, caughtSteps;
@@ -290,6 +297,7 @@ void catchUp(void* c, double from, double now, const Moved& m) {
 }
 void __fastcall onTween(void* c, int, float dt) {
   char* kind = field<char*>(c, TWEEN_KIND);
+  if (run.on && run.game && kind && field<int>(kind, KIND_BEAT) == 2) { const double at = run.at; run.at = run.shown; setBeat(field<Beat>(run.game, 2 * BEAT_SIZE), true); run.at = at; } // a song that starts turns the beat on again
   if (!run.on || !run.common || !run.game || !kind || !field<int>(kind, KIND_SYNC) || !tweenSet(c) || (field<uint32_t>(c, TWEEN_FLAGS) & 0x140) != 0x40) return tween(c, dt);
   Moved& m = moved[c]; const int set = field<int>(c, TWEEN_SET), laps = field<int>(c, TWEEN_LAPS), part = field<int>(c, TWEEN_PART); const double now = run.shown; double from = now; // the clock may have been set since the last step
   if (m.set == set && m.laps == laps && m.part == part) from = m.at;
@@ -353,9 +361,12 @@ static GamePath* gamePath(const std::string& path) {
   if (!made) { memset(&p, 0, sizeof p); p.id = 0xffffffff; made = true; }
   setPath(p, path); return &p;
 }
+static std::atomic<const char*> recapScene{nullptr}; // files are also opened from other threads
+void bridge::recap(const char* scene) { recapScene = scene; }
 namespace { GamePath* instead(GamePath* p, GamePath& room) {
   if (!swapFile || !p) return p;
-  std::string other = swapFile((p->folder && *p->folder ? *p->folder : "") + std::string(p->file)); if (other.empty()) return p;
+  static const std::string RECAP = "cache/itf_cooked/pc/world/scorerecap/level/"; std::string asked = (p->folder && *p->folder ? *p->folder : "") + std::string(p->file), other; const char* scene = recapScene; // the game gives all levels it does not know the same dark one
+  if (scene && asked == RECAP + "base/scorerecap.isc.ckd") { other = RECAP + scene + ".isc.ckd"; logf("score screen: %s", scene); } else other = swapFile(asked); if (other.empty()) return p;
   memset(&room, 0, sizeof room); room.id = 0xffffffff; setPath(room, other); return &room;
 } }
 void bridge::loadLevel(const std::string& path) {
@@ -363,7 +374,7 @@ void bridge::loadLevel(const std::string& path) {
   if (void* game = *at<void**>(GAME)) (*reinterpret_cast<void(__thiscall***)(void*, GamePath*)>(game))[0x3c / 4](game, gamePath(path));
   ours = false;
 }
-void bridge::stayIn(const std::string& path) { stay = path; left = quit = false; }
+void bridge::stayIn(const std::string& path) { if (path.empty()) recapScene = nullptr; stay = path; left = quit = false; }
 void bridge::goals(int bronze, int silver, int gold, int teensies) { goal = {{bronze, silver, gold}, teensies}; pausedCount = false; countFrom = countTo = 0; }
 static int freedTeensies() {
   void* s = *at<void**>(SESSION); s = s ? field<void*>(s, SESSION_LEVEL) : nullptr; uint8_t* all = s ? field<uint8_t*>(s, FREED_LIST) : nullptr; int freed = 0;
@@ -609,7 +620,12 @@ std::string bridge::worlds() {
 void bridge::move(void* o, Vec2 p, float z, float angle) { float v[3] = {p.x, p.y, z}; at<void(__thiscall*)(void*, float, float*)>(MOVE)(o, angle, v); }
 void bridge::setScale(void* o, Vec2 s) { at<void(__thiscall*)(void*, Vec2*)>(SET_SCALE)(o, &s); }
 void bridge::setFlip(void* o, bool f) { at<void(__thiscall*)(void*, int)>(SET_FLIP)(o, f); }
-void bridge::remove(void* o) { at<void(__thiscall*)(void*)>(REMOVE)(o); }
+void bridge::remove(void* o) {
+  if (field<void*>(o, 0) != at<void*>(SUB_SCENE_TABLE)) for (auto& e : objects()) for (uint32_t k = 0; e.kind == Kind::Actor && k < field<uint32_t>(e.at, PART_COUNT); k++) {
+    void* c = field<void**>(e.at, PART_LIST)[k]; if (!c || field<void*>(c, 0) != at<void*>(HOLDER)) continue;
+    for (auto& [count, size] : HELD) for (uint32_t i = 0, n = field<uint32_t>(c, count); n <= 1000 && i < n; i++) if (auto* list = field<uint8_t*>(c, count + 4); list && field<void*>(list, i * size) == o) stale.insert({c, o});
+  }
+  at<void(__thiscall*)(void*)>(REMOVE)(o); }
 void* bridge::spawn(const std::string& path) {
   void *worlds = *at<void**>(WORLDS), *scene = mainScene(); if (!worlds || !scene) return nullptr;
   alignas(16) uint8_t info[0x200] = {};

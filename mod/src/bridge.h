@@ -44,6 +44,8 @@ void stayIn(const std::string& path);
 bool leftLevel();
 /** The lums each cup takes and how many Teensies there are, while the game is kept in a level of ours; -1 leaves those to the game. For other numbers than 3 and 10 its own counter stays away. Levels of ours never give a lucky ticket. */
 void goals(int bronze, int silver, int gold, int teensies);
+/** The scene to show behind the score screen, by its file in world/scorerecap/level/, while the game is kept in a level of ours. Null: the plain dark one. Keep the text alive. */
+void recap(const char* scene);
 /** How many Teensies are free, and whether the game would show its counter now if that did not stay away. */
 struct Teensies { int freed = 0; bool show = false; };
 Teensies teensies();
