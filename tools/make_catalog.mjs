@@ -13,7 +13,7 @@ const LINKS = '44376f1b', PREFIX = 'cache/itf_cooked/pc/';
 // Main palette: [name, end of the template path]. Everything else goes to the Advanced list.
 const OBJECTS = {
   Basics: [['Start', 'checkpoint_in/components/checkpoint_innovisual'], ['Checkpoint', 'checkpoint_in/components/checkpoint_innovisual'], ['Exit door', 'exitritualmanager/components/exitritualmanager_enchanted'],
-    ['Portal', 'teleport/components/pageportal'], ['One-way portal', 'teleport/components/pageportal_oneway']],
+    ['Portal', 'teleport/components/pageportal'], ['One-way portal', 'teleport/components/pageportal_oneway'], ['Painting', 'painting_levels/painting_levels']],
   Collectibles: [['Lum', 'lums/components/basiclum'], ['Lum chain', 'lumschain/components/lumschain'], ['Lum bubble', 'bubbleprize/components/bubbleprize_lum'], ['Big lum bubble', 'bubbleprize/components/bubbleprize_lum10x'], ['Heart bubble', 'bubbleprize/components/bubbleprize_heart'],
     ['Skull coin', 'skullcoin/components/skullcoin'], ['Teensy cage', 'prisonercage/components/prisonercage'], ['Hanging cage', 'prisonercage/components/prisonercage_up'], ['Flying cage', 'flyingprisonercage/components/flyingprisonercage'], ['Lum cage', 'lumscage/components/lumscage'],
     ['Teensy', 'teensy/components/teensy'], ['Bulb of lums', 'bulbalums/components/bulbalums_bubbleprize'], ['Phial', 'phial/components/phial'], ['Treasure chest', 'friendly/chest/components/chest']],

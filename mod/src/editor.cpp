@@ -31,7 +31,7 @@ bool Editor::ready() {
 std::string Editor::clock(double s) { long long ms = std::llround(s * 1000); char b[32]; snprintf(b, 32, "%lld:%02lld.%03lld", ms / 60000, ms / 1000 % 60, ms % 1000); return b; }
 void Editor::toggle() {
   if (!ready()) return; if (watching_) return stopWatching(); if (framing_ != Page::None) return endFraming();
-  if (!open_) { open_ = true; levels_ = store_.list(); if (stage_->state() == Stage::Playing || stage_->state() == Stage::Starting) { startEditing(); if (guest_) { endVisit(); say("Its maker does not let others open this level in the editor"); } else if (visiting_) { visiting_ = false; dirty_ = true; page_ = Page::None; say("Yours to change. Save it to keep it"); } } else if (stage_->state() == Stage::Off) goBrowse(); }
+  if (!open_) { open_ = true; levels_ = store_.list(); if (stage_->state() == Stage::Playing || stage_->state() == Stage::Starting) { enterAsk_++; if (comeBack()) { startEditing(); say("Back in your level"); return; } startEditing(); if (guest_) { endVisit(); say("Its maker does not let others open this level in the editor"); } else if (visiting_) { visiting_ = false; dirty_ = true; page_ = Page::None; say("Yours to change. Save it to keep it"); } } else if (stage_->state() == Stage::Off) goBrowse(); }
   else if (stage_->state() == Stage::Editing) { if (guest_) fetchLevel(level_.online, true); else play(false); }
   else if (stage_->state() == Stage::Off) open_ = false;
 }
@@ -344,11 +344,11 @@ void Editor::cancel() { if (message_.rfind("Click to place", 0) == 0) messageTim
 
 std::vector<std::string> Editor::problems() {
   std::vector<std::string> out; const Entry *s = catalog_.named("Start"); int starts = 0, exits = 0, gone = 0; float low = 1e9f; Vec2 at{}; bool floor = false;
-  for (auto& i : level_.items) { const Entry* e = catalog_.find(i.ref); if (!e) gone++; else { if (s && e == s) { starts++; at = i.pos; } if (e->file.find("exitritual") != std::string::npos) exits++; } if (i.ground) for (auto& p : i.points) low = std::min(low, p.at.y); }
+  for (auto& i : level_.items) { const Entry* e = catalog_.find(i.ref); if (!e) gone++; else { if (s && e == s) { starts++; at = i.pos; } if (e->file.find("exitritual") != std::string::npos || (e->painting() && Cook::completes(i) && !Cook::leadsTo(i).empty())) exits++; } if (i.ground) for (auto& p : i.points) low = std::min(low, p.at.y); }
   for (auto& i : level_.items) if (i.ground && i.closed) { Bounds b = bounds(i); floor |= at.x > b.lo.x && at.x < b.hi.x && b.lo.y < at.y && b.hi.y > at.y - 25; }
   if (!starts) out.push_back("No Start: add one from Basics"); if (starts > 1) out.push_back("More than one Start: only the first is used");
   if (starts && !floor) out.push_back("No ground under the Start");
-  if (!exits) out.push_back("No exit: add an Exit door from Basics"); if (gone) out.push_back(std::to_string(gone) + " objects are unknown to this version and will be missing");
+  if (!exits) out.push_back("No exit: add an Exit door from Basics, or a Painting that counts as completion"); if (gone) out.push_back(std::to_string(gone) + " objects are unknown to this version and will be missing");
   return out;
 }
 
@@ -387,6 +387,7 @@ std::vector<Editor::Doubt> Editor::doubts() {
     if (!level_.goals.murphy && Cook::forMurphy(e->file)) out.push_back({name(i) + " needs Murphy, but he is off in this level", i.id});
     if (sets && i.links.empty()) out.push_back({name(i) + " sets nothing off: link it with L", i.id});
     if (e->file.find("components/pageportal") != std::string::npos && i.links.empty() && !hit.count(i.id)) out.push_back({name(i) + " leads nowhere: link it to another one with L", i.id});
+    if (e->painting()) { const std::string to = Cook::leadsTo(i); if (auto h = hung_.find(to); to.empty()) out.push_back({name(i) + " leads nowhere: give it the ID of a level", i.id}); else if (h != hung_.end() && h->second.state == Hung::Gone) out.push_back({name(i) + " leads to a level that is not there", i.id}); }
     if (!hit.count(i.id)) {
       const std::string at = placeOf(i, "8ddacc87/useTrigger");
       if (i.motion.kind && i.motion.waits) out.push_back({name(i) + " waits for a trigger to move, but none is linked to it", i.id});
@@ -426,7 +427,7 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
   bool heard = active();
 #endif
   sounds_.volume = heard && !(settings_.find("sounds") && !settings_["sounds"].truthy()) ? bridge::effectsVolume() : 0;
-  online_.poll(); watchLink(); tellUpdate(); tellDiscord();
+  online_.poll(); hangPaintings(dev); watchLink(); tellUpdate(); tellDiscord();
   if (wantPictures_ || wantRecaps_) { startPictures(dev); wantPictures_ = wantRecaps_ = false; }
   photos_.tidy(); if (sharing_) { sharing_ = false; send(takePhoto(dev)); } if (frameShot_) { frameShot_ = false; sendPicture(takePhoto(dev)); } // now, before anything of the editor is drawn over the level
   if (ui_.dropping()) { if (dropper_.came()) ui_.dropped(dropper_.x, dropper_.y, dropper_.pixels); Vec2 at = ui_.dropAt(); if (ui_.dropping()) dropper_.ask(dev, int(at.x), int(at.y)); }
@@ -434,9 +435,7 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
   if (now.key(VK_F2)) { std::erase(now.keys, VK_F2); toggle(); }
   welcome(); follow(dt); root(dt);
   if (stage_ && watching_ && stage_->finished()) stopWatching();
-  if (stage_ && stage_->finished()) { open_ = true; Replay run; if (stage_->reachedExit() && !fromHere_) run = stage_->race.taken(stage_->playTime()); bool won = stage_->reachedExit(), proof = won && !fromHere_ && !visiting_; std::string b = (won ? "Finished in " : "Left after ") + clock(stage_->playTime());
-    if (proof) { bool saved = !file_.empty() && !dirty_; keepRun(level_.cleared, {}); level_.cleared = kept_.cleared = level_.fingerprint(); level_.time = kept_.time = stage_->playTime(); level_.lums = kept_.lums = stage_->haul().lums; level_.all = kept_.all = stage_->haul().all; keepRun(level_.cleared, run); if (saved) save(); b += ". You can share it now"; cheer("You did it!", stage_->playTime()); } else if (won && !visiting_ && !level_.proven()) b += ". Finish it from the start to share it";
-    startEditing(); say(b); if (visiting_) { endVisit(); if (won && !fromHere_) finishedOnline(level_.online, stage_->playTime(), visitRev_, run, stage_->haul()); } }
+  if (stage_ && stage_->finished()) runOver(); else if (stage_) if (int id = stage_->entered()) enterPainting(id);
   if (stage_) {
     const Item* extra = ghost_ && (!ghost_->ground || ghost_->points.size() >= (ghost_->closed ? 3u : 2u)) ? &*ghost_ : nullptr;
     numberStamp(); std::vector<const Item*> extras; if (!shooting_) { if (extra) extras.push_back(extra); for (auto& i : stamp_) extras.push_back(&i); }

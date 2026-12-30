@@ -14,8 +14,22 @@ bool looksSame(const Item& a, const Item& b) { return a.ref == b.ref && a.closed
 
 Stage::Stage(Cook& cook, std::wstring folder) : cook_(cook), folder_(folder + L"\\cache\\itf_cooked\\pc\\world\\leveleditor\\") {
   std::wstring at = folder; for (const wchar_t* p : {L"\\cache", L"\\itf_cooked", L"\\pc", L"\\world", L"\\leveleditor"}) { at += p; CreateDirectoryW(at.c_str(), nullptr); }
-  WIN32_FIND_DATAW f; HANDLE h = FindFirstFileW((folder_ + L"le_*.isc.ckd").c_str(), &f); // leftovers of the last session
-  if (h != INVALID_HANDLE_VALUE) { do DeleteFileW((folder_ + f.cFileName).c_str()); while (FindNextFileW(h, &f)); FindClose(h); }
+  for (const wchar_t* left : {L"le_*.isc.ckd", L"hung_*.tga.ckd"}) { // leftovers of the last session
+    WIN32_FIND_DATAW f; HANDLE h = FindFirstFileW((folder_ + left).c_str(), &f); if (h == INVALID_HANDLE_VALUE) continue; do DeleteFileW((folder_ + f.cFileName).c_str()); while (FindNextFileW(h, &f)); FindClose(h);
+  }
+}
+std::string Stage::hang(const Bytes& b) {
+  uint64_t h = 14695981039346656037ull; for (uint8_t c : b) h = (h ^ c) * 1099511628211ull; char t[40]; snprintf(t, sizeof t, "hung_%016llx.tga", static_cast<unsigned long long>(h)); const std::string name = t; // another picture gets another name: the game keeps what it has read
+  FILE* f = _wfopen((folder_ + std::wstring(name.begin(), name.end()) + L".ckd").c_str(), L"wb"); bool ok = f && fwrite(b.data(), 1, b.size(), f) == b.size(); if (f) ok &= fclose(f) == 0; if (!ok) logf("a painting could not be written"); return ok ? name : "";
+}
+/** Whether somebody went into the middle of a painting. Who stands there when the run begins has to step out first. */
+void Stage::doorways(const std::vector<bridge::Object>& all) {
+  if (paintings_.empty() || reached_) return; int in = 0; const auto who = bridge::players(); if (who.empty()) return;
+  for (auto& o : all) if (o.on && std::find(paintings_.begin(), paintings_.end(), o.name) != paintings_.end()) {
+    Vec2 mid = (o.lo + o.hi) * .5f, half = (o.hi - o.lo) * .35f; if (!(half.x > .1f && half.y > .1f && half.x < 30 && half.y < 30)) { mid = o.pos; half = {1.2f, 1.2f}; } // its box, if the game tells one
+    half = {std::max(half.x, .6f), std::max(half.y, .6f)}; for (Vec2 p : who) if (std::fabs(p.x - mid.x) < half.x && std::fabs(p.y - mid.y) < half.y) in = Cook::idOf(o.name);
+  }
+  if (in && !inside_) { entered_ = in; logf("a player went into painting %d after %.3f s", in, playTime_); } inside_ = in;
 }
 bool Stage::write(const char* name, const Bytes& b) {
   FILE* f = _wfopen((folder_ + std::wstring(name, name + strlen(name)) + L".isc.ckd").c_str(), L"wb");
@@ -47,7 +61,7 @@ bool Stage::load(const Level& l, bool play, const Vec2* from) {
   file_ = DIR + name + ".isc"; loads_ = bridge::loads(); bridge::stayIn(file_);
   bridge::goals(l.goals.bronze, l.goals.silver, l.goals.gold, play ? l.goals.teensies : -1); { const Recap* k = play ? recapOf(l.recap.c_str()) : nullptr; bridge::recap(k ? k->scene : nullptr); } bridge::loadLevel(file_);
   live_.clear(); partOf_.clear(); ready_ = 0; began_ = last_ = GetTickCount(); sawLoading_ = false; finished_ = false; playTime_ = 0; mood_ = l.mood;
-  placed_ = false; if (!play) for (auto& i : l.items) { Live v; v.shown = i; v.name = Cook::liveName(i.id); live_[i.id] = std::move(v); }
+  placed_ = false; if (!play) for (auto& i : l.items) { Live v; v.shown = i; v.name = Cook::liveName(i.id); v.painted = cook_.painted(i); live_[i.id] = std::move(v); }
   return true;
 }
 bool Stage::backdrop(const std::string& scene, Vec2 at) {
@@ -73,7 +87,7 @@ void Stage::untie(const std::vector<bridge::Object>& all) {
   std::map<std::string, bool> on; std::map<int, std::vector<const bridge::Object*>> parts; for (auto& o : all) if (o.name.rfind("le_", 0) == 0) { on.emplace(o.name, o.on); if (o.name.back() != 'm') parts[Cook::idOf(o.name)].push_back(&o); }
   for (auto& [by, id] : ties_) { auto k = on.find(by); if (k == on.end()) continue; for (auto kind : {bridge::Kind::Actor, bridge::Kind::Ground}) for (auto* o : parts[id]) if (o->kind == kind) bridge::banish(o->at, !k->second); }
 }
-bool Stage::play(const Level& l, const Vec2* from, std::vector<int> exits, bool watch, bool countdown) { settle(); counts_ = countdown; menu_ = false; look_ = watch; exits_.clear(); for (int id : exits) exits_.push_back(Cook::liveName(id)); reached_ = there_ = sure_ = again_ = false; bent_.clear(); for (auto& i : l.items) if (i.ground && i.motion.shapes()) { Bent b; b.own = i; std::vector<Vec2> at; cook_.outline(i, at, b.base, b.sign); b.on = Motion::spots(i.points, at, i.closed); bent_.push_back(std::move(b)); } ties_.clear(); for (auto& i : l.items) if (i.parent && i.leaves) ties_.push_back({Cook::liveName(i.parent), i.id}); if (!load(l, true, from)) return false; watching_ = watch; watchAt_ = 0; teensies_ = cook_.teensies(); got_ = {}; before_ = bridge::haul(); state_ = Starting; bridge::freeCamera(); return true; }
+bool Stage::play(const Level& l, const Vec2* from, std::vector<int> exits, bool watch, bool countdown) { settle(); counts_ = countdown; menu_ = false; look_ = watch; exits_.clear(); for (int id : exits) exits_.push_back(Cook::liveName(id)); paintings_.clear(); for (auto& i : l.items) if (!Cook::leadsTo(i).empty()) paintings_.push_back(Cook::liveName(i.id)); entered_ = 0; inside_ = -1; through_ = false; runs_++; reached_ = there_ = sure_ = again_ = false; bent_.clear(); for (auto& i : l.items) if (i.ground && i.motion.shapes()) { Bent b; b.own = i; std::vector<Vec2> at; cook_.outline(i, at, b.base, b.sign); b.on = Motion::spots(i.points, at, i.closed); bent_.push_back(std::move(b)); } ties_.clear(); for (auto& i : l.items) if (i.parent && i.leaves) ties_.push_back({Cook::liveName(i.parent), i.id}); if (!load(l, true, from)) return false; watching_ = watch; watchAt_ = 0; teensies_ = cook_.teensies(); got_ = {}; before_ = bridge::haul(); state_ = Starting; bridge::freeCamera(); return true; }
 void Stage::leave() { endRace(); bridge::endRunClock(); bridge::hush(false, false); watching_ = false; state_ = Off; live_.clear(); partOf_.clear(); moodName_ = "level"; moodNext_.clear(); sweep(); bridge::still(false); bridge::freeCamera(); bridge::stayIn(""); }
 
 bool Stage::measured(const Item& i) const { auto s = shapes_.find(i.id); return state_ == Editing && s != shapes_.end() && s->second.ref == i.ref && s->second.settings == i.settings; }
@@ -101,8 +115,9 @@ void Stage::drop(const std::string& name, void* at, void* piece, const std::vect
 }
 void Stage::respawn(Live& v, const Item& i) {
   std::string name = Cook::liveName(i.id) + "v" + std::to_string(++serial_); Bytes b;
-  v.since = GetTickCount(); v.comingItem = i; v.failed = v.stale = false;
+  v.since = GetTickCount(); v.comingItem = i; v.failed = v.stale = false; v.painted = cook_.painted(i);
   if (!cook_.piece(i, name, b)) { v.shown = i; v.failed = true; logf("cannot make %s: %s", i.ref.c_str(), cook_.error().c_str()); return; } // e.g. an outline without area
+  if (!v.painted.empty()) logf("painting %d: %d textures changed", i.id, cook_.repainted);
   if (!write(name.c_str(), b) || !bridge::spawn(DIR + name + ".isc")) return;
   v.coming = name;
 }
@@ -147,17 +162,17 @@ void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool bu
   if (watching_ && state_ == Playing) { bridge::park(aside_); if (bridge::leftLevel()) { finished_ = true; reached_ = false; } else race.look(watchAt_); return; }
   menu_ = bridge::pauseSteps() != menuSteps_; menuSteps_ = bridge::pauseSteps();
   if (state_ == Playing) {
-    if (bridge::restarting()) { if (!again_) { before_ = bridge::haul(); restartAt_ = now; } if (now - restartAt_ > 700) bridge::runClock(0, false); /* not before the screen is dark */ got_ = {}; count(false); again_ = true; ready_ = now; frames_ = 0; race.stop(); return; }
+    if (bridge::restarting()) { if (!again_) { before_ = bridge::haul(); restartAt_ = now; runs_++; } if (now - restartAt_ > 700) bridge::runClock(0, false); /* not before the screen is dark */ got_ = {}; count(false); again_ = true; ready_ = now; frames_ = 0; race.stop(); return; }
     count(!again_); if (again_) bridge::runClock(0, false);
     if (again_ && !bridge::leftLevel()) { // a new run, which begins when the level can be seen, as the first one did
       if (++frames_ <= FADE_FRAMES || now - ready_ <= FADE) return;
-      again_ = reached_ = there_ = sure_ = false; logf("the player restarted after %.3f s", playTime_); playTime_ = reachedAt_ = 0; settle();
+      again_ = reached_ = there_ = sure_ = through_ = false; entered_ = 0; inside_ = -1; logf("the player restarted after %.3f s", playTime_); playTime_ = reachedAt_ = 0; settle();
     } else if (again_) { finished_ = true; reached_ = false; return; }
     if (wait_ != Wait::Over) { if (bridge::leftLevel()) { finished_ = true; reached_ = false; return; } bridge::runClock(0, false); if (!begin(step)) return; step = 0; bridge::runClock(0, true); }
     bool there = false; for (auto& e : all) if (std::find(exits_.begin(), exits_.end(), e.name) != exits_.end()) for (auto& o : all) if (o.name == "rayman" || o.name == "globox") there |= std::fabs(o.pos.x - e.pos.x) < 4 && std::fabs(o.pos.y - e.pos.y) < 6;
     if (bridge::Exit e = bridge::exits(); e != bridge::Exit::None) { sure_ = true; there = e == bridge::Exit::Entered; } else if (sure_) there = there_; // only if the level has none of the game's exits does it matter who stands where
     if (there && !there_ && !(sure_ && reached_)) { reachedAt_ = std::max(playTime_, .001); if (sure_) logf("a player went into the exit after %.3f s", reachedAt_); } // the score screen after it does not count
-    there_ = there; reached_ |= there; playTime_ += step; if (bridge::leftLevel()) { finished_ = true; if (!sure_ && bridge::gaveUp()) reached_ = false; logf("picked up %d lums, freed %d of %d Teensies", got_.lums, got_.freed, teensies_); } else race.frame(playTime_); return; }
+    there_ = there; reached_ |= there; playTime_ += step; if (bridge::leftLevel()) { finished_ = true; if (!sure_ && !through_ && bridge::gaveUp()) reached_ = false; logf("picked up %d lums, freed %d of %d Teensies", got_.lums, got_.freed, teensies_); } else { race.frame(playTime_); if (!menu_) doorways(all); } return; }
   if (state_ == Starting) return;
 
   // Match the game's objects with our items.
@@ -199,7 +214,7 @@ void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool bu
     if (!v.coming.empty()) { if (now - v.since > 5000) v.coming.clear(); return; }
     if (!v.at && v.failed && !(i == v.shown)) { if (now - v.since > 60) respawn(v, i); return; } // e.g. a line whose first two points were at the same place
     if (!v.at) { if (now - v.since > 5000 && now - ready_ > 5000 && v.since) respawn(v, i); return; }
-    if (!looksSame(i, v.shown)) { if (!busy && now - v.since > 120) respawn(v, i); return; }
+    if (!looksSame(i, v.shown) || (!cook_.paintings.empty() && v.painted != cook_.painted(i))) { if (!busy && now - v.since > 120) respawn(v, i); return; }
     if (i.pos != v.shown.pos || i.z != v.shown.z || i.angle != v.shown.angle || i.scale != v.shown.scale || i.flip != v.shown.flip || i.points != v.shown.points) {
       int stays = cook_.rooted(i) || cook_.digs(i.ref) ? 2 : cook_.stays(i); if (stays == 2) { if (!reeling && now - v.since > 100) respawn(v, i); return; }
       if (now - v.since > 60 || !busy) { moved(v, i); if (stays) { v.stale = true; v.since = now; } }

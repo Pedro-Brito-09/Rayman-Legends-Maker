@@ -174,7 +174,7 @@ void Editor::inspectObject(Item& i, float x, float& y, float w) {
   if (plain && !i.flip) y += 4; else if (!e || !e->oneWay()) { ui_.checkbox("flip", {x, y, w, 24}, "Facing the other way", i.flip); if (ui_.hover({x, y, w, 24})) ui_.tip("Swaps its left and right (H)"); y += 32; } else y += 4;
   if (e && e->pictures > 1) pictureRow(i, *e, x, y, w);
   if (e && tips(i).size() > 1) { if (ui_.button("unroll", {x, y, w, 28}, "Change its length")) { unroll(i); return; } if (ui_.hover({x, y, w, 28})) ui_.tip("Gives it two ends to drag, to make it longer or shorter"); y += 36; }
-  inspectKind(i, x, y, w); e = catalog_.find(i.ref); inspectBehaviour(i, x, y, w);
+  inspectKind(i, x, y, w); e = catalog_.find(i.ref); if (e && e->painting()) inspectPainting(i, x, y, w); inspectBehaviour(i, x, y, w);
   if (e && e->file.find("cameramodifier") != std::string::npos) {
 #define CAM "6c8dd66e/CM/"
     float z = valueOf(i, CAM "lookAtOffset/2"); auto put = [&] { i.set(CAM "lookAtOffset/2", z); i.set(CAM "lookAtOffsetMax/2", z); };

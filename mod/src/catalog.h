@@ -20,6 +20,8 @@ struct Entry {
   bool metres() const { return zone() || noise() || defeat() || dig(); }
   /** Something flat the game draws itself: ground, lines and scenery. */
   bool flat() const { return kind != Object; }
+  /** A picture that leads to another level. */
+  bool painting() const { return file.ends_with("/painting_levels.tpl"); }
   /** Goes off when the enemies in its box are beaten. */
   bool defeat() const { return file.find("/multipleevent_trigger.tpl") != std::string::npos; }
   bool zone() const { return file.find("/cameramodifier") != std::string::npos; }

@@ -47,6 +47,8 @@ public:
   bool solid(const std::string& path, Vec2 uv);
   /** A picture file in memory, such as PNG. The caller releases it. */
   Texture decode(const Bytes& file);
+  /** The pixels of such a file at this size, blue first. False if it is no picture. */
+  static bool pixels(IDirect3DDevice9* dev, const Bytes& file, int w, int h, std::vector<uint32_t>& out);
   /** The same with `background` made see-through. */
   Texture decodeCut(const Bytes& file, uint32_t background, std::vector<uint8_t>* solid = nullptr);
   void image(const Texture& t, Rect dst, Rect src, uint32_t color = WHITE, float angle = 0, bool flipX = false);

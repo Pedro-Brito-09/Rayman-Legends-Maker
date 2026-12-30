@@ -1,5 +1,6 @@
 // The level editor: what the mouse and keys do, and the panels around it.
 #pragma once
+#include <future>
 #include <memory>
 #include <optional>
 #include "doors.h"
@@ -309,6 +310,13 @@ private:
   // update.cpp
   struct Update; std::shared_ptr<Update> update_; std::string updateTold_; // outlives us while a download is on its way
   void tellUpdate(); std::string updateState() const;
+  // paintings.cpp: ways into other levels
+  struct Hung { enum State { Asking, Came, Painting, Ready, Failed, Gone } state = Asking; std::string name; int hard = 0; Value about; Bytes photo; DWORD since = 0; std::future<Bytes> work; }; // what is known of the level a painting leads to. about: as the server lists it. name: why not, if that failed
+  struct Ended { bool won = false; float time = 0; Stage::Haul haul; Replay run; std::string text; };
+  struct Back { Level level, kept; std::vector<Level> undo, redo; std::wstring file; bool dirty = false; bridge::Camera cam; };
+  std::map<std::string, Hung> hung_; std::optional<Back> back_; std::set<std::string> waitFor_; std::function<void()> waiting_; DWORD hungAt_ = 0, waitSince_ = 0; int enterAsk_ = 0; // back_: the player's own level, while a painting in it led away. waiting_: what goes on once the paintings to waitFor_ are there
+  void askPainting(const std::string& id), hangPaintings(IDirect3DDevice9* dev), whenHung(const Level& l, std::function<void()> go), inspectPainting(Item& i, float x, float& y, float w), copyId(const std::string& id);
+  Ended endRun(); void runOver(), visit(const std::string& id, Level l, int rev, std::vector<Run> look = {}), enterPainting(int item); bool comeBack();
   // retake.cpp
   void retake(const std::string& id), retakeHere(), endFraming(), framePicture(), sendPicture(const std::string& photo);
   Page framing_ = Page::None; bool frameShot_ = false, framePan_ = false; Vec2 frameAt_; float flash_ = 0; // framing_: the page to go back to while a view is chosen

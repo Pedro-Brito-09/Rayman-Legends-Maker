@@ -97,6 +97,12 @@ Texture Gfx::decode(const Bytes& b) {
      && SUCCEEDED(createTexture()(dev_, b.data(), UINT(b.size()), UINT(-2), UINT(-2), 1, 0, D3DFMT_UNKNOWN, D3DPOOL_DEFAULT, DWORD(DEFAULT), DWORD(DEFAULT), 0, nullptr, nullptr, &t.t)) && SUCCEEDED(t.t->GetLevelDesc(0, &d))) { t.w = float(d.Width); t.h = float(d.Height); }
   return t;
 }
+bool Gfx::pixels(IDirect3DDevice9* dev, const Bytes& b, int w, int h, std::vector<uint32_t>& out) {
+  IDirect3DTexture9* t = nullptr; D3DLOCKED_RECT r; if (!dev || b.empty() || !createTexture() || FAILED(createTexture()(dev, b.data(), UINT(b.size()), UINT(w), UINT(h), 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, 5, 1, 0, nullptr, nullptr, &t))) return false;
+  D3DSURFACE_DESC d; const bool ok = SUCCEEDED(t->GetLevelDesc(0, &d)) && d.Width >= UINT(w) && d.Height >= UINT(h) && SUCCEEDED(t->LockRect(0, &r, nullptr, D3DLOCK_READONLY)); // a card without odd sizes gives a larger one, stretched
+  if (ok) { out.resize(size_t(w) * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) out[size_t(y) * w + x] = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(r.pBits) + long(UINT(y) * d.Height / UINT(h)) * r.Pitch)[UINT(x) * d.Width / UINT(w)]; t->UnlockRect(0); }
+  t->Release(); return ok;
+}
 void Gfx::flush() {
   if (batch_.empty()) return;
   dev_->SetTexture(0, bound_);

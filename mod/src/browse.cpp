@@ -53,10 +53,9 @@ void Editor::fetchLevel(const std::string& id, bool playNow, std::vector<Run> lo
     if (status != 200) return say(v["error"].str(), true);
     Level l; std::string why; if (!l.load(text, why)) return say("Cannot open it: " + why, true);
     if (stage_->state() != Stage::Editing && stage_->state() != Stage::Off) return;
-    const bool ours = mineOnline(id) || l.remix; if (!ours && !playNow) return say("Its maker does not let others remix this level", true);
-    visitRev_ = v["rev"].i(); l.online = id; l.cleared.clear(); l.time = 0; l.lums = -1; l.all = false; cancel(); level_ = kept_ = l; forget(); guest_ = !ours; chosen_.clear(); file_.clear(); dirty_ = false; page_ = Page::None; findStart();
-    if (!playNow) { dirty_ = true; startEditing(); return say("Yours to change. Save it to keep it"); }
-    visiting_ = true; if (!look.empty()) return startWatching(look); chooseRival(id); play(false); if (!open_) sayRival(); if (!open_) online_.ask("POST", "/levels/" + id + "/play", "", [](int, const Value&, const std::string&) {});
+    if (playNow) return whenHung(l, [this, id, l, look, rev = v["rev"].i()] { if (stage_->state() == Stage::Editing || stage_->state() == Stage::Off) visit(id, l, rev, look); });
+    if (!mineOnline(id) && !l.remix) return say("Its maker does not let others remix this level", true);
+    l.online = id; l.cleared.clear(); l.time = 0; l.lums = -1; l.all = false; cancel(); level_ = kept_ = l; forget(); chosen_.clear(); file_.clear(); page_ = Page::None; findStart(); dirty_ = true; startEditing(); say("Yours to change. Save it to keep it");
   });
 }
 bool Editor::hiddenHere(const Value& l) const { return !l["mine"].truthy() && (settings_["hiddenLevels"].find(l["id"].str()) || settings_["hiddenMakers"].find(l["maker"].str())); }
@@ -95,6 +94,7 @@ void Editor::detailsPage(Rect r) {
   if (skullsOn_) y += difficulty(l, tx, y - 4, tw);
   if (l["hidden"].truthy()) { ui_.label(mine ? "Hidden from others until a moderator looks at it" : l["banned"].truthy() ? "Hidden: its maker is blocked" : "Hidden from everyone but its maker", tx, y + 4, 14, 0xffb03020); y += 24; } y = std::max(y, under);
   if (mine && !l["pic"].isNull()) { if (ui_.button("retake", shot, "Retake picture", false, !online_.busy())) { leaveFor([this, id] { page_ = Page::Details; retake(id); }); return; } if (ui_.hover(shot)) ui_.tip("Choose another view of the level for its picture. Nothing else about it changes"); }
+  if (const Rect c{x + 4, shot.y, 78, 26}; ui_.button("dcopy", c, "Copy ID")) copyId(id); else if (ui_.hover(c)) ui_.tip("For a Painting in a level of yours that leads to this one");
   if (ui_.button("dplay", {x, y, 110, 34}, "Play", true)) { leaveFor([this, id] { fetchLevel(id, true); }); return; }
   if (ui_.button("dget", {x + 120, y, 110, 34}, mine ? "Edit" : "Edit a copy", false, canEdit(l))) { leaveFor([this, id] { fetchLevel(id, false); }); return; } if (!canEdit(l) && ui_.hover({x + 120, y, 110, 34})) ui_.tip("Its maker does not let others remix it");
   if (!mine && ui_.button("tools", {x + 240, y, 150, 34}, tools_ ? "Best times" : "Report or hide", tools_)) tools_ = !tools_; if (ghosts_ && page_ == Page::Details) raceButton({x + (mine ? 240 : 400), y, 180, 34}); y += accounts_ && !tools_ ? 46 : 56;

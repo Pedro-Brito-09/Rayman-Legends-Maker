@@ -131,6 +131,19 @@ void Cook::dress(Value& t, const Item& i) const {
   if (Value* p = component(t, "62a12110")) if (const Value* bank = peek(t, "62a12110/subAnimInfo/animPackage/textureBank"); bank && bank->isArray()) { (void)p; for (auto& b : const_cast<Value*>(bank)->items()) { swap(b.at("patchBank"), "teensy_pack_prisoner", "_", who); for (const char* k : {"diffuse", "back_light"}) swap(b.at("textureSet").at(k), "teensy_pack_prisoner", "_", who); } }
 }
 
+std::string Cook::leadsTo(const Item& i) {
+  const Value* v = i.ground ? nullptr : i.setting(PAINTING); if (!v) return {}; const std::string& id = v->str(); return id.size() <= 40 && std::all_of(id.begin(), id.end(), ofId) ? id : "";
+}
+/** Puts the picture of the level it leads to on a painting. The stock one names a texture of its own level, which all paintings of this kind do. */
+void Cook::repaint(Value& t, const Item& i) const {
+  const std::string file = painted(i); if (file.empty()) return; const Value ours = Value::object({{"dir", "world/leveleditor/"}, {"file", file}}), none = Value::object({{"dir", ""}, {"file", ""}}); int n = 0;
+  auto texture = [](const Value& v) { return v.isObject() && v["file"].str().ends_with(".tga"); }; auto level = [&](const Value& v) { return texture(v) && v["dir"].str().find("/painting_levels/textures/") != std::string::npos; }; auto any = [&](const Value& v) { return texture(v) && v["dir"].str().find("/frames/") == std::string::npos; };
+  std::function<void(Value&, const std::function<bool(const Value&)>&)> walk = [&](Value& v, const std::function<bool(const Value&)>& is) {
+    if (v.isArray()) { for (auto& x : v.items()) walk(x, is); return; } if (!v.isObject()) return;
+    for (auto& [k, x] : std::vector<Value::Member>(v.members())) if (is(x)) { const bool glow = k.rfind("back_light", 0) == 0; Value to = glow ? none : ours; if (x.find("flags")) to.at("flags") = x["flags"]; v.at(k) = to; n += !glow; } else walk(v.at(k), is); };
+  walk(t.at("COMPONENTS"), level); if (!n) walk(t.at("COMPONENTS"), any); repainted = n;
+}
+
 /** In the editor everything stands there, also what waits for a trigger or arrives later. */
 void appear(Value& t) {
   for (const char* part : {"8ddacc87", "42014318", "aeae137a", "b5aa3b09"}) { const std::string p = part; put(t, p + "/useTrigger", Value(false)); put(t, p + "/useTrigger", Value(0)); put(t, p + "/appearType", Value(3)); }
@@ -156,6 +169,7 @@ Value Cook::thing(const Item& i) {
     for (const char* side : {"Left", "Right", "Top", "Bottom"}) put(t, std::string("6c8dd66e/CM/constraint") + side + "IsActive", Value(false));
   }
   if (!isFrieze(i.ref)) dress(t, i);
+  if (const Entry* q = i.ground ? nullptr : catalog_.find(i.ref); q && q->painting()) repaint(t, i);
   if (!isFrieze(i.ref)) for (const char* c : {"62a12110", "966b519d"}) if (const Value* a = peek(t, std::string(c) + "/PrimitiveParameters/colorFactor/3"); a && a->f() == 0) put(t, std::string(c) + "/PrimitiveParameters/colorFactor/3", Value(1.f)); // hidden until a scene of its level begins
   change(t, i, catalog_);
   // The game counts a wagon's way from the start of a long rail. One placed here has no anchor of its own and counts from its place.
@@ -235,7 +249,7 @@ void Cook::outline(const Item& i, std::vector<Vec2>& at, std::vector<Vec2>& loca
 }
 int Cook::stays(const Item& i) {
   static const std::set<std::string> STAY{"Rat", "Carnivorous plant", "Circling janod", "Fakir with long beard", "Fakir with plate", "Floating shell", "Flying cage", "Folding umbrella", "Fork trap", "Giant moray", "Jellyfish", "Knife trap", "Lum cage", "Moving saw", "Moving spikes", "Press", "Rising platform", "Robot fish", "Shooting red fish", "Sliding platform", "Wagon", "Souffle", "Spiky chick", "Spiky chick, circling", "Spiky chick, sideways", "Spiky chick, up and down", "Spiky fish", "Spiky shell", "Swinging pan", "Swinging spiked gear", "Treasure chest", "Turning pepper mill", "Yellow flower platform"}; // found by changing every main object while editing and comparing it with the same level opened afresh
-  const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); if (!e || e->kind != Entry::Object) return 0; return STAY.count(e->name) ? 2 : e->tested() ? 0 : 1;
+  const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); if (!e || e->kind != Entry::Object) return 0; return STAY.count(e->name) ? 2 : e->tested() && !e->painting() ? 0 : 1;
 }
 bool Cook::wakeArea(const Item& i, Vec2& at, Vec2& size, const Level* in) {
   const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); float reach = e ? wakes(e->file) : -1; if (reach < 0) return false;

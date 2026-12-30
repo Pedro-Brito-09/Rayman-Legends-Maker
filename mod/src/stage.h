@@ -1,5 +1,6 @@
 // Keeps the running game in step with the level being edited: compares the two each frame and changes only what differs.
 #pragma once
+#include <algorithm>
 #include <map>
 #include <set>
 #include "bridge.h"
@@ -34,6 +35,16 @@ public:
   void frame(const Level& l, const std::vector<const Item*>& extra, bool busy);
   /** True once after the player walked out of the level through the exit. */
   bool finished() { bool f = finished_; finished_ = false; return f; }
+  /** The painting a player just went into, once, by the number of its item; otherwise 0. */
+  int entered() { const int id = entered_; entered_ = 0; return id; }
+  /** From now on it is as if a player had reached an exit. */
+  void through() { if (!reached_) { reachedAt_ = std::max(playTime_, .001); reached_ = true; } through_ = true; }
+  /** Goes up with every run, also when the player restarts. */
+  unsigned runs() const { return runs_; }
+  /** Keeps a texture for a painting among our files. Returns its name there, or nothing if that failed. */
+  std::string hang(const Bytes& texture);
+  /** Ghosts have to go before their level does. */
+  void endRace();
   /** Whether a player got to an exit, rather than leaving through the menu. */
   bool reachedExit() const { return reached_; }
   /** The space a thing takes up, from the game: its middle seen from the thing's own place, and half its size, before the thing is turned. False if it is not known yet. */
@@ -58,11 +69,9 @@ public:
   Race race;            // records what is played, and shows ghosts
 
 private:
-  struct Live { Item shown; std::string name, coming; bool failed = false, stale = false; Item comingItem; Vec2 drift; DWORD since = 0, born = 0; void* at = nullptr; void* piece = nullptr; std::vector<void*> parts; };
+  struct Live { Item shown; std::string name, coming, painted; bool failed = false, stale = false; Item comingItem; Vec2 drift; DWORD since = 0, born = 0; void* at = nullptr; void* piece = nullptr; std::vector<void*> parts; };
   /** Removes everything that was added while editing and is no longer wanted. The game would keep it, even in the next level. */
   void sweep();
-  /** Ghosts have to go before their level does. */
-  void endRace();
   bool write(const char* name, const Bytes& b);
   bool load(const Level& l, bool play, const Vec2* from);
   void respawn(Live& v, const Item& i);
@@ -88,7 +97,7 @@ private:
   struct Bent { Item own; std::vector<Vec2> base, now; std::vector<Motion::Spot> on; float sign = 1; void* at = nullptr; }; std::vector<Bent> bent_; void bend(const std::vector<bridge::Object>& all); // ground whose points move while playing. (bends.cpp)
   std::vector<std::pair<std::string, int>> ties_; void untie(const std::vector<bridge::Object>& all); // what disappears with what
   bool finished_ = false, reached_ = false, there_ = false, sure_ = false, again_ = false; // `again_`: the game restarts the level. `sure_`: the exits say themselves whether somebody went in
-  std::vector<std::string> exits_;
+  std::vector<std::string> exits_, paintings_; int entered_ = 0, inside_ = -1; bool through_ = false; unsigned runs_ = 0; void doorways(const std::vector<bridge::Object>& all); // inside_: the painting somebody is in front of; -1: nobody looked yet in this run
   bridge::Haul got_, before_; int teensies_ = 0; // before_: what the game still had from an earlier run when this one began
   void count(bool running);
   bool look_ = false; // the level being loaded is only for watching

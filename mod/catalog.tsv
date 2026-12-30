@@ -3,6 +3,7 @@ O	Basics	Checkpoint	world/ocean_retro/level/oc_shooter_b/subscene/oc_shooter_b_l
 O	Basics	Exit door	world/jungle/level/ju_rl_1b_scooby/page/subscene/ld/ju_rl_1b_scooby_page3_ld.isc#23/1	world/common/logicactor/exitritual/exitritualmanager/components/exitritualmanager_enchanted.tpl	6	0	1
 O	Basics	Portal	world/food_retro/level/fo_b3/subscene/fo_b3_ld.isc#181/6	world/common/logicactor/teleport/components/pageportal.tpl	570	0	1.1
 O	Basics	One-way portal	world/music_retro/level/cages/subscene/mu_guitar_ld.isc#9	world/common/logicactor/teleport/components/pageportal_oneway.tpl	46	0	1
+O	Basics	Painting	world/home/brick/challenge/challenge_daily.isc#7	world/home/paintings_and_notifications/painting_levels/painting_levels.tpl	51	0	0.88
 O	Collectibles	Lum	world/music/level/pal/subscene/ld/mu_rl_pal_am_jugglingbumper_ld.isc#5	world/common/friendly/lums/components/basiclum.tpl	216	0	1
 O	Collectibles	Lum chain	world/music_retro/level/mu_shooter_b/subscene/mu_shooter_b_ld.isc#501/0	world/common/friendly/lumschain/components/lumschain.tpl	3640	0	1
 O	Collectibles	Lum bubble	world/jungle_retro/level/cages/subscene/ju_angryrayman_ld.isc#22	world/common/friendly/bubbleprize/components/bubbleprize_lum.tpl	1833	0	1
@@ -859,7 +860,6 @@ O		spikyfood wall	world/food_retro/level/fo_shooter_b/subscene/fo_shooter_b_ld.i
 O		djembefx	world/music_retro/level/cages/subscene/mu_compressionraymanesque_ld.isc#10/0	world/music/classic/background/djembe/djembefx.tpl	52	0	1
 O		light bulbalums ground	world/mountain_retro/level/mo_shooter_a/subscene/mo_shooter_a_ld.isc#188	world/mountain/common/friendly/light_bulbalums/components/light_bulbalums_ground.tpl	52	0	1
 O		bubbleprize lum fixed	world/ocean_retro/level/oc_b2/subscene/oc_b2_ld.isc#296	world/common/friendly/bubbleprize/components/bubbleprize_lum_fixed.tpl	52	0	1
-O		painting levels	world/home/brick/challenge/challenge_daily.isc#7	world/home/paintings_and_notifications/painting_levels/painting_levels.tpl	51	0	0.88
 O		shakecamera quake1	world/jungle_retro/level/cages/subscene/ju_walljumpwillwork_ld.isc#17	world/common/logicactor/templates/shakecamera_quake1.tpl	51	0	1
 O		ice 1x1	world/food_retro/level/fo_b2/subscene/fo_b2_ld.isc#12/0	world/food/ice/playground/breakable/tetris/components/ice_1x1.tpl	51	0	1
 O		fx echafaudageexplosion 01	world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_fx.isc#11	world/common/fx/lifeelements/musical/blackbetilla/fx_echafaudageexplosion_01.tpl	51	0	1

@@ -1,5 +1,6 @@
 // Turns a level into scene files the game can load.
 #pragma once
+#include <map>
 #include <set>
 #include "catalog.h"
 #include "level.h"
@@ -11,6 +12,15 @@ public:
   /** Which place in the counter a Teensy has. Cages keep it too, for the one that comes with them. */
   static constexpr const char *PLACE = "2fba13a8/prisonerIndexType", *LOOK = "2fba13a8/prisonerVisualType";
   static constexpr const char* SONG = "music/song"; // of a music trigger, the id of one in songs.h
+  static constexpr const char *PAINTING = "painting/level", *COUNTS = "painting/counts"; // of a painting: the id of the level it leads to, and whether going in finishes this one
+  static bool ofId(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_'; }
+  /** The id of the level a painting leads to, or empty. Levels come from strangers: only what can be an id counts. */
+  static std::string leadsTo(const Item& i);
+  static bool completes(const Item& i) { const Value* v = i.setting(COUNTS); return v && v->truthy(); }
+  /** The pictures there are for levels, by id: the names of textures among our own files. */
+  std::map<std::string, std::string> paintings;
+  std::string painted(const Item& i) const { if (paintings.empty() || i.ground) return {}; auto p = paintings.find(leadsTo(i)); return p == paintings.end() ? "" : p->second; }
+  mutable int repainted = -1; // how many textures of the last painting were ours to change; -1: there was none yet
   static constexpr int lastPlace(int room) { return room == 3 || room == 10 ? 9 : 998; } // the game's own counter has ten
   /** The places of all Teensies: those chosen, and for the others (-1) the first free ones from left to right. Counters for 3 use the last three places. */
   static std::vector<int> places(int room, const std::vector<std::pair<float, int>>& all);
@@ -86,6 +96,7 @@ private:
   Catalog& catalog_;
   int teensies_ = 0;
   std::vector<SongSpot> songs_;
+  void repaint(Value& t, const Item& i) const;
   std::string error_, point_;
   std::vector<int> missing_;
 };
