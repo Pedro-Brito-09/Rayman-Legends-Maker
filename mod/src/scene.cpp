@@ -23,12 +23,12 @@ enum class Prim : uint8_t { None, U8, U32, I32, U16, B8, String, Path, F32, Vec2
 struct Failure { std::string why; };
 struct Test { enum Kind : uint8_t { Not, And, Or, Compare } kind; std::vector<Test> of; int off = 0; bool masked = false; int mask = 0; double v = 0; std::string cmp; };
 struct Layout;
-struct Kind { Prim p = Prim::None; const Layout* fn = nullptr; std::unique_ptr<Kind> of; };
+struct Kind { Prim p = Prim::None; bool id = false; const Layout* fn = nullptr; std::unique_ptr<Kind> of; };
 struct Op { enum Type : uint8_t { Field, Base, If, Return, Bad } type; std::string name; int off = -1; Kind kind; const Layout* fn = nullptr; Test test; std::vector<Op> a, b; };
 struct Layout { bool known = false; std::string name; std::vector<Op> ops; };
 
 struct Stream {
-  bool reading; const uint8_t* in = nullptr; size_t n = 0, p = 0; Bytes out{}; std::vector<std::string> trail{};
+  bool reading; const uint8_t* in = nullptr; size_t n = 0, p = 0; Bytes out{}; std::vector<std::string> trail{}; bool blank = false;
   void need(size_t k) { if (k > n - p) throw Failure{"file ends too early"}; }
   uint8_t u8() { need(1); return in[p++]; }
   uint32_t u32() { need(4); p += 4; return uint32_t(in[p - 4]) << 24 | in[p - 3] << 16 | in[p - 2] << 8 | in[p - 1]; }
@@ -50,7 +50,7 @@ struct SceneCodec::Impl {
   Kind kind(const Value& t) {
     static const std::map<std::string, Prim> P = {{"u8", Prim::U8}, {"u32", Prim::U32}, {"i32", Prim::I32}, {"u16", Prim::U16}, {"b8", Prim::B8}, {"id", Prim::U32}, {"enum", Prim::U32}, {"string", Prim::String},
       {"path", Prim::Path}, {"f32", Prim::F32}, {"vec2", Prim::Vec2}, {"vec3", Prim::Vec3}, {"color", Prim::Color}, {"mat44", Prim::Mat44}, {"bool8", Prim::Bool8}, {"object", Prim::Object}, {"nullable", Prim::Nullable}, {"list", Prim::List}, {"generic", Prim::Generic}};
-    Kind k; auto i = P.find(t["type"].str()); if (i != P.end()) k.p = i->second;
+    Kind k; auto i = P.find(t["type"].str()); if (i != P.end()) k.p = i->second; k.id = t["type"].str() == "id";
     if (k.p == Prim::Object) k.fn = layout(t["fn"].str());
     if (k.p == Prim::Nullable || k.p == Prim::List) k.of = std::make_unique<Kind>(kind(t["of"]));
     return k;
@@ -77,7 +77,7 @@ struct SceneCodec::Impl {
     return r;
   }
 
-  struct Frame { std::map<int, double> seen; std::map<std::string, int> used; };
+  struct Frame { std::map<int, double> seen; std::map<std::string, int> used; int branch = 0; };
   static double plain(const Value& v) { return v.isNull() ? 0 : v.type() == Value::Bool || v.isNumber() ? v.num() : 1; }
   static bool check(const Test& t, const Frame& f) {
     switch (t.kind) {
@@ -102,15 +102,28 @@ struct SceneCodec::Impl {
         int n = f.used[o.name]++; std::string key = n ? o.name + "#" + std::to_string(n + 1) : o.name;
         s.trail.push_back(key);
         if (made) { Value v = read(s, o.kind); if (o.off >= 0) f.seen[o.off] = plain(v); made->at(key) = std::move(v); }
-        else { const Value* v = given->find(key); if (!v) throw Failure{"missing field"}; write(s, o.kind, *v); if (o.off >= 0) f.seen[o.off] = plain(*v); }
+        else {
+          const Value* v = given->find(key); const bool was = s.blank; Value none; // a changed setting can lead into a branch that the game's own example never took: what that one asks for is left blank
+          if (!v) { if (!f.branch && !s.blank) throw Failure{"missing field"}; none = blank(o.kind); v = &none; s.blank = true; }
+          write(s, o.kind, *v); s.blank = was; if (o.off >= 0) f.seen[o.off] = plain(*v);
+        }
         s.trail.pop_back(); break;
       }
       case Op::Base: if (!o.fn->known) throw Failure{"no layout " + o.fn->name}; run(s, o.fn->ops, made, given, f); break;
-      case Op::If: if (run(s, check(o.test, f) ? o.a : o.b, made, given, f)) return true; break;
+      case Op::If: { f.branch++; const bool done = run(s, check(o.test, f) ? o.a : o.b, made, given, f); f.branch--; if (done) return true; break; }
       case Op::Return: return true;
       case Op::Bad: throw Failure{"unsupported layout"};
     }
     return false;
+  }
+  static Value blank(const Kind& k) {
+    auto zeros = [](size_t n) { return Value::array(std::vector<Value>(n, Value(0))); };
+    switch (k.p) {
+      case Prim::Vec2: return zeros(2); case Prim::Vec3: return zeros(3); case Prim::Color: return zeros(4); case Prim::Mat44: return zeros(16);
+      case Prim::B8: return Value("0000000000000000"); case Prim::Object: return Value::object(); case Prim::List: return Value::array(); case Prim::Nullable: case Prim::Generic: return Value();
+      case Prim::String: return Value(""); case Prim::Path: return Value::object({{"dir", ""}, {"file", ""}});
+      default: return k.id ? Value(0xffffffffu) : Value(0); // the game's "no id"
+    }
   }
   Value readObject(Stream& s, const Layout* l, Value start = Value::object()) { if (!l->known) throw Failure{"no layout " + l->name}; Frame f; run(s, l->ops, &start, nullptr, f); return start; }
   void writeObject(Stream& s, const Layout* l, const Value& v) { if (!l->known) throw Failure{"no layout " + l->name}; Frame f; run(s, l->ops, nullptr, &v, f); }
