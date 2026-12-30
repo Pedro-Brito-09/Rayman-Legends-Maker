@@ -8,6 +8,7 @@ Vec2 Item::centre() const {
   return (lo + hi) * .5f;
 }
 void Item::shift(Vec2 by) { if (!ground) pos = pos + by; for (auto& p : points) p.at = p.at + by; }
+float Item::girth(Vec2 way, Vec2 scale) { const float n = way.length(), k = n > .001f ? Vec2{way.x * scale.x, way.y * scale.y}.length() / n : 0; return k > .001f ? std::fabs(scale.x * scale.y) / k : 1; }
 void Item::set(const std::string& path, Value v) { for (auto& [k, x] : settings) if (k == path) { x = std::move(v); return; } settings.emplace_back(path, std::move(v)); }
 
 namespace {
@@ -21,6 +22,13 @@ std::string text(const Value& v, size_t most) { std::string s = v.str().substr(0
 uint32_t colour(const Value& v, uint32_t other) { return v.isNumber() ? uint32_t(std::clamp(v.num(), 0., 16777215.)) | 0xff000000 : other; }
 }
 
+/** A ninth value of a step: how far each point of the ground goes. */
+static void shapeOut(const Stride& s, const Item& i, Value& to) { if (s.shape.empty() && (!s.placed() || !i.motion.shapes())) return; std::vector<Value> all; if (s.shape.empty()) all.resize(i.points.size() * 2, Value(0)); for (auto& v : s.shape) all.push_back(v.x), all.push_back(v.y); to.items().push_back(Value::array(std::move(all))); }
+static void shapeIn(const Value& s, const Item& i, Stride& to) {
+  if (!i.ground || !to.placed()) return; if (s.size() < 9) { if (i.motion.steps.size() > 1) for (size_t k = i.motion.steps.size() - 1; k-- > 0;) if (i.motion.steps[k].placed()) { to.shape = i.motion.steps[k].shape; break; } return; } // says nothing about its shape: it keeps the one before. Back to normal is written as zeros
+  const Value& v = s[8]; bool any = false;
+  for (size_t k = 0; k < i.points.size(); k++) { to.shape.push_back({number(v[k * 2], 0), number(v[k * 2 + 1], 0)}); any |= to.shape.back() != Vec2{}; } if (!any) to.shape.clear();
+}
 std::string Level::save() const {
   Value list = Value::array();
   for (auto& i : items) {
@@ -35,7 +43,9 @@ std::string Level::save() const {
     if (!i.settings.empty()) { std::vector<Value::Member> m; for (auto& [k, x] : i.settings) m.emplace_back(k, x); v.at("set") = Value::object(std::move(m)); }
     if (!i.links.empty()) { std::vector<Value> l(i.links.begin(), i.links.end()); v.at("links") = Value::array(std::move(l)); }
     if (i.motion.kind) v.at("moves") = Value::object({{"kind", i.motion.kind}, {"to", pair(i.motion.to)}, {"seconds", i.motion.seconds}, {"offset", i.motion.offset}, {"waits", i.motion.waits}});
+    if (i.motion.kind == Motion::Steps) { std::vector<Value> all; for (auto& s : i.motion.steps) all.push_back(Value::array({s.kind, s.to.x, s.to.y, s.seconds, s.turn, s.size, s.in, s.out})), shapeOut(s, i, all.back()); v.at("moves").at("steps") = Value::array(std::move(all)); v.at("moves").at("after") = i.motion.after; }
     if (i.group) v.at("group") = i.group;
+    if (i.parent) v.at("parent") = i.parent; if (i.parent && i.leaves) v.at("leaves") = true;
     if (i.locked) v.at("locked") = true;
     list.items().push_back(std::move(v));
   }
@@ -85,11 +95,19 @@ bool Level::load(const std::string& source, std::string& error) {
       if (i.ground && i.ref == GLOW) { i.ground = false; i.pos = i.points[0].at; i.points.clear(); i.closed = true; }
       for (auto& [k, s] : x["set"].members()) if (i.settings.size() < 200 && !s.isObject() && !s.isArray()) i.settings.emplace_back(k.substr(0, 200), s);
       for (auto& k : x["links"].items()) if (i.links.size() < 200) i.links.push_back(k.i());
-      const Value& q = x["moves"]; if (q.isObject()) i.motion = {std::clamp(q["kind"].i(), 0, 3), vec(q["to"], {8, 0}), number(q["seconds"], 3, .1f, 600), number(q["offset"], 0, 0, 1), q["waits"].truthy()};
-      i.group = std::max(0, x["group"].i()); i.locked = x["locked"].truthy();
+      const Value& q = x["moves"]; if (q.isObject()) {
+        i.motion.kind = std::clamp(q["kind"].i(), 0, 4); i.motion.to = vec(q["to"], {8, 0}); i.motion.seconds = number(q["seconds"], 3, .1f, 600); i.motion.offset = number(q["offset"], 0, 0, 1); i.motion.waits = q["waits"].truthy();
+        if (i.motion.kind == Motion::Steps) {
+          i.motion.after = std::clamp(q["after"].i(), 0, 2);
+          for (auto& s : q["steps"].items()) if (i.motion.steps.size() < Motion::MOST) i.motion.steps.push_back({std::clamp(s[0].i(), 0, 4), {number(s[1], 0), number(s[2], 0)}, number(s[3], 2, 0, 600), number(s[4], 0), number(s[5], 1, .01f, 100), number(s[6], 0, 0, 1), number(s[7], 0, 0, 1), {}}), shapeIn(s, i, i.motion.steps.back());
+          if (i.motion.steps.empty()) i.motion = {};
+        }
+      }
+      i.group = std::max(0, x["group"].i()); i.parent = std::max(0, x["parent"].i()); i.leaves = i.parent && x["leaves"].truthy(); i.locked = x["locked"].truthy();
       l.nextId = std::max(l.nextId, i.id + 1); l.items.push_back(std::move(i));
     }
     for (auto& i : l.items) std::erase_if(i.links, [&](int id) { return !l.find(id) || id == i.id; });
+    for (auto& i : l.items) if (i.parent && (!l.find(i.parent) || l.hangs(i.parent, i.id))) i.parent = 0, i.leaves = false; // nothing hangs on itself
   } catch (const Bad& b) { error = std::string("the file is damaged: ") + b.why; return false; }
   *this = std::move(l); return true;
 }

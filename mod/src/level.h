@@ -6,14 +6,49 @@
 #include "geom.h"
 #include "value.h"
 
+/** One of the things a movement does, one after the other. Places are counted from where the thing stands in the editor. */
+struct Stride {
+  enum Kind { Move, Circle, Wait, Jump, Signal };
+  int kind = Move;
+  Vec2 to{};          // Move, Jump: where to. Circle: its middle
+  float seconds = 2;  // Jump and Signal take no time
+  float turn = 0;     // degrees. Move: how far it turns meanwhile. Circle: how far round it goes
+  float size = 1;     // Move: how big it is at the end of it
+  float in = .5f, out = .5f; // 0 to 1, how softly it starts and stops
+  std::vector<Vec2> shape{}; // Move, Circle and Jump of ground: how far each of its points is from its usual place at the end of it. Empty: none
+  bool placed() const { return kind == Move || kind == Circle || kind == Jump; }
+  bool operator==(const Stride&) const = default;
+};
 /** How a thing moves by itself while playing. */
 struct Motion {
-  enum Kind { None, Line, Circle, Spin };
+  enum Kind { None, Line, Circle, Spin, Steps };
+  enum After { Back, Again, Stay }; // what comes after the last step
+  static constexpr size_t MOST = 50;
   int kind = None;
   Vec2 to{8, 0};      // Line: how far it goes. Circle: where the centre is, from the thing.
   float seconds = 3;  // one way for Line, one turn for Circle and Spin
   float offset = 0;   // 0 to 1, where in the cycle it starts
   bool waits = false; // only starts once something linked to it sets it off
+  std::vector<Stride> steps; int after = Back; // Steps
+  struct Pose { Vec2 at; float turn = 0, size = 1; std::vector<Vec2> shape; }; // from where it stands in the editor
+  struct Leg { Stride s; Pose a, b; float time() const { return s.kind == Stride::Jump || s.kind == Stride::Signal ? 0 : s.seconds; } };
+  std::vector<Leg> round() const;  // all it does until it starts over, with the way back
+  float length() const;            // seconds of one round
+  bool loops() const { return kind == Steps ? after != Stay : !(kind == Line && waits); }
+  Pose pose(float t, bool bare = false) const; // after that many seconds; bare: without its head start
+  static float eased(float t, float in, float out); // how much of a move is done at `t` of it (both 0 to 1), when it speeds up over `in` of it and slows down over `out`
+  void unfold();                   // into steps
+  static Vec2 end(const Stride& s, Vec2 from);
+  bool resizes() const { if (kind == Steps) for (auto& s : steps) if (s.kind == Stride::Move && s.size != 1) return true; return false; }
+  bool shapes() const { if (kind == Steps) for (auto& s : steps) if (!s.shape.empty()) return true; return false; }
+  /** A place on the outline of ground: between two of its points. */
+  struct Spot { size_t a, b; float part; Vec2 on(const std::vector<Vec2>& v) const { const Vec2 p = a < v.size() ? v[a] : Vec2{}, q = b < v.size() ? v[b] : Vec2{}; return p + (q - p) * part; } };
+  static std::vector<Spot> spots(const std::vector<struct GroundPoint>& of, const std::vector<Vec2>& at, bool closed);
+  /** Step `k` got another shape or size: the steps after it that had the same as it in `was` keep to it. */
+  void follow(const Motion& was, int k);
+  void refit(const std::vector<struct GroundPoint>& was, const std::vector<struct GroundPoint>& now, bool closed); // the ground got other points
+  bool signals() const { if (kind == Steps) for (auto& s : steps) if (s.kind == Stride::Signal) return true; return false; }
+  template <class F> void bend(F way, bool mirror = false) { to = way(to); for (auto& s : steps) { s.to = way(s.to); for (auto& v : s.shape) v = way(v); if (mirror) s.turn = -s.turn; } }
   bool operator==(const Motion&) const = default;
 };
 struct GroundPoint { Vec2 at; int edge = 0; bool operator==(const GroundPoint&) const = default; };
@@ -29,6 +64,8 @@ struct Item {
   std::vector<int> links;
   Motion motion;
   int group = 0;
+  int parent = 0;     // the thing it is attached to: while playing it goes and turns along with that
+  bool leaves = false; // and is gone when that is gone
   bool locked = false;
   bool operator==(const Item&) const = default;
 
@@ -36,6 +73,8 @@ struct Item {
   void shift(Vec2 by);
   const Value* setting(const std::string& path) const { for (auto& [k, v] : settings) if (k == path) return &v; return nullptr; }
   void set(const std::string& path, Value v);
+  /** How much thicker a line that runs along `way` gets when it is scaled. */
+  static float girth(Vec2 way, Vec2 scale);
 };
 
 struct Mood {
@@ -75,6 +114,10 @@ struct Level {
   int nextId = 1;
   bool operator==(const Level&) const = default;
 
+  /** Whether `id` hangs on `on`, straight or through others, or is it. */
+  bool hangs(int id, int on) const { for (size_t k = 0; id && k <= items.size(); k++) { if (id == on) return true; const Item* i = find(id); id = i ? i->parent : 0; } return false; }
+  /** These things and all that is attached to them. */
+  std::vector<int> family(std::vector<int> ids) const { bool more = std::any_of(items.begin(), items.end(), [](const Item& i) { return i.parent; }); while (more) { more = false; for (auto& i : items) if (i.parent && std::find(ids.begin(), ids.end(), i.parent) != ids.end() && std::find(ids.begin(), ids.end(), i.id) == ids.end()) { ids.push_back(i.id); more = true; } } return ids; }
   Item* find(int id) { for (auto& i : items) if (i.id == id) return &i; return nullptr; }
   const Item* find(int id) const { return const_cast<Level*>(this)->find(id); }
   Item& add(Item i) { i.id = nextId++; if (i.ground) i.pos = {}; items.push_back(std::move(i)); return items.back(); }

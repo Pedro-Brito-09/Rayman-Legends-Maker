@@ -15,16 +15,28 @@ std::vector<const Entry*> Editor::lately() const {
 void Editor::pickUp() {
   const Item* i = level_.find(pick(world(ui_.in.x, ui_.in.y), false)); if (!i) return say("Point at something first. I picks it up to place more of it");
   const Item like = *i; const Entry* e = catalog_.find(like.ref); if (!e) return; restyle_ = false; usePalette(*e);
-  if (ghost_ && !ghost_->ground) { int id = ghost_->id; Vec2 at = ghost_->pos; *ghost_ = like; ghost_->id = id; ghost_->pos = at; ghost_->group = 0; ghost_->links.clear(); ghost_->locked = false; }
+  if (ghost_ && !ghost_->ground) { int id = ghost_->id; Vec2 at = ghost_->pos; *ghost_ = like; ghost_->id = id; ghost_->pos = at; ghost_->group = 0; ghost_->links.clear(); ghost_->parent = 0; ghost_->leaves = false; ghost_->locked = false; }
   say("Picked up: " + like.name + ". " + (like.ground ? "Draw more of it" : "Click to place more like it"));
 }
 
 int Editor::picture(const Item& i) { if (const Value* s = i.setting("/AtlasIndex")) return s->i(); const Value* d = catalog_.example(i.ref); return d ? (*d)["AtlasIndex"].i() : 0; }
 /** The next or the previous picture of what is being placed or is selected. */
 void Editor::flick(int by) {
-  int n = 0, last = 0, of = 0; auto one = [&](Item& i) { const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); if (!e || e->pictures < 2) return; last = ((picture(i) + by) % e->pictures + e->pictures) % e->pictures; of = e->pictures; i.set("/AtlasIndex", last); n++; };
-  if (ghost_ && !ghost_->ground) one(*ghost_); else for (int id : chosen_) if (Item* i = level_.find(id)) one(*i);
+  int n = 0, last = 0, of = 0; auto one = [&](Item& i) { const Entry* e = catalog_.find(i.ref); if (!e || e->pictures < 2) return; last = ((picture(i) + by) % e->pictures + e->pictures) % e->pictures; of = e->pictures; i.set("/AtlasIndex", last); n++; };
+  if (ghost_) one(*ghost_); else for (int id : chosen_) if (Item* i = level_.find(id)) one(*i);
   if (n == 1) say("Picture " + std::to_string(last + 1) + " of " + std::to_string(of)); else if (!n) say("Only scenery that comes in several shapes has more pictures");
+}
+
+/** The two ends of a piece of scenery that can be made longer, where they are now. */
+std::vector<Vec2> Editor::tips(const Item& i) {
+  const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); if (!e || !(e->stretch || e->kind == Entry::Line)) return {}; const Value* own = catalog_.example(i.ref); if (!own) return {};
+  auto& list = (*own)["PointsList"]["LocalPoints"].items(); std::vector<Vec2> all; if (list.size() < 2) return {};
+  for (auto& v : list) { const Vec2 p{v["POS"][0].f(), v["POS"][1].f()}; all.push_back(i.pos + Vec2{p.x * i.scale.x * (i.flip ? -1.f : 1.f), p.y * i.scale.y}.turned(i.angle)); }
+  if (i.flip) std::reverse(all.begin(), all.end()); return all; // mirrored: keeps its upper side up
+}
+void Editor::unroll(Item& i) {
+  const auto all = tips(i); if (all.size() < 2) return; i.points.clear(); for (Vec2 p : all) i.points.push_back({p, 0}); { auto& list = (*catalog_.example(i.ref))["PointsList"]["LocalPoints"].items(); const Value &a = list.front()["POS"], &b = list.back()["POS"]; const float t = valueOf(i, "/Thickness") * Item::girth({b[0].f() - a[0].f(), b[1].f() - a[1].f()}, i.scale); if (std::fabs(t - valueOf(i, "/Thickness")) > .001f) i.set("/Thickness", std::round(t * 1000) / 1000); } // as thick as it was
+  i.ground = true; i.closed = false; i.angle = 0; i.flip = false; i.scale = {1, 1}; point_ = -1; ui_.noise(Sound::Place); say("Drag its two ends. Double click it to add a point in between");
 }
 
 int Editor::layer(const Item& i) { return i.z < -.1f ? 0 : i.z > .1f ? 2 : 1; }
@@ -51,13 +63,18 @@ void Editor::olderRows(float x, float y, float w) {
     uint64_t s = now > older_[k].time ? (now - older_[k].time) / 10000000 : 0; std::string t = s < 3600 ? std::to_string(std::max<uint64_t>(1, s / 60)) + " min ago" : s < 86400 ? std::to_string(s / 3600) + (s < 7200 ? " hour ago" : " hours ago") : std::to_string(s / 86400) + (s < 172800 ? " day ago" : " days ago");
     Rect r{x + (each + 5) * float(k), y, each, 28}; if (ui_.hover(r)) ui_.tip("Brings back how the level was then. Ctrl+Z undoes it, and nothing is saved until you save"); if (!ui_.button("old" + std::to_string(k), r, t)) continue;
     Level l; std::string why; if (!store_.open(older_[k].file, l, why)) { say("Cannot open it: " + why, true); continue; }
-    remember(); l.online = level_.online; cancel(); chosen_.clear(); level_ = std::move(l); remember(); page_ = Page::None; say("The level is as it was " + t + ". Ctrl+Z takes you back"); return;
+    remember(); l.online = level_.online; cancel(); chosen_.clear(); level_ = std::move(l); rest_.clear(); remember(); page_ = Page::None; say("The level is as it was " + t + ". Ctrl+Z takes you back"); return;
   }
 }
 
 /** An outline that travels the way the thing will when playing. All of them share one clock, so one sees who takes turns with whom. */
 void Editor::drawGoing(const Item& i, bool sel) {
-  const Motion& m = i.motion; if (!m.kind || m.seconds < .05f) return; const float t = ui_.time(); Item g = i; bool line = m.kind == Motion::Line;
+  const Motion& m = i.motion; if (!m.kind || m.seconds < .05f) return; const float t = ui_.time(); Item g = i;
+  if (m.kind == Motion::Steps) {
+    const Motion::Pose p = m.pose(m.loops() ? t : std::fmod(t, m.length() + 1.5f)); const float a = p.turn * 3.14159265f / 180; const Vec2 c = i.centre();
+    if (i.ground) for (auto& q : g.points) q.at = c + p.at + ((q.at - c) * p.size).turned(a); else { g.shift(p.at); g.angle += a; if (p.size != 1) resize(g, {p.size, p.size}); }
+    outline(g, sel ? 0xe070e0ff : 0x6070e0ff, sel ? 2.f : 1.5f); return;
+  } bool line = m.kind == Motion::Line;
   auto eased = [&](float at) { const float e = std::min(.6f, m.seconds * .25f) / m.seconds, v = 1 / (1 - e); at = std::clamp(at, 0.f, 1.f); return at < e ? v * at * at / (2 * e) : at > 1 - e ? 1 - v * (1 - at) * (1 - at) / (2 * e) : v * (at - e / 2); }; // slow at both ends, as Cook::mover makes it
   if (line && m.waits) g.shift(m.to * eased(std::fmod(t, m.seconds + 1.5f) / m.seconds));
   else if (line) { float at = std::fmod(t / (2 * m.seconds) + m.offset, 1.f) * 2; g.shift(m.to * (at < 1 ? eased(at) : 1 - eased(at - 1))); }
@@ -81,6 +98,7 @@ constexpr const char* CALLED[][2] = {
 /** Whether a search in the main list finds this. */
 bool Editor::called(const Entry& e, const std::string& q) const {
   if (has(e.name, q) || (q.size() > 3 && has(e.group, q))) return true; if (e.family && e.first_) { if (has(e.family, q)) return true; if (q.size() > 2) for (auto& k : catalog_.entries()) if (k.family && !strcmp(k.family, e.family) && has(k.name, q)) return true; } if (q.size() < 3) return false;
+  if (q.size() > 4 && e.flat() && (finds(e.also, q) || finds(e.file.substr(e.file.rfind('/') + 1), q))) return true; // by the names in the game files
   for (auto& [word, names] : CALLED) if (std::string(word).size() >= q.size() ? (q.size() > 3 || q == word) && has(std::string(word).substr(0, q.size()), q) : has(q, word) && q.size() <= std::string(word).size() + 2) { // "spikes" too
     std::string all = names; for (size_t a = 0; a <= all.size();) { size_t b = std::min(all.find('|', a), all.size()); std::string n = all.substr(a, b - a); if (n[0] == '#' ? e.group == n.substr(1) : has(e.name, n)) return true; a = b + 1; } }
   return false;
@@ -100,7 +118,7 @@ bool Editor::sprinkle(Vec2 w) {
 std::vector<int> insert(Level& level, const std::vector<Item>& items, Vec2 by); // editor.cpp
 /** Copies the selection. Pressed again after moving a copy, the next one goes just as far on. */
 void Editor::duplicate() {
-  std::vector<Item> v; for (auto& i : level_.items) if (selected(i.id)) v.push_back(i); if (v.empty()) return; Vec2 mid{}; for (auto& i : v) mid = mid + i.centre(); mid = mid * (1 / float(v.size()));
+  std::vector<Item> v = taken(); if (v.empty()) return; Vec2 mid{}; for (auto& i : v) mid = mid + i.centre(); mid = mid * (1 / float(v.size()));
   bool again = !twins_.empty() && twins_ == chosen_; Vec2 by = again ? mid - twinsOf_ : Vec2{step_ * 2, 0}; if (by.length() < .05f) by = {step_ * 2, 0};
   chosen_ = insert(level_, v, by); numberTeensies(chosen_); twins_ = chosen_; twinsOf_ = mid; if (again) say("Copied as far on as the last one");
 }

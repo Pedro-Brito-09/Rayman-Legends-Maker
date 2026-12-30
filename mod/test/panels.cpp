@@ -1,7 +1,9 @@
 // Draws the editor's own panels in a hidden window, without the game, and tries them with a made-up mouse. See panels.mjs.
+#include <fstream>
 #include <sstream>
 #define private public
 #include "../src/editor.h"
+#include "../src/sign.h"
 #undef private
 #include <cstdarg>
 void logf(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); puts(""); }
@@ -19,8 +21,8 @@ bool Phantoms::playing() { return true; }
 unsigned pauseSteps() { return 0; }
 void songs(std::vector<SongSpot>) {}
 std::vector<Runner> runners() { return {}; } bool Phantoms::begin() { return true; } bool Phantoms::add(const Track&) { return true; } void Phantoms::show(int, const Track&, double) {} bool Phantoms::end() { return true; }
-std::vector<Object> objects() { return {}; } void move(void*, Vec2, float, float) {} void setScale(void*, Vec2) {} void setFlip(void*, bool) {} void remove(void*) {} void* spawn(const std::string&) { return nullptr; }
-std::vector<Ground> grounds() { return {}; } bool setPoints(void*, const std::vector<Vec2>&) { return true; } bool reshape(void*, std::vector<Vec2>, bool) { return true; } void moveDepth(void*, float) {}
+std::vector<Object> objects() { return {}; } void move(void*, Vec2, float, float) {} void banish(void*, bool) {} double runClock() { return 0; } void setScale(void*, Vec2) {} void setFlip(void*, bool) {} void remove(void*) {} void* spawn(const std::string&) { return nullptr; }
+std::vector<Ground> grounds() { return {}; } int covers(void*, Vec2, float, bool (*)(const std::string&, Vec2)) { return -1; } bool setPoints(void*, const std::vector<Vec2>&) { return true; } bool reshape(void*, std::vector<Vec2>, bool) { return true; } void moveDepth(void*, float) {}
 }
 int wmain(int argc, wchar_t** argv) {
   if (argc < 4) return 1; // the game's folder, a script, a folder for the pictures
@@ -35,9 +37,9 @@ int wmain(int argc, wchar_t** argv) {
   auto frame = [&](const wchar_t* shot) {
     dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff3a5a88, 1, 0); if (!e.gfx_.begin(dev)) { puts("cannot draw"); bad++; return; } e.ui_.begin(in, 1 / 60.f);
     if (e.watching_) { e.watchStep(1 / 60.f); e.watchBar(); e.ui_.rest(); }
-    else if (full) { e.online_.poll(); e.open_ = true; e.overlay(); e.topBar(); if (e.page_ == Editor::Page::None) { e.palette(); if (!e.chosen_.empty()) e.inspector(); if (e.gridList_) e.gridList(); } else e.gridList_ = false; e.statusBar(); e.pages(); if (e.page_ == Editor::Page::None) e.mouse(); e.toast(1 / 60.f); }
+    else if (full) { e.online_.poll(); e.open_ = true; e.overlay(); e.topBar(); if (e.page_ == Editor::Page::None) { e.palette(); if (!e.chosen_.empty()) e.inspector(); if (e.gridList_) e.gridList(); if (e.timed()) e.timeline(); else e.reel_ = {}; } else e.gridList_ = false; e.statusBar(); e.pages(); if (e.page_ == Editor::Page::None) e.mouse(); e.toast(1 / 60.f); }
     else { e.overlay(); if (mood) { Rect r{e.ui_.w() - 330, 54, 324, 624}; e.ui_.panel(r); e.moodPage(r); } else e.inspector(); e.statusBar(); }
-    if (!e.ui_.in.down && !e.ui_.typing()) e.remember();
+    e.carry(); if (!e.ui_.in.down && !e.ui_.typing()) e.remember();
     e.ui_.end(); e.gfx_.end(); in.pressed = in.released = false; in.wheel = 0; in.keys.clear(); in.typed.clear();
     if (shot) { IDirect3DSurface9* b; dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b); printf("%ls %s\n", shot, save && SUCCEEDED(save(shot, 1, b, nullptr, nullptr)) ? "saved" : "failed"); b->Release(); }
   };
@@ -49,7 +51,7 @@ int wmain(int argc, wchar_t** argv) {
     std::string rest; float x = 0, y = 0;
     if (c == "clear") { e.level_ = e.kept_ = Level{}; e.undo_.clear(); e.chosen_.clear(); mood = false; }
     else if (c == "add") { q >> x >> y >> std::ws; std::getline(q, rest); const Entry* t = e.catalog_.named(rest.c_str()); if (!t) { for (auto& k : e.catalog_.entries()) if (k.file.find(rest) != std::string::npos) t = &k; } if (!t) { printf("no thing %s\n", rest.c_str()); bad++; continue; } Item i = e.make(*t, {x, y}); if (i.ground) i.points = {{{x, y}}, {{x + 8, y}}, {{x + 8, y - 4}}, {{x, y - 4}}}; e.numberTeensies({e.level_.add(i).id}); e.chosen_ = {e.level_.items.back().id}; e.kept_ = e.level_; e.point_ = -1; e.ui_.scrollTo("inspect", 0); frames(40); }
-    else if (c == "press") { int k; q >> k; auto was = e.stage_->state_; e.stage_->state_ = Stage::Editing; e.ui_.in.keys = {k}; e.keys(); e.ui_.in.keys.clear(); e.stage_->state_ = was; frames(10); } // through the keys of the editor, needs full
+    else if (c == "press") { int k; std::string with; q >> k >> with; auto was = e.stage_->state_; e.stage_->state_ = Stage::Editing; e.ui_.in.keys = {k}; e.ui_.in.ctrl = with == "ctrl"; e.keys(); e.ui_.in.keys.clear(); e.ui_.in.ctrl = false; e.carry(); e.remember(); e.stage_->state_ = was; frames(10); } // through the keys of the editor, needs full
     else if (c == "sheet") { // one picture as large as fits
       q >> rest; std::string p; q >> p; dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff3a5a88, 1, 0); e.gfx_.begin(dev); const Texture& t = e.gfx_.texture(p); const float k = 1080.f / std::max(1.f, float(std::max(t.w, t.h))); e.gfx_.image(t, {0, 0, float(t.w) * k, float(t.h) * k}, {0, 0, t.w, t.h}); e.gfx_.end(); IDirect3DSurface9* b; dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b); save((std::wstring(argv[3]) + L"\\" + std::wstring(rest.begin(), rest.end()) + L".jpg").c_str(), 1, b, nullptr, nullptr); b->Release(); }
     else if (c == "pictures") { // pictures of the game by path, side by side, into one shot
@@ -63,14 +65,25 @@ int wmain(int argc, wchar_t** argv) {
     else if (c == "teensies") { int k; q >> k; e.roomFor(k); }
     else if (c == "hold") { q >> in.reach; frames(5); }
     else if (c == "lock") { int id; q >> id; e.level_.find(id)->locked = true; }
+    else if (c == "shown") { Level l; const bool on = e.previewed(l); printf("shown %.3f:", double(e.reel_.at)); if (!on) printf(" at rest"); else for (auto& p : l.find(e.chosen_[0])->points) printf(" %.2f,%.2f", double(p.at.x), double(p.at.y)); puts(""); }
+    else if (c == "reel") { printf("reel %.3f going %d span %.2f from %.2f mine %d\n", double(e.reel_.at), e.reel_.going, double(e.reel_.span), double(e.reel_.from), e.reel_.mine); }
+    else if (c == "shift") { q >> in.shift; }
+    else if (c == "load") { std::string p, why; q >> p; std::ifstream f(p, std::ios::binary); std::string t((std::istreambuf_iterator<char>(f)), {}); Level l; if (l.load(t, why)) e.level_ = l; else printf("load: %s\n", why.c_str()); }
+    else if (c == "steps") { for (auto& i : e.level_.items) if (i.motion.kind == Motion::Steps) { printf("steps %d after %d open %d round %.2f:", i.id, i.motion.after, e.stride_ + 1, double(i.motion.length())); for (auto& s : i.motion.steps) printf(" [%d %.2f,%.2f %.2fs t%.0f z%.2f %.2f %.2f]", s.kind, double(s.to.x), double(s.to.y), double(s.seconds), double(s.turn), double(s.size), double(s.in), double(s.out)); Level l; std::string why; const bool ok = l.load(e.level_.save(), why); for (auto& s : i.motion.steps) if (!s.shape.empty()) { printf(" {"); for (Vec2 v : s.shape) printf("%.2f,%.2f ", double(v.x), double(v.y)); printf("}"); } printf(" base %.2f,%.2f a%.2f n%d%s", double(i.centre().x), double(i.centre().y), double(i.angle), int(i.points.size()), e.reel_.start ? " START" : ""); printf(" %s\n", ok && l.items == e.level_.items ? "kept" : "LOST"); } }
+    else if (c == "dragw") { Vec2 a, b; q >> a.x >> a.y >> b.x >> b.y; for (int k = 0; k < 12; k++) { Vec2 p = e.screen(a + (b - a) * (float(std::clamp(k - 1, 0, 10)) / 10)); in.x = p.x * s; in.y = p.y * s; in.down = true; in.pressed = k == 1; if (!k) in.down = false; frames(1); } in.down = in.pressed = false; in.released = true; frames(20); }
+    else if (c == "dblw") { q >> x >> y; Vec2 p = e.screen({x, y}); in.x = p.x * s; in.y = p.y * s; frames(2); in.down = in.pressed = true; frames(1); in.down = false; frames(2); in.down = in.pressed = in.dbl = true; frames(1); in.dbl = false; frames(1); in.down = false; frames(10); }
+    else if (c == "wheel") { q >> in.x >> in.y >> in.wheel; in.x *= s; in.y *= s; frames(1); in.wheel = 0; frames(30); }
+    else if (c == "veiled") { printf("chosen"); for (int id : e.chosen_) printf(" %d", id); printf(" | hidden"); for (auto& i : e.level_.items) if (e.tucked(i)) printf(" %d", i.id); printf(" | locked"); for (auto& i : e.level_.items) if (i.locked) printf(" %d", i.id); printf(" | folded"); for (int id : e.folded_) printf(" %d", id); puts(""); }
     else if (c == "chosen") { printf("chosen"); for (int id : e.chosen_) printf(" %d", id); puts(""); }
     else if (c == "sel") { int id; q >> id; e.chosen_ = {id}; frames(40); }
     else if (c == "point") q >> e.point_;
     else if (c == "motion") { auto& m = e.level_.items.back().motion; q >> m.kind >> m.to.x >> m.to.y >> m.seconds >> m.offset >> m.waits; }
     else if (c == "link") { int a, b; q >> a >> b; e.level_.find(a)->links.push_back(b); }
     else if (c == "mood") { mood = true; frames(40); }
+    else if (c == "over") { q >> x >> y; printf("over %g %g: takes %d;", double(x), double(y), e.pick({x, y}, false)); for (auto& i : e.level_.items) { float size = 0; if (e.hits(i, {x, y}, size)) printf(" %d %s %s", i.id, i.name.c_str(), size >= Editor::VAST ? "large" : size >= Editor::ROOM ? "zone" : size >= Editor::LOOSE ? "box" : "picture"); } puts(""); }
+    else if (c == "map") { int id = 0; float wide = 1; q >> id >> wide; const Item* i = e.level_.find(id); if (!i) continue; const Editor::Bounds b = e.bounds(*i); const Vec2 m = (b.lo + b.hi) * .5f, h = (b.hi - b.lo) * (.75f * wide); printf("map %s %.1f x %.1f\n", i->name.c_str(), double(h.x * 2), double(h.y * 2)); for (int r = 0; r < 21; r++) { std::string t; for (int k = 0; k < 50; k++) { float size = 0; const Vec2 p{m.x + h.x * (float(k) / 24.5f - 1), m.y - h.y * (float(r) / 10 - 1)}; const bool hit = e.hits(*i, p, size); t += !hit ? '.' : size < Editor::LOOSE ? '#' : '+'; } puts(t.c_str()); } }
     else if (c == "at") { q >> in.x >> in.y; in.x *= s; in.y *= s; frames(20); }
-    else if (c == "click") { q >> in.x >> in.y; in.x *= s; in.y *= s; frames(2); in.down = in.pressed = true; frames(2); in.down = false; in.released = true; frames(30); }
+    else if (c == "click" || c == "clickw") { q >> in.x >> in.y; if (c == "clickw") { Vec2 p = e.screen({in.x, in.y}); in.x = p.x; in.y = p.y; } in.x *= s; in.y *= s; frames(2); in.down = in.pressed = true; frames(2); in.down = false; in.released = true; frames(30); }
     else if (c == "drag") { q >> in.x >> in.y >> x >> y; in.x *= s; in.y *= s; frames(2); in.down = in.pressed = true; frames(2); for (int k = 0; k < 10; k++) { in.x += (x * s - in.x) / float(10 - k); in.y += (y * s - in.y) / float(10 - k); frames(1); } in.down = false; in.released = true; frames(30); }
     else if (c == "type") { q >> std::ws; std::getline(q, in.typed); frames(1); in.keys = {VK_RETURN}; frames(20); }
     else if (c == "scroll") { q >> x; e.ui_.scrollTo(mood ? "mood" : "inspect", x); frames(20); }
@@ -110,12 +123,14 @@ int wmain(int argc, wchar_t** argv) {
       e.cam_.depth = 0; q >> e.turnTo_ >> e.tiltTo_ >> e.cam_.depth; e.solid_ = e.turnTo_ != 0 || e.tiltTo_ != 0; for (int k = 0; k < 90; k++) { frames(1); e.camera(); } float worst = 0;
       for (float back : {-20.f, -3.f, 0.f, 2.f}) if (float z = back + e.cam_.depth; true) for (float px : {-6.f, 0.f, 7.f}) for (float py : {-4.f, 0.f, 5.f}) { Vec2 p{px, py}, a = e.screen(p, z), b = e.under(e.world(a.x, a.y), z); worst = std::max(worst, (b - p).length()); }
       printf("turned %.2f %.2f, off by %.5f\n", double(e.cam_.turn), double(e.cam_.tilt), double(worst)); if (worst > .01f) bad++; }
+    else if (c == "fill") { int n; q >> n; std::vector<const Entry*> some; for (auto& k : e.catalog_.entries()) if (k.kind == Entry::Object && (k.offered() || rand() % 40 == 0)) some.push_back(&k);  for (int k = 0; k < n; k++) e.level_.add(e.make(*some[size_t(k * 7) % some.size()], {float(k % 100) * 3 - 150, float(k / 100) * 3 - 60})); e.kept_ = e.level_; frames(60); }
+    else if (c == "signs") for (auto& k : e.catalog_.entries()) { if (e.catalog_.unseen(k)) printf("sign %s|%s|%s\n", symbol(k.name, k.file).c_str(), k.name.c_str(), k.file.c_str()); }
     else if (c == "esc") { e.cancel(); frames(5); }
     else if (c == "every") { e.chosen_.clear(); for (auto& i : e.level_.items) e.chosen_.push_back(i.id); frames(30); }
     else if (c == "find") { e.search_.clear(); q >> e.search_; frames(20); }
     else if (c == "say") printf("%s | page %d, %u things, %u about to be placed, %u undo steps, %u own presets\n", e.message_.c_str(), int(e.page_), unsigned(e.level_.items.size()), unsigned(e.stamp_.size()), unsigned(e.undo_.size()), unsigned(e.own_.size()));
     else if (c == "send") { e.level_.cleared = "0123456789abcdef"; e.level_.time = 20; e.send(""); frames(60); } // shares the open level, without a picture
-    else if (c == "things") for (auto& i : e.level_.items) { printf("  %d %s at %g %g group %d wait %d links", i.id, i.name.c_str(), double(i.centre().x), double(i.centre().y), i.group, i.motion.waits); for (int k : i.links) printf(" %d", k); puts(""); }
+    else if (c == "things") for (auto& i : e.level_.items) { printf("  %d %s at %g %g group %d wait %d links", i.id, i.name.c_str(), double(i.centre().x), double(i.centre().y), i.group, i.motion.waits); for (int k : i.links) printf(" %d", k); if (i.parent) printf(" on %d%s turned %.0f", i.parent, i.leaves ? "!" : "", double(i.angle * 57.3f)); puts(""); }
     else { printf("unknown: %s\n", line.c_str()); bad++; }
   }
   fflush(stdout); TerminateProcess(GetCurrentProcess(), UINT(bad)); // no goodbye to the graphics card

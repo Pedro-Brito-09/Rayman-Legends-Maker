@@ -19,6 +19,9 @@ public:
   /** The same without its background. */
   const Texture& cut() const { return cut_; }
 
+  /** Whether something shows at this spot of a thing's picture, or within `slack` of it; across and down from 0 to 1. */
+  bool shows(const Rect& cell, Vec2 at, float slack) const;
+
   /** Taking new ones: begin, then take once per thing with the thing in the middle of the finished game picture, then finish. */
   bool begin(IDirect3DDevice9* dev);
   void take(const std::string& ref);
@@ -31,7 +34,7 @@ public:
 
 private:
   std::wstring file_;
-  Texture sheet_, cut_;
+  Texture sheet_, cut_; std::vector<uint8_t> solid_; // how solid each pixel of cut_ is
   bool tried_ = false; size_t things_ = 0; // how many the palette had when they were taken
   std::map<std::string, int> cells_;
   std::vector<std::string> taken_;

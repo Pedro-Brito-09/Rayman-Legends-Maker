@@ -4,16 +4,20 @@
 #include <cstdio>
 #include <cstring>
 
+#ifndef KNOWN_INC // the modding API (api/) has lists of its own
+#define KNOWN_INC "known.inc"
+#define FIND_INC "find.inc"
+#endif
 namespace {
 constexpr int SIZE = 32;
 struct Sample { uint32_t rva; uint64_t moved; uint64_t sum; }; // `moved`: where addresses begin, which depend on where the game was loaded; from 3 bytes before
 struct Place { uint32_t address; Sample samples[8]; };
 constexpr Place PLACES[] = {
-#include "known.inc"
+#include KNOWN_INC
 };
 struct Clue { uint32_t address, rva; uint8_t kind, len; int16_t off; int32_t add; uint16_t head; uint64_t wild, sum; }; // kind 0: the place itself, 1: code that names it, 2: a call to it, 3: code that may belong to a neighbour
 constexpr Clue CLUES[] = {
-#include "find.inc"
+#include FIND_INC
 };
 struct Build { uint32_t built, size, address, there; };
 constexpr Build BUILDS[] = {

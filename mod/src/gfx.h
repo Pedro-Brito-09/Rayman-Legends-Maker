@@ -43,10 +43,12 @@ public:
 
   /** Texture from the archives, by cooked path without ".ckd". Loaded once; empty if missing. */
   const Texture& texture(const std::string& path);
+  /** Whether a texture of the archives shows at a spot; it repeats outside 0 to 1. True when it cannot be read. */
+  bool solid(const std::string& path, Vec2 uv);
   /** A picture file in memory, such as PNG. The caller releases it. */
   Texture decode(const Bytes& file);
   /** The same with `background` made see-through. */
-  Texture decodeCut(const Bytes& file, uint32_t background);
+  Texture decodeCut(const Bytes& file, uint32_t background, std::vector<uint8_t>* solid = nullptr);
   void image(const Texture& t, Rect dst, Rect src, uint32_t color = WHITE, float angle = 0, bool flipX = false);
   /** Stretches the middle of `src` and keeps its borders `m` source pixels wide, drawn at `scale`. */
   void slices(const Texture& t, Rect dst, Rect src, float mx, float my, float scale, uint32_t color = WHITE);
@@ -89,7 +91,7 @@ private:
   Texture white_, font_;
   std::map<uint32_t, Glyph> glyphs_;
   bool fontTried_ = false;
-  std::map<std::string, Texture> textures_;
+  std::map<std::string, Texture> textures_; std::map<std::string, std::vector<uint8_t>> masks_;
   std::vector<Vertex> batch_;
   float w_ = 0, h_ = 0;
   std::vector<Pose> poses_; Pose layer_; bool inLayer_ = false; Film* film_ = nullptr; Rect clip_{}; bool clipped_ = false;

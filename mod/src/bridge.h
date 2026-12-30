@@ -113,10 +113,12 @@ const std::string& level();
 
 enum class Kind { Ground = 2, Actor = 4 };
 /** One live thing in the level. `at` is good until the next frame. */
-struct Object { void* at; Kind kind; std::string name; Vec2 pos; float z, angle; Vec2 scale; bool flip; Vec2 lo, hi; void* piece; };
+struct Object { void* at; Kind kind; std::string name; Vec2 pos; float z, angle; Vec2 scale; bool flip; Vec2 lo, hi; void* piece; bool on; }; // on: false once it was picked up, broken or beaten
 /** Everything in the level, including what sits in sub-levels. `piece` is the spawned piece it came in, if any. */
 std::vector<Object> objects();
 void move(void* object, Vec2 pos, float z, float angle);
+/** Takes an attached thing far out of the level, or back to where it hangs. */
+void banish(void* object, bool away);
 void setScale(void* object, Vec2 scale);
 void setFlip(void* object, bool flip);
 void remove(void* object);
@@ -130,6 +132,11 @@ std::vector<Ground> grounds();
 bool setPoints(void* ground, const std::vector<Vec2>& points);
 /** Gives a live piece a new outline in level coordinates, with as many points as it has. A closed one is given without the repeated end. */
 bool reshape(void* ground, std::vector<Vec2> outline, bool closed);
+/** Whether the picture of a live piece covers `w`: 1 it does, 0 it does not, -1 when it is not there to look at. `solid` tells whether a texture shows at a spot of it. */
+int covers(void* ground, Vec2 w, float reach, bool (*solid)(const std::string& texture, Vec2 uv));
+#ifdef EDITOR_TEST
+void tellMesh(void* ground);
+#endif
 void moveDepth(void* object, float z);
 #ifdef EDITOR_TEST
 void speed(float s);

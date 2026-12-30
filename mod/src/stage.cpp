@@ -68,7 +68,12 @@ bool Stage::begin(double step) {
   if (wait_ == Wait::Settle) { if (calm_ < .25 && waited_ < 4) return false; wait_ = Wait::Count; left_ = counts_ ? 3 * COUNT : 0; } else left_ -= step; // on a platform that moves nobody ever stands still
   if (left_ > 0) return false; wait_ = Wait::Over; logf("go, %.2f s after the level showed", waited_); return true;
 }
-bool Stage::play(const Level& l, const Vec2* from, std::vector<int> exits, bool watch, bool countdown) { settle(); counts_ = countdown; menu_ = false; look_ = watch; exits_.clear(); for (int id : exits) exits_.push_back(Cook::liveName(id)); reached_ = there_ = sure_ = again_ = false; if (!load(l, true, from)) return false; watching_ = watch; watchAt_ = 0; teensies_ = cook_.teensies(); got_ = {}; before_ = bridge::haul(); state_ = Starting; bridge::freeCamera(); return true; }
+/** The game takes away what is attached only when the other thing is deleted, and it never deletes what was picked up, broken or beaten: it switches that off. After a restart both are back. */
+void Stage::untie(const std::vector<bridge::Object>& all) {
+  std::map<std::string, bool> on; std::map<int, std::vector<const bridge::Object*>> parts; for (auto& o : all) if (o.name.rfind("le_", 0) == 0) { on.emplace(o.name, o.on); if (o.name.back() != 'm') parts[Cook::idOf(o.name)].push_back(&o); }
+  for (auto& [by, id] : ties_) { auto k = on.find(by); if (k == on.end()) continue; for (auto kind : {bridge::Kind::Actor, bridge::Kind::Ground}) for (auto* o : parts[id]) if (o->kind == kind) bridge::banish(o->at, !k->second); }
+}
+bool Stage::play(const Level& l, const Vec2* from, std::vector<int> exits, bool watch, bool countdown) { settle(); counts_ = countdown; menu_ = false; look_ = watch; exits_.clear(); for (int id : exits) exits_.push_back(Cook::liveName(id)); reached_ = there_ = sure_ = again_ = false; bent_.clear(); for (auto& i : l.items) if (i.ground && i.motion.shapes()) { Bent b; b.own = i; std::vector<Vec2> at; cook_.outline(i, at, b.base, b.sign); b.on = Motion::spots(i.points, at, i.closed); bent_.push_back(std::move(b)); } ties_.clear(); for (auto& i : l.items) if (i.parent && i.leaves) ties_.push_back({Cook::liveName(i.parent), i.id}); if (!load(l, true, from)) return false; watching_ = watch; watchAt_ = 0; teensies_ = cook_.teensies(); got_ = {}; before_ = bridge::haul(); state_ = Starting; bridge::freeCamera(); return true; }
 void Stage::leave() { endRace(); bridge::endRunClock(); bridge::hush(false, false); watching_ = false; state_ = Off; live_.clear(); partOf_.clear(); moodName_ = "level"; moodNext_.clear(); sweep(); bridge::still(false); bridge::freeCamera(); bridge::stayIn(""); }
 
 bool Stage::measured(const Item& i) const { auto s = shapes_.find(i.id); return state_ == Editing && s != shapes_.end() && s->second.ref == i.ref && s->second.settings == i.settings; }
@@ -77,6 +82,7 @@ bool Stage::box(const Item& i, Vec2& mid, Vec2& half) const {
   Vec2 k{std::fabs(i.scale.x), std::fabs(i.scale.y)}; mid = {s->second.mid.x * k.x * (i.flip ? -1.f : 1.f), s->second.mid.y * k.y}; half = {s->second.half.x * k.x, s->second.half.y * k.y}; return true;
 }
 Vec2 Stage::drift(const Item& i) const { auto v = live_.find(i.id); return state_ == Editing && v != live_.end() && v->second.at ? v->second.drift : Vec2{}; }
+int Stage::covers(const Item& i, Vec2 w, float reach, bool (*solid)(const std::string&, Vec2)) const { auto v = live_.find(i.id); return state_ == Editing && v != live_.end() && v->second.at ? bridge::covers(v->second.at, w, reach, solid) : -1; }
 void Stage::learn(const Item& i, const bridge::Object& o) {
   Vec2 size = o.hi - o.lo, k{std::fabs(o.scale.x), std::fabs(o.scale.y)}; if (i.ground || !(size.x >= 0 && size.y >= 0 && size.x < 400 && size.y < 400) || k.x < .001f || k.y < .001f) return;
   float quarter = std::round(o.angle / 1.5707963f), off = std::fabs(o.angle - quarter * 1.5707963f); bool straight = off < .005f; Shape& s = shapes_[i.id]; if (s.ref != i.ref || s.settings != i.settings) s = {i.ref, i.settings, {}, {}, false};
@@ -135,6 +141,8 @@ void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool bu
   }
   sweep(); if (state_ == Starting) { count(false); if (sawLoading_ && bridge::loads() != loads_) bridge::runClock(0, false); } // everything waits at its start for the run
   if (watching_ && state_ == Playing) bridge::runClock(watchAt_, false);
+  if ((state_ == Playing || state_ == Starting) && !bent_.empty()) bend(all);
+  if (state_ == Playing && !ties_.empty()) untie(all);
   if (watching_ && state_ == Starting) { if (ready_) bridge::hush(false, true); return; }
   if (watching_ && state_ == Playing) { bridge::park(aside_); if (bridge::leftLevel()) { finished_ = true; reached_ = false; } else race.look(watchAt_); return; }
   menu_ = bridge::pauseSteps() != menuSteps_; menuSteps_ = bridge::pauseSteps();
@@ -184,8 +192,8 @@ void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool bu
     placed_ = true; for (auto& [id, v] : live_) if (!v.shown.ground && v.coming.empty()) { if (v.at && cook_.stays(v.shown) != 2) bridge::move(v.at, v.shown.pos, v.shown.z, v.shown.angle); else respawn(v, v.shown); }
   }
   int made = 0;
-  auto follow = [&](const Item& i) {
-    auto n = live_.find(i.id);
+  auto follow = [&](const Item& it) {
+    auto n = live_.find(it.id); Item other; if (reeling && n != live_.end() && !n->second.parts.empty() && it.scale != n->second.shown.scale) { other = it; other.scale = n->second.shown.scale; } const Item& i = other.id ? other : it;
     if (n == live_.end()) { if (made++ < 8) respawn(live_[i.id], i); return; } // a few per frame, so pasting much does not freeze the game
     Live& v = n->second;
     if (!v.coming.empty()) { if (now - v.since > 5000) v.coming.clear(); return; }
@@ -193,9 +201,9 @@ void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool bu
     if (!v.at) { if (now - v.since > 5000 && now - ready_ > 5000 && v.since) respawn(v, i); return; }
     if (!looksSame(i, v.shown)) { if (!busy && now - v.since > 120) respawn(v, i); return; }
     if (i.pos != v.shown.pos || i.z != v.shown.z || i.angle != v.shown.angle || i.scale != v.shown.scale || i.flip != v.shown.flip || i.points != v.shown.points) {
-      int stays = cook_.rooted(i) || cook_.digs(i.ref) ? 2 : cook_.stays(i); if (stays == 2) { if (now - v.since > 100) respawn(v, i); return; }
+      int stays = cook_.rooted(i) || cook_.digs(i.ref) ? 2 : cook_.stays(i); if (stays == 2) { if (!reeling && now - v.since > 100) respawn(v, i); return; }
       if (now - v.since > 60 || !busy) { moved(v, i); if (stays) { v.stale = true; v.since = now; } }
-    } else if (v.stale && !busy && now - v.since > 250) respawn(v, i);
+    } else if (v.stale && !busy && !reeling && now - v.since > 250) respawn(v, i);
   };
   for (auto& i : l.items) if (!hidden.count(i.id)) follow(i);
   for (const Item* e : extra) follow(*e);

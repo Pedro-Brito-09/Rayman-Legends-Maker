@@ -9,6 +9,7 @@ struct ImportReport {
   int objects = 0, grounds = 0, moving = 0;
   int unknown = 0;     // of a kind this game does not have
   int still = 0;       // moved in a way the editor cannot do; they stand still
+  int stepped = 0;     // of the moving ones, how many go in steps
   int simplified = 0;  // had details that did not fit
   int cut = 0;         // left out because a level holds 5,000 things
   std::map<std::string, int> missing, why; // why: what was in the way of the ones that stand still
@@ -36,7 +37,8 @@ public:
   const ImportReport& report() const { return report_; }
 private:
   struct Place { Vec2 at; float z = 0, angle = 0; Vec2 scale{1, 1}; bool flip = false; Vec2 point(Vec2 p) const; float turn(float a) const { return flip ? angle - a : angle + a; } };
-  struct Tie { int kind = 0; Motion motion; }; // 0: not a mover, 1: one the editor can do, 2: another
+  struct Tie { int kind = 0; Motion motion; const Value* kids = nullptr; }; // 0: not a mover, 1: one the editor can do, 2: another, 3: no mover but a thing
+  struct Scope; struct Knot { int id; std::string to; Scope* scope; bool leaves; }; std::vector<Knot> knots_; // what is attached to things
   struct Scope { Scope* up = nullptr; std::map<std::string, std::vector<int>> things; std::map<std::string, Scope*> inside; std::map<std::string, const Value*> actors; };
   struct Wish { int from; const Value* path; Scope* scope; };
   void walk(const Value& scene, const Place& p, Scope& s, const Motion* moved, int depth);

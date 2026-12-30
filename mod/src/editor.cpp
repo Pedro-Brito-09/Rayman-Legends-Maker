@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <tuple>
+#include "sketch.h"
 #include "themes.h"
 #include "recaps.h"
 
@@ -21,7 +23,7 @@ bool Editor::ready() {
   if (!catalog_.open(folder_)) { logf("cannot read Bundle_PC.ipk"); return false; }
   cook_ = std::make_unique<Cook>(catalog_); stage_ = std::make_unique<Stage>(*cook_, folder_); settings_ = store_.settings(); online_.refused = [this] { forgetAccount(); };
   sounds_.load(files_);
-  if (settings_.find("snap")) snap_ = settings_["snap"].truthy(); grips_ = Grips(std::clamp(settings_["grips"].i(), 0, 3)); if (settings_.find("grid")) grid_ = settings_["grid"].truthy(); if (settings_["step"].f() > 0) step_ = settings_["step"].f();
+  if (settings_.find("snap")) snap_ = settings_["snap"].truthy(); grips_ = Grips(std::clamp(settings_["grips"].i(), 0, 3)); if (settings_.find("grid")) grid_ = settings_["grid"].truthy(); if (settings_.find("names")) names_ = settings_["names"].truthy(); if (settings_["step"].f() > 0) step_ = settings_["step"].f();
   for (auto& c : settings_["colours"].items()) if (c.isNumber() && ui_.recent.size() < 10) ui_.recent.push_back(uint32_t(std::clamp(c.num(), 0., 16777215.)));
   readPresets();
   return true;
@@ -102,13 +104,14 @@ void Editor::play(bool here, bool watch) {
 }
 void Editor::remember() {
   for (auto& i : level_.items) if (!i.ground) if (const Entry* e = catalog_.find(i.ref); e && e->dig()) { i.scale = Cook::digs(i); i.angle = 0; i.flip = false; }
+  for (auto& i : level_.items) if (i.ground && i.motion.shapes() && std::any_of(i.motion.steps.begin(), i.motion.steps.end(), [&](const Stride& s) { return !s.shape.empty() && s.shape.size() != i.points.size(); })) { if (const Item* was = kept_.find(i.id)) i.motion.refit(was->points, i.points, i.closed); }
   if (level_ == kept_) { keptChosen_ = chosen_; return; }
   undo_.push_back(std::move(kept_)); if (undo_.size() > std::clamp<size_t>(150000 / (level_.items.size() + 1), 20, 200)) undo_.erase(undo_.begin()); // fewer for a huge level: each is a copy of it
   redo_.clear(); kept_ = level_; keptChosen_ = chosen_; dirty_ = true; checked_ = 0;
 }
 void Editor::undo(bool redo) {
   cancel(); remember(); auto &a = redo ? redo_ : undo_, &b = redo ? undo_ : redo_; if (a.empty()) return say(redo ? "Nothing to redo" : "Nothing to undo");
-  b.push_back(std::move(level_)); level_ = std::move(a.back()); a.pop_back(); ui_.noise(Sound::Tick, redo ? 1.1f : .9f); kept_ = level_; dirty_ = true; checked_ = 0;
+  b.push_back(std::move(level_)); level_ = std::move(a.back()); a.pop_back(); ui_.noise(Sound::Tick, redo ? 1.1f : .9f); kept_ = level_; dirty_ = true; checked_ = 0; rest_.clear();
   std::erase_if(chosen_, [&](int id) { return !level_.find(id); }); point_ = -1;
 }
 
@@ -184,7 +187,7 @@ Editor::Box Editor::home(const Item& i) const {
   if (e && e->family && !strcmp(e->family, "Hide when close")) return {i.pos, {.75f, .75f}, 0};
   // The game counts reach and effects in; for these the body is what one means.
   auto body = [&](float w, float down, float up) { return Box{i.pos + Vec2{0, (up - down) / 2 * k.y}.turned(i.angle), {w * k.x, (up + down) / 2 * k.y}, i.angle}; };
-  if (e && e->kind == Entry::Scenery && stage_ && stage_->box(i, mid, half)) return {i.pos + mid.turned(i.angle), {std::max(half.x, .3f), std::max(half.y, .3f)}, i.angle}; // its picture can be another than the measured one
+  if (e && e->flat() && stage_ && stage_->box(i, mid, half)) return {i.pos + mid.turned(i.angle), {std::max(half.x, .3f), std::max(half.y, .3f)}, i.angle}; // its picture can be another than the measured one
   if (e && e->sized) { Vec2 lo = e->lo, hi = e->hi; if (i.flip && !e->oneWay()) { std::swap(lo.x, hi.x); lo.x = -lo.x; hi.x = -hi.x; } Vec2 c = (lo + hi) * .5f, h = (hi - lo) * .5f; return {i.pos + Vec2{c.x * k.x, c.y * k.y}.turned(i.angle), {std::max(h.x * k.x, .3f), std::max(h.y * k.y, .3f)}, i.angle}; }
   if (e && e->group == "Enemies") return body(1.1f, .3f, 2.3f);
   if (e && e->file.find("exitritualmanager") != std::string::npos) return body(5, 0, 8);
@@ -197,26 +200,42 @@ Editor::Bounds Editor::bounds(const Item& i) const {
   Box b = box(i); float c = std::fabs(std::cos(b.angle)), n = std::fabs(std::sin(b.angle)); Vec2 h{b.half.x * c + b.half.y * n, b.half.x * n + b.half.y * c}; return {b.at - h, b.at + h};
 }
 Vec2 Editor::turner(const Box& b, float z) const { Vec2 t = screen(b.point(0, 1), z), up = Vec2{0, 1}.turned(b.angle); return {t.x + up.x * 26, t.y - up.y * 26}; }
+int Editor::covers(const Item& i, Vec2 w, float reach) const {
+  static Gfx* gfx = nullptr; gfx = const_cast<Gfx*>(&gfx_); return stage_ ? stage_->covers(i, w, reach, [](const std::string& path, Vec2 uv) { return gfx->solid(path, uv); }) : -1;
+}
+/** Whether an object itself shows at `w`, not only its box: 1 it does, 0 it does not, -1 when nobody can tell. */
+int Editor::shows(const Item& i, const Box& b, Vec2 w, float reach) const {
+  const Entry* e = catalog_.find(i.ref); if (e && (e->dig() || e->metres())) return -1;
+  if (e && e->flat()) return covers(i, w, reach);
+  if (Chain c; const_cast<Editor*>(this)->chain(i, c) && c.line.size() > 1) { for (size_t k = 0; k + 1 < c.line.size(); k++) if (segment(w, c.line[k], c.line[k + 1]) < std::max(.7f, reach)) return 1; return 0; }
+  return sketchHit(pictures_, i, i.pos + (stage_ ? stage_->drift(i) : Vec2{}), w, reach, b.at, std::max(b.half.x, b.half.y) * .5f + .3f);
+}
 bool Editor::hits(const Item& i, Vec2 w, float& size) const {
   if (i.z > eye().z - .5f) return false; w = under(w, i.z); // that lies behind the eye
   Box b = box(i); size = 4 * b.half.x * b.half.y; float reach = 6 / unit(); Vec2 q = (w - b.at).turned(-b.angle); q = {std::fabs(q.x), std::fabs(q.y)}; // q: from the middle, along its sides
   if (i.ground) {
     if (i.closed && inside(i.points, w)) return true;
     for (size_t k = 0; k + (i.closed ? 0 : 1) < i.points.size(); k++) if (segment(w, i.points[k].at, i.points[(k + 1) % i.points.size()].at) < reach) { size *= .5f; return true; }
-    return false;
+    return covers(i, w, reach * .5f) == 1; // grass along the top, and the whole thickness of pipes and planks
   }
   const Entry* e = catalog_.find(i.ref);
-  if (float dot = e && !e->tested() && const_cast<Catalog&>(catalog_).unseen(*e) ? std::clamp(.75f * unit(), 11.f, 34.f) : 9; std::min((w - i.pos).length(), (w - b.at).length()) < dot / unit()) { size = 0; return true; } // its middle dot, or its symbol
-  if (e && (e->zone() || e->noise() || e->defeat() || size > 300)) return q.x < b.half.x + reach && q.y < b.half.y + reach && !(q.x < b.half.x - reach && q.y < b.half.y - reach); // large zones: only their border
-  return q.x < b.half.x && q.y < b.half.y;
+  if (const float icon = badge(i); std::min((w - i.pos).length(), (w - b.at).length()) < 9 / unit() || (icon > 0 && (w - i.centre()).length() < icon / unit())) { size = 0; return true; } // its middle dot, or its symbol
+  const bool boxed = q.x < b.half.x && q.y < b.half.y; const int seen = shows(i, b, w, reach);
+  const bool large = size > 300 || (size > 40 && badge(i) > 0), rim = q.x < b.half.x + reach && q.y < b.half.y + reach, within = q.x < b.half.x - reach && q.y < b.half.y - reach;
+  if (large && seen == 1) { size += VAST; return true; }
+  if (e && (e->zone() || e->noise() || e->defeat() || large)) { if (within || seen == 0) size += ROOM; return rim; } // large zones: their border, and their inside when nothing else is there
+  if (seen == 1) return true; if (seen == 0) size += LOOSE; // where it shows comes first, the rest of its box after everything else
+  if (Vec2 mid, half; !boxed && seen < 0 && !(e && (e->sized || e->group == "Enemies" || e->group == "Logic")) && stage_ && stage_->box(i, mid, half) && half.x < 25 && half.y < 25) { // its box is only a guess: all the game says it takes up
+    const Vec2 p = (w - i.pos - stage_->drift(i) - mid.turned(i.angle)).turned(-i.angle); if (std::fabs(p.x) < half.x && std::fabs(p.y) < half.y) { size = 4 * half.x * half.y + LOOSE; return true; } }
+  return boxed;
 }
 int Editor::pick(Vec2 w, bool next) {
-  std::vector<std::pair<float, int>> all; float s;
-  for (auto& i : level_.items) if ((!i.locked || reaching()) && !tucked(i) && hits(i, w, s)) all.push_back({i.locked ? s - 1e9f : s, i.id});
-  if (all.empty()) return 0;
-  std::sort(all.begin(), all.end());
-  if (next) for (size_t k = 0; k < all.size(); k++) if (selected(all[k].second)) return all[(k + 1) % all.size()].second;
-  return all[0].second;
+  struct Found { int rank; float size; int id; }; std::vector<Found> all; float s; const int named = nameAt();
+  for (auto& i : level_.items) if ((!i.locked || reaching()) && !tucked(i)) { bool hit = hits(i, w, s); if (i.id == named) { s = hit ? std::min(s, 40.f) : 40; hit = true; } if (hit) all.push_back({i.locked && !(s >= ROOM && s < VAST) ? -1 : s >= VAST ? 1 : s >= ROOM ? 3 : s >= LOOSE ? 2 : 0, s, i.id}); }
+  std::sort(all.begin(), all.end(), [](const Found& a, const Found& b) { return std::tie(a.rank, a.size, a.id) < std::tie(b.rank, b.size, b.id); }); if (all.empty()) return 0;
+  if (all[0].rank < 3) std::erase_if(all, [](const Found& f) { return f.rank == 3; });
+  if (next) for (size_t k = 0; k < all.size(); k++) if (selected(all[k].id)) return all[(k + 1) % all.size()].id;
+  return all[0].id;
 }
 
 // The selection.
@@ -235,19 +254,19 @@ void Editor::eraseSelected() {
   std::erase_if(chosen_, [&](int id) { const Item* i = level_.find(id); return i && i->locked; }); if (chosen_.empty()) return say("It is locked. Untick Locked first");
   for (size_t k = 0; k < chosen_.size() && k < 12; k++) if (Item* i = level_.find(chosen_[k])) { Vec2 p = screen(i->centre(), i->z); ui_.ring(p.x, p.y, 0xffff8060, 50); }
   ui_.noise(Sound::Erase); size_t n = chosen_.size(); std::erase_if(level_.items, [&](const Item& i) { return selected(i.id); });
-  for (auto& i : level_.items) std::erase_if(i.links, [&](int id) { return selected(id); });
+  for (auto& i : level_.items) { std::erase_if(i.links, [&](int id) { return selected(id); }); if (selected(i.parent)) i.parent = 0, i.leaves = false; }
   chosen_.clear(); point_ = -1; say(n == 1 ? "Deleted. Ctrl+Z brings it back" : "Deleted " + std::to_string(n) + " objects. Ctrl+Z brings them back");
 }
 void Editor::copy() {
   if (chosen_.empty()) return;
-  Level l; l.name = "copy"; for (auto& i : level_.items) if (selected(i.id)) l.items.push_back(i);
+  Level l; l.name = "copy"; l.items = taken();
   std::string t = l.save();
   if (OpenClipboard(nullptr)) { EmptyClipboard(); if (HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, t.size() + 1)) { memcpy(GlobalLock(g), t.c_str(), t.size() + 1); GlobalUnlock(g); if (!SetClipboardData(CF_TEXT, g)) GlobalFree(g); } CloseClipboard(); say("Copied " + std::to_string(l.items.size()) + (l.items.size() == 1 ? " object" : " objects")); }
 }
 std::vector<int> insert(Level& level, const std::vector<Item>& items, Vec2 by) {
   std::map<int, int> ids, groups; std::vector<int> out; int top = 0; for (auto& i : level.items) top = std::max(top, i.group);
   for (Item i : items) { int old = i.id; i.locked = false; i.shift(by); if (i.group) { int& g = groups[i.group]; if (!g) g = ++top; i.group = g; } ids[old] = level.add(i).id; out.push_back(ids[old]); }
-  for (int id : out) { Item* i = level.find(id); std::vector<int> l; for (int k : i->links) if (ids.count(k)) l.push_back(ids[k]); else if (level.find(k)) l.push_back(k); i->links = l; }
+  for (int id : out) { Item* i = level.find(id); std::vector<int> l; for (int k : i->links) if (ids.count(k)) l.push_back(ids[k]); else if (level.find(k)) l.push_back(k); i->links = l; if (ids.count(i->parent)) i->parent = ids[i->parent]; else if (!level.find(i->parent)) i->parent = 0, i->leaves = false; }
   return out;
 }
 void Editor::paste() {
@@ -274,7 +293,7 @@ void Editor::whole(bool mirror, float turn, float size) {
   const Vec2 c = middle(); std::vector<Item*> v; for (int id : chosen_) if (Item* i = level_.find(id); i && !i->locked) v.push_back(i);
   auto way = [&](Vec2 d) { if (mirror) d.x = -d.x; return d.turned(turn) * size; };
   for (Item* i : v) {
-    i->motion.to = way(i->motion.to);
+    i->motion.bend(way, mirror);
     if (i->ground) { for (auto& p : i->points) p.at = c + way(p.at - c); if (mirror && !i->closed) { std::vector<GroundPoint> r; for (size_t k = i->points.size(); k--;) r.push_back({i->points[k].at, k ? i->points[k - 1].edge : 0}); i->points = std::move(r); } continue; } // a line keeps its upper side
     i->pos = c + way(i->pos - c); if (mirror) { i->flip = !i->flip; i->angle = -i->angle; } i->angle = std::remainder(i->angle + turn, 2 * PI); if (size != 1) resize(*i, {size, size});
   }
@@ -422,7 +441,7 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
     const Item* extra = ghost_ && (!ghost_->ground || ghost_->points.size() >= (ghost_->closed ? 3u : 2u)) ? &*ghost_ : nullptr;
     numberStamp(); std::vector<const Item*> extras; if (!shooting_) { if (extra) extras.push_back(extra); for (auto& i : stamp_) extras.push_back(&i); }
     stage_->hidden.clear(); if (!shooting_ && framing_ == Page::None && (veils_ || !veiled_.empty())) for (auto& i : level_.items) if (tucked(i)) stage_->hidden.insert(i.id);
-    watchStep(dt); stage_->frame(shooting_ ? studio_ : level_, extras, now.down && !ui_.picking()); // a tint shows while it is being chosen
+    watchStep(dt); Level reeled; const bool reel = !shooting_ && framing_ == Page::None && previewed(reeled); stage_->reeling = reel && (reel_.going || reel_.grab != Reel::Grab::None); stage_->frame(shooting_ ? studio_ : reel ? reeled : level_, extras, now.down && !ui_.picking()); // a tint shows while it is being chosen
     if (stage_->state() == Stage::Editing || stage_->state() == Stage::Loading || watching_) { bridge::holdCamera(eye()); held_.push_back(cam_); if (held_.size() > 8) held_.erase(held_.begin()); }
   }
   const bool tags = !open() && racing_.size() > 1 && stage_ && stage_->state() == Stage::Playing && !stage_->reachedExit() && !bridge::paused();
@@ -441,11 +460,13 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
         ui_.layer("top", {0, -70}, 1, [&] { topBar(); return open_; });
         if (page_ == Page::None && open_) { ui_.layer("palette", {-250, 0}, 1, [&] { palette(); return true; }); if (!chosen_.empty()) ui_.layer("inspector", {275, 0}, 1, [&] { auto was = chosen_; inspector(); return was == chosen_; }); }
         if (page_ != Page::None || !open_) gridList_ = false; if (gridList_) ui_.layer("gridlist", {0, -24}, 1, [&] { gridList(); return true; });
+        if (timed() && open_) ui_.layer("timeline", {0, 170}, 1, [&] { timeline(); return true; }); else reel_ = {};
         ui_.layer("status", {0, 34}, 1, [&] { statusBar(); return true; });
       }
       pages(); if (ui_.picker()) { Value all = Value::array(); for (uint32_t c : ui_.recent) all.items().push_back(c); settings_.at("colours") = all; store_.saveSettings(settings_); }
       if (!framing) keys();
       if (!framing && editing() && page_ == Page::None) mouse();
+      if (editing()) carry();
       if (!ui_.in.down && !ui_.typing() && editing()) remember();
       if (dirty_ && (sinceSave_ += dt) > 60) { sinceSave_ = 0; store_.autosave(level_); }
     }
@@ -496,8 +517,8 @@ void Editor::toast(float dt) {
   if (messageTime_ <= 0) return;
   messageTime_ -= dt; messageAge_ += dt; float in = messageAge_ / .32f, out = std::min(1.f, messageTime_ * 4), w = std::min(gfx_.textWidth(message_, 16 * .78f) + 40, ui_.w() - 30), s = ui_.s, x = ui_.w() / 2;
   float shake = messageBad_ ? std::sin(messageAge_ * 48) * 10 * std::exp(-messageAge_ * 7) : 0;
-  gfx_.push(Pose::of({x * s, 666 * s}, .8f + .2f * outBack(in), {shake * s, ((1 - outBack(in)) * 60 + (1 - out) * 30) * s}, std::min(std::min(1.f, in * 2), out)));
-  gfx_.fill({(x - w / 2) * s, 650 * s, w * s, 32 * s}, messageBad_ ? 0xf0a02818 : 0xe0162a48); gfx_.fill({(x - w / 2) * s, 650 * s, 4 * s, 32 * s}, messageBad_ ? 0xffffa890 : GOLD); ui_.labelFit(message_, x, 666, w - 38, 16, WHITE, .5f); gfx_.pop();
+  const float up = timelineHeight(), y = 666 - up; gfx_.push(Pose::of({x * s, y * s}, .8f + .2f * outBack(in), {shake * s, ((1 - outBack(in)) * 60 + (1 - out) * 30) * s}, std::min(std::min(1.f, in * 2), out)));
+  gfx_.fill({(x - w / 2) * s, (y - 16) * s, w * s, 32 * s}, messageBad_ ? 0xf0a02818 : 0xe0162a48); gfx_.fill({(x - w / 2) * s, (y - 16) * s, 4 * s, 32 * s}, messageBad_ ? 0xffffa890 : GOLD); ui_.labelFit(message_, x, y, w - 38, 16, WHITE, .5f); gfx_.pop();
 }
 void Editor::drawCheer(float dt) {
   if (cheer_.empty() || !open_ || !stage_ || stage_->state() != Stage::Editing) return;
@@ -542,17 +563,20 @@ void Editor::keys() {
   if (!editing()) return;
   if (in.key(VK_ESCAPE)) { if (gridList_) gridList_ = false; else if (tool_ != Tool::Select || ghost_ || !stamp_.empty() || restyle_) cancel(); else if (point_ >= 0) point_ = -1; else if (!chosen_.empty()) chosen_.clear(); else pauseMenu(); }
   if (in.key(VK_RETURN)) finishDrawing();
+  if (in.key(VK_SPACE) && timed()) playReel();
+  if (Item* i = only(); i && reel_.mine && timed()) { if (in.key(VK_DELETE) || in.key(VK_BACK)) return dropStep(*i); if (in.ctrl && in.key('D')) return copyStep(*i); }
   if (in.key(VK_DELETE) || in.key(VK_BACK)) { if (ghost_ && ghost_->ground && ghost_->points.size() > 1) ghost_->points.erase(ghost_->points.end() - 2); else eraseSelected(); }
   if (in.key(VK_F5)) return play(in.shift);
   if (in.key(VK_F1)) page_ = Page::Help;
   if (in.ctrl) {
     if (in.key('Z')) undo(in.shift); if (in.key('Y')) undo(true); if (in.key('S')) save(); if (in.key('C')) copy(); if (in.key('X')) { copy(); eraseSelected(); } if (in.key('V')) paste(); if (in.key('D')) duplicate();
-    if (in.key('A')) { chosen_.clear(); for (auto& i : level_.items) if (!i.locked && !tucked(i)) chosen_.push_back(i.id); } if (in.key('G')) group(!in.shift); if (in.key('F')) { advanced_ = true; ui_.focus("search"); }
+    if (in.key('A')) { chosen_.clear(); for (auto& i : level_.items) if (!i.locked && !tucked(i)) chosen_.push_back(i.id); } if (in.key('G')) group(!in.shift); if (in.key('F')) { advanced_ = !inLevel_; ui_.focus("search"); }
     return;
   }
   if (in.key('P')) return play(true); hiding();
-  if (in.key('C')) aside(!solid_); if (in.key('V')) cancel(); if (in.key('L') && !chosen_.empty()) tool_ = tool_ == Tool::Link ? Tool::Select : Tool::Link;
+  if (in.key('C')) aside(!solid_); if (in.key('V')) cancel(); if (in.key('L') && !chosen_.empty()) tool_ = tool_ == Tool::Link ? Tool::Select : Tool::Link; if (in.key('U') && !chosen_.empty()) tool_ = tool_ == Tool::Attach ? Tool::Select : Tool::Attach;
   if (in.key('B')) if (auto* e = catalog_.named(settings_["ground"].str().empty() ? "Enchanted forest" : settings_["ground"].str().c_str())) usePalette(*e);
+  if (in.key('O')) { inLevel_ = !inLevel_; listSeen_.clear(); }
   if (in.key('M')) setGrips(Grips((int(grips_) + 1) % 4));
   if (in.key('K')) alike(); if (in.key('I')) return pickUp(); if (in.key(VK_OEM_COMMA)) flick(-1); if (in.key(VK_OEM_PERIOD)) flick(1);
   if (in.key('H') && chosen_.size() > 1) whole(true, 0, 1); else if (in.key('H')) for (int id : chosen_) if (Item* i = level_.find(id); i && !i->ground && !i->locked) { if (const Entry* e = catalog_.find(i->ref); e && e->oneWay()) say(e->name + " cannot face the other way. The game always draws it like this"); else steady(*i, [&] { i->flip = !i->flip; }); }
@@ -565,12 +589,14 @@ void Editor::keys() {
   float turn = (in.key('Q') ? 1.f : 0.f) - (in.key('E') ? 1.f : 0.f), bigger = (in.key(VK_OEM_PLUS) ? 1.1f : 1.f) / (in.key(VK_OEM_MINUS) ? 1.1f : 1.f), deeper = (in.key(VK_NEXT) ? -.1f : 0.f) + (in.key(VK_PRIOR) ? .1f : 0.f);
   bool many = chosen_.size() > 1 && !ghost_; if (many && (turn != 0 || bigger != 1)) whole(false, turn * (in.shift ? 1.f : 15.f) * PI / 180, bigger);
   auto change = [&](Item& i) { i.shift(by); if (!i.ground && !many && (turn || bigger != 1)) steady(i, [&] { i.angle += turn * (in.shift ? 1.f : 15.f) * PI / 180; if (bigger != 1) resize(i, {bigger, bigger}); }); i.z += deeper; };
+  const bool in_ = (by != Vec2{} || turn != 0 || bigger != 1 || deeper != 0) && poseIn();
   if (ghost_ && !ghost_->ground) { change(*ghost_); if (in.key('H')) ghost_->flip = !ghost_->flip; }
   if (Item* i = only(); i && i->ground && !i->locked && point_ >= 0) i->points[size_t(point_)].at = i->points[size_t(point_)].at + by;
   else for (int id : chosen_) if (Item* k = level_.find(id); k && !k->locked) change(*k);
+  if (in_) poseOut(true);
 }
 
-void Editor::mouse() {
+void Editor::handle() {
   const Input& in = ui_.in; Vec2 w = world(in.x, in.y), s = snap(w); bool over = ui_.overPanel(); float u = unit();
   // Wheel: zoom towards the cursor.
   if (!over && in.wheel) { zoomTo_ = std::clamp((zoomTo_ > 0 ? zoomTo_ : cam_.z) * std::pow(.87f, in.wheel), 4.f, 500.f); zoomAt_ = {in.x, in.y}; }
@@ -625,11 +651,12 @@ void Editor::mouse() {
   if (drag_ == Drag::None) {
     if (over) return;
     if (tool_ == Tool::Link) {
-      hover_ = pick(w, false); if (!in.pressed) return;
+      hover_ = pick(w, false); if (roomy(hover_, w)) hover_ = 0; if (!in.pressed) return;
       if (!hover_) { tool_ = Tool::Select; return; }
-      for (int id : chosen_) if (Item* i = level_.find(id); i && id != hover_ && !i->ground) { auto n = std::find(i->links.begin(), i->links.end(), hover_); if (n == i->links.end()) { i->links.push_back(hover_); ui_.ring(in.x, in.y, 0xffff7ad0); ui_.noise(Sound::Link); } else { i->links.erase(n); ui_.ring(in.x, in.y, 0xffc0c8d8, 24); ui_.noise(Sound::Link, .75f); } }
+      for (int id : chosen_) if (Item* i = level_.find(id); i && id != hover_ && (!i->ground || i->motion.signals())) { auto n = std::find(i->links.begin(), i->links.end(), hover_); if (n == i->links.end()) { i->links.push_back(hover_); ui_.ring(in.x, in.y, 0xffff7ad0); ui_.noise(Sound::Link); } else { i->links.erase(n); ui_.ring(in.x, in.y, 0xffc0c8d8, 24); ui_.noise(Sound::Link, .75f); } }
       return;
     }
+    if (tool_ == Tool::Attach) { hover_ = pick(w, false); if (roomy(hover_, w)) hover_ = 0; if (!in.pressed) return; if (hover_) attach(hover_); tool_ = Tool::Select; return; }
     // Handles of the one selected thing come first.
     auto reach = [&](const Item& i, Vec2 p, float d = 9) { return (screen(p, i.z) - Vec2{in.x, in.y}).length() < d; };
     if (in.dbl) { // a new point on an edge: of what the first click chose, of what is chosen now, or of any ground here
@@ -645,7 +672,8 @@ void Editor::mouse() {
       drag_ = grips_ == Grips::Move ? Drag::Move : Drag::Whole; return;
     }
     if (one && !one->locked) {
-      if (one->motion.kind && one->motion.kind != Motion::Spin && reach(*one, one->centre() + one->motion.to)) { if (in.pressed) { drag_ = Drag::Path; before_ = level_; } return; }
+      if (const int k = strideAt(*one); k >= 0) { if (in.pressed) { if (stand_) stand_->motion = one->motion; pickStep(k); drag_ = Drag::Path; before_ = level_; } return; }
+      if ((one->motion.kind == Motion::Line || one->motion.kind == Motion::Circle) && reach(*one, one->centre() + one->motion.to)) { if (in.pressed) { drag_ = Drag::Path; before_ = level_; } return; }
       if (one->ground) {
         for (size_t k = 0; k < one->points.size(); k++) if (reach(*one, one->points[k].at)) { hoverPoint_ = int(k); if (in.pressed) { point_ = int(k); drag_ = Drag::Point; } return; }
       } else {
@@ -659,11 +687,12 @@ void Editor::mouse() {
     hover_ = pick(w, false);
     if (!in.pressed) return;
     from_ = w; fromX_ = in.x; fromY_ = in.y; moved_ = false; addPick_ = false; grip_ = NoGrip; int hit = hover_;
-    clicked_ = 0; if (!hit) { if (!in.shift) { chosen_.clear(); point_ = -1; } drag_ = Drag::Box; return; }
-    bool had = false; for (auto& i : level_.items) { float size; had |= selected(i.id) && hits(i, w, size); }
+    clicked_ = 0; room_ = 0; if (hit && roomy(hit, w)) { const bool only = chosen_.size() == 1 && selected(hit); const int next = only ? pick(w, true) : hit; room_ = only && next == hit ? 0 : next; hit = 0; }
+    if (!hit) { if (!in.shift) { chosen_.clear(); point_ = -1; } drag_ = Drag::Box; return; }
+    bool had = false; for (auto& i : level_.items) { float size; had |= selected(i.id) && (i.id == hit || (hits(i, w, size) && (size < ROOM || size >= VAST))); }
     if (in.shift) select(hit, true); else if (!had) select(hit, false); else addPick_ = true;
     clicked_ = hit;
-    if (in.alt) { std::vector<Item> v; for (auto& i : level_.items) if (selected(i.id)) v.push_back(i); Vec2 mid{}; for (auto& i : v) mid = mid + i.centre() * (1 / float(v.size())); chosen_ = insert(level_, v, {}); numberTeensies(chosen_); twins_ = chosen_; twinsOf_ = mid; addPick_ = false; }
+    if (in.alt) { std::vector<Item> v = taken(); Vec2 mid{}; for (auto& i : v) mid = mid + i.centre() * (1 / float(v.size())); chosen_ = insert(level_, v, {}); numberTeensies(chosen_); twins_ = chosen_; twinsOf_ = mid; addPick_ = false; }
     drag_ = Drag::Move; before_ = level_; return;
   }
 
@@ -678,7 +707,7 @@ void Editor::mouse() {
     } break;
     case Drag::Whole: if (moved_) pullWhole(w); break;
     case Drag::Point: if (one && point_ >= 0) one->points[size_t(point_)].at = s; break;
-    case Drag::Path: if (one) one->motion.to = snap(w) - one->centre(); break;
+    case Drag::Path: if (one) { const Vec2 to = snap(w) - atRest(*one).centre(); if (one->motion.kind != Motion::Steps) one->motion.to = to; else if (stride_ < int(one->motion.steps.size())) one->motion.steps[size_t(stride_)].to = to; } break;
     case Drag::Chain: if (one) pullChain(*one, *before_.find(one->id), point_, s); break;
     case Drag::Turn: if (one) { const Item* o = before_.find(one->id); const Vec2 mid = o->pos + heart(*o), a = from - mid, b = w - mid; float t = o->angle + std::atan2(b.y, b.x) - std::atan2(a.y, a.x); if (snap_ && !in.ctrl) t = std::round(t / (PI / 12)) * PI / 12; one->pos = o->pos; one->angle = o->angle; steady(*one, [&] { one->angle = std::remainder(t, 2 * PI); }); } break;
     case Drag::Size: if (one) {
@@ -693,6 +722,7 @@ void Editor::mouse() {
     default: break;
   }
   if (in.down) return;
+  if (drag_ == Drag::Box && !moved_ && room_) select(room_, in.shift);
   if (drag_ == Drag::Box && moved_) {
     const Vec2 a = screen(from_); Bounds r{{std::min(a.x, in.x), std::min(a.y, in.y)}, {std::max(a.x, in.x), std::max(a.y, in.y)}}; // on the screen, as the view can be turned
     for (auto& i : level_.items) if ((!i.locked || reaching()) && !tucked(i) && !selected(i.id)) { Bounds b = bounds(i); bool all = true; for (Vec2 c : {b.lo, b.hi, Vec2{b.lo.x, b.hi.y}, Vec2{b.hi.x, b.lo.y}}) { c = screen(c, i.z); all = all && c.x >= r.lo.x && c.y >= r.lo.y && c.x <= r.hi.x && c.y <= r.hi.y; } if (all) chosen_.push_back(i.id); }
@@ -715,21 +745,21 @@ void Editor::outline(const Item& i, uint32_t c, float width) {
 }
 void Editor::drawItem(const Item& i, bool sel, bool hov) {
   const Entry* e = catalog_.find(i.ref); std::string file = e ? e->file : "";
-  bool hidden = (file.find("logicactor") != std::string::npos && file.find("exitritual") == std::string::npos) || file.find("cameramodifier") != std::string::npos || file.find("force/") != std::string::npos || file.find("schematic_ground") != std::string::npos || file.find("invisibleground") != std::string::npos || file.find("shadowcastfrieze") != std::string::npos || file.find("lightfrieze") != std::string::npos || file.find("simplefog") != std::string::npos;
-  static const std::set<std::string> FAINT{"Lum bubble", "Big lum bubble", "Heart bubble", "Treasure chest", "Phial", "Fire patch", "Flame thrower", "Lava root", "Dark creature", "Baby piranha", "One-way portal", "Start", "Checkpoint", "Portal", "Wind up", "Wind zone", "Sideways wind", "Water current", "Root on a trigger", "Lightning strike", "Dark blocker", "Bone stack", "Ice block", "Bone block, wide", "Metal block, tall", "Force field"}; // hardly or not at all visible until played
-  const bool unseen = e && catalog_.unseen(*e); hidden |= e && (FAINT.count(e->name) || e->group == "Effects" || unseen);
+  const bool hidden = e && faint(*e);
   uint32_t c = sel ? GOLD : hov ? 0xffffffff : file.find("cameramodifier") != std::string::npos || file.find("cammod") != std::string::npos ? 0xa060d0ff : file.find("checkpoint") != std::string::npos ? 0xc070ff70 : 0x90ffb060;
   grow_ = sel ? 16 * (1 - outBack(markAge_ / .24f)) : 0; if (sel || hov || hidden) outline(i, c, sel ? 2.5f : 1.5f); grow_ = 0;
   if (ahead(i.centre(), i.z) < 1) return;
   if (Vec2 away = !i.ground && stage_ ? stage_->drift(i) : Vec2{}; away.length() > .3f) { Vec2 a = screen(i.pos, i.z) * ui_.s, b = screen(i.pos + away, i.z) * ui_.s; gfx_.line(a, b, 1.5f * ui_.s, fade(c | 0xff000000, sel || hov ? .8f : .35f)); gfx_.circle(a, 4 * ui_.s, 0xff14233c); gfx_.circle(a, 2.5f * ui_.s, c | 0xff000000); } // moves by itself: where it belongs
   Vec2 p = screen(i.centre(), i.z);
   if (p.x < -200 || p.x > ui_.w() + 200 || p.y < -200 || p.y > 920) return;
-  bool drawn = false; const std::string mark = hidden && e ? symbol(e->name, file) : "";
-  if (hidden && e) if (float r = std::clamp(.75f * unit(), 11.f, 34.f); sign(gfx_, mark.empty() ? unseen ? "Unseen" : e->name : mark, p * ui_.s, r * ui_.s, sel || hov ? 1.f : .85f)) drawn = true;
-  if (!drawn && !i.ground && (sel || hov || hidden)) { gfx_.circle(p * ui_.s, 5 * ui_.s, 0xff14233c); gfx_.circle(p * ui_.s, 3.5f * ui_.s, c); }
-  if ((hidden && unit() > 6) || hov || (sel && chosen_.size() == 1)) { Bounds b = bounds(i); Vec2 t = screen({(b.lo.x + b.hi.x) / 2, i.ground ? b.hi.y : hidden ? i.pos.y : b.lo.y}, i.z); float y = i.ground ? t.y - 12 : t.y + 14; float w = gfx_.textWidth(i.name, 12 * .78f) + 12; gfx_.fill({(t.x - w / 2) * ui_.s, (y - 8) * ui_.s, w * ui_.s, 16 * ui_.s}, 0x9014233c); ui_.label(i.name + (i.locked ? " (locked)" : ""), t.x, y, 12, c | 0xff000000, .5f); }
+  const float r = badge(i); if (r > 0) sign(gfx_, catalog_.mark(*e), p * ui_.s, r * ui_.s, sel || hov ? 1.f : .88f, sel);
+  else if (!i.ground && (sel || hov || hidden)) { gfx_.circle(p * ui_.s, 5 * ui_.s, 0xff14233c); gfx_.circle(p * ui_.s, 3.5f * ui_.s, c); }
+  if (const bool must = hov || (sel && chosen_.size() == 1); must || (hidden && names_ && unit() > 3)) { // its name, where there is room
+    Bounds b = bounds(i); Vec2 t = r > 0 ? Vec2{p.x, p.y + r + 10} : screen({(b.lo.x + b.hi.x) / 2, i.ground ? b.hi.y : hidden ? i.pos.y : b.lo.y}, i.z); float y = r > 0 ? t.y : i.ground ? t.y - 12 : t.y + 14; const std::string name = i.name + (i.locked ? " (locked)" : ""); const float w = gfx_.textWidth(name, 12 * .78f) + 12; Rect at{t.x - w / 2, y - 8, w, 16};
+    auto taken = [&] { for (auto& [o, id] : labels_) if (at.x < o.x + o.w && o.x < at.x + at.w && at.y < o.y + o.h && o.y < at.y + at.h) return true; return false; }; if (!must && taken()) { at.y += 17; y += 17; if (taken()) return; } // one line lower at most
+    gfx_.fill({at.x * ui_.s, at.y * ui_.s, at.w * ui_.s, at.h * ui_.s}, 0x9014233c); ui_.label(name, t.x, y, 12, c | 0xff000000, .5f); if (hidden) labels_.push_back({at, i.id}); }
 }
-void Editor::overlay() {
+void Editor::marks() {
   if (marked_ != chosen_) { if (!chosen_.empty()) ui_.noise(Sound::Select); marked_ = chosen_; markAge_ = 0; } markAge_ += ui_.dt;
   float s = ui_.s, u = unit(); Vec2 lo = world(0, 720), hi = world(ui_.w(), 0);
   if (grid_ && (cam_.turn || cam_.tilt)) { // the main plane, as far as it is around the middle of the view
@@ -740,7 +770,7 @@ void Editor::overlay() {
     for (float x = std::floor(lo.x / g) * g; x < hi.x; x += g) { float q = screen({x, 0}).x * s; gfx_.fill({q, 0, 1, gfx_.height()}, std::fabs(x) < g / 2 ? 0x60ffffff : 0x18ffffff); }
     for (float y = std::floor(lo.y / g) * g; y < hi.y; y += g) { float q = screen({0, y}).y * s; gfx_.fill({0, q, gfx_.width(), 1}, std::fabs(y) < g / 2 ? 0x60ffffff : 0x18ffffff); }
   }
-  for (auto& i : level_.items) if (!selected(i.id) && i.id != hover_ && !tucked(i)) drawItem(i, false, false);
+  labels_.clear(); for (auto& i : level_.items) if (!selected(i.id) && i.id != hover_ && !tucked(i)) drawItem(i, false, false);
   if (reaching()) for (auto& i : level_.items) if (i.locked && !selected(i.id) && i.id != hover_ && !tucked(i)) outline(i, 0xb0ffffff, 1.5f);
   for (auto& i : level_.items) if (selected(i.id)) drawItem(i, true, false); else if (i.id == hover_) drawItem(i, false, true);
   for (auto& i : stamp_) { outline(i, GOLD, 1.5f); drawChain(i, false); for (int id : i.links) for (auto& to : stamp_) if (to.id == id) arrow(onto(i.centre(), i.z), onto(to.centre(), to.z), 0xffff7ad0, 1.5f); if (i.motion.kind == Motion::Line) arrow(onto(i.centre(), i.z), onto(i.centre() + i.motion.to, i.z), 0xff70e0ff, 2); }
@@ -748,13 +778,17 @@ void Editor::overlay() {
   for (auto& i : level_.items) {
     if (tucked(i) || ahead(i.centre(), i.z) < 1) continue; bool sel = selected(i.id);
     for (int id : i.links) if (const Item* to = level_.find(id); to && ahead(to->centre(), to->z) >= 1) arrow(onto(i.centre(), i.z), onto(to->centre(), to->z), sel || selected(id) || tool_ == Tool::Link ? 0xffff7ad0 : 0x70ff7ad0, sel ? 2.5f : 1.5f);
+    if (const Item* p = i.parent ? level_.find(i.parent) : nullptr; p && ahead(p->centre(), p->z) >= 1) arrow(onto(i.centre(), i.z), onto(p->centre(), p->z), sel || selected(i.parent) || tool_ == Tool::Attach ? 0xff9be86a : 0x609be86a, sel ? 2.5f : 1.5f);
     if (i.motion.kind == Motion::Line) { arrow(onto(i.centre(), i.z), onto(i.centre() + i.motion.to, i.z), sel ? 0xff70e0ff : 0x8070e0ff, 2); if (sel) { Item g = i; g.shift(i.motion.to); outline(g, 0x8070e0ff, 1.5f); } }
-    if (i.motion.kind) drawGoing(i, sel);
+    if (i.motion.kind && !stand_) drawGoing(i, sel);
+    if (i.motion.kind == Motion::Steps) { drawSteps(atRest(i), sel); if (stand_ && sel) { outline(*stand_, 0x90ffffff, 1.5f); Bounds b = bounds(i); const Vec2 p = screen({(b.lo.x + b.hi.x) / 2, b.hi.y}, i.z); char t[40]; snprintf(t, sizeof t, "End of step %d", stride_ + 1); const float w = gfx_.textWidth(t, 12 * .78f) + 14; const float y = p.y - (i.ground ? 34.f : 52.f); gfx_.fill({(p.x - w / 2) * s, (y - 9) * s, w * s, 18 * s}, 0xd014233c); ui_.label(t, p.x, y, 12, GOLD, .5f); }
+      if (sel && timed() && (reel_.going || (reel_.at > 0 && !stand_))) { Level l; if (previewed(l)) if (const Item* g = l.find(i.id)) outline(*g, 0xffff5a3c, 2); } }
     if (i.motion.kind == Motion::Circle) { Vec2 c = i.centre() + i.motion.to; float r = i.motion.to.length(); Vec2 q = screen({c.x + r, c.y}, i.z); for (int k = 1; k <= 48; k++) { float a = float(k) * PI / 24; Vec2 n = screen({c.x + r * std::cos(a), c.y + r * std::sin(a)}, i.z); gfx_.line(q * s, n * s, 2 * s, sel ? 0xff70e0ff : 0x8070e0ff); q = n; } }
-    if (i.motion.kind && i.motion.kind != Motion::Spin && sel) { Vec2 h = screen(i.centre() + i.motion.to, i.z) * s; gfx_.circle(h, 7 * s, 0xff14233c); gfx_.circle(h, 5 * s, 0xff70e0ff); }
+    if ((i.motion.kind == Motion::Line || i.motion.kind == Motion::Circle) && sel) { Vec2 h = screen(i.centre() + i.motion.to, i.z) * s; gfx_.circle(h, 7 * s, 0xff14233c); gfx_.circle(h, 5 * s, 0xff70e0ff); }
   }
   drawTrail(); if (GetAsyncKeyState('R') < 0 && active() && !ui_.typing() && !ui_.in.ctrl && page_ == Page::None && !ui_.overPanel()) drawReach();
   if (tool_ == Tool::Link) if (Item* i = only()) { Vec2 a = screen(i->centre(), i->z) * s; gfx_.line(a, Vec2{ui_.in.x, ui_.in.y} * s, 2 * s, 0xffff7ad0); }
+  if (tool_ == Tool::Attach) for (int id : chosen_) if (const Item* i = level_.find(id)) gfx_.line(screen(i->centre(), i->z) * s, Vec2{ui_.in.x, ui_.in.y} * s, 2 * s, 0xff9be86a);
   for (auto& i : level_.items) drawChain(i, selected(i.id));
   if (Item* i = only()) effects(*i);
   if (Item* i = only(); i && !i->locked && tool_ == Tool::Select) {

@@ -84,6 +84,8 @@ public:
   void grow(Rect r, float scale, float alpha = 1, float angle = 0) { g.push(Pose::of({(r.x + r.w / 2) * s, (r.y + r.h / 2) * s}, scale, {}, alpha, angle)); }
   float time() const { return time_; }
   void tip(const std::string& s) { tip_ = s; }
+  /** For what lies at the bottom from `y` on, tips show above it. */
+  void tipAbove(float y) { tipTop_ = y; }
   bool hover(Rect r) const { return !blocked_ && r.has(in.x, in.y) && (!clipped_ || clip_.has(in.x, in.y)); }
   /** Keeps clicks here from the level behind, for buttons that stand on no panel. */
   void cover(Rect r) { if (r.has(in.x, in.y)) over_ = true; }
@@ -123,7 +125,7 @@ private:
   std::vector<Paper> papers_; std::vector<Ring> rings_;
   uint32_t frame_ = 1; float time_ = 0, age_ = 9, tipAge_ = 0; bool inRow_ = false, stirred_ = false; Vec2 mouse_; std::string pointed_;
   void point(const std::string& id, bool over);
-  std::string hot_, focus_, marked_, tip_; // marked_: the text box whose whole text is selected
+  float tipTop_ = 0; std::string hot_, focus_, marked_, tip_; // marked_: the text box whose whole text is selected
   std::map<std::string, float> scroll_;
   float hold_ = 0, blink_ = 0, grab_ = 0, grabbed_ = 0;
   bool dragged_ = false, whole_ = false; // whole_: the first key replaces the number that was there

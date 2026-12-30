@@ -1,13 +1,16 @@
+#include <d3d9.h>
 #include "bridge.h"
 #include <atomic>
 #include <windows.h>
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <cstring>
 #include <map>
 #include <optional>
 #include <set>
 #include "known.h"
+#include "songs.h"
 
 namespace {
 constexpr uint32_t BASE = 0x400000;
@@ -510,7 +513,7 @@ static void collect(void* scene, void* piece, std::vector<bridge::Object>& out) 
     void* o = list[i]; int kind = field<int>(o, OBJ_KIND);
     if ((field<uint32_t>(o, OBJ_STATE) & STATE_REMOVED) || (kind != 2 && kind != 4)) continue;
     const char* name = field<const char*>(o, OBJ_NAME);
-    out.push_back({o, bridge::Kind(kind), name ? name : "", field<Vec2>(o, OBJ_POS), field<float>(o, OBJ_POS + 8), field<float>(o, OBJ_ANGLE), field<Vec2>(o, OBJ_SCALE), field<int>(o, OBJ_FLIP) != 0, field<Vec2>(o, OBJ_LO), field<Vec2>(o, OBJ_HI), piece});
+    out.push_back({o, bridge::Kind(kind), name ? name : "", field<Vec2>(o, OBJ_POS), field<float>(o, OBJ_POS + 8), field<float>(o, OBJ_ANGLE), field<Vec2>(o, OBJ_SCALE), field<int>(o, OBJ_FLIP) != 0, field<Vec2>(o, OBJ_LO), field<Vec2>(o, OBJ_HI), piece, (field<uint32_t>(o, OBJ_STATE) & 0x100) != 0});
   }
 }
 std::vector<bridge::Object> bridge::objects() {
@@ -544,27 +547,43 @@ std::vector<std::pair<std::string, Vec2>> bridge::cast() {
 }
 std::vector<Vec2> bridge::players() { std::vector<Vec2> out; for (auto& [name, at] : cast()) if (name.rfind("death_fx", 0)) out.push_back(at); return out; }
 // The game's music player knows one set of tunes per slot, the one that came last.
-constexpr uint32_t MUSIC_NEWS_SLOT = 0xd960fc, MUSIC_NEWS = 0x5a0810, TAKE_SET = 0x5a0a60, HAS_TUNE = 0x91c350, MUSIC_SETS = 0x5c, MUSIC_RANK = 0x1c4, SET_SLOT = 0x58, SET_OF_PART = 0x14, SET_PART_TABLE = 0xde8d80;
+constexpr uint32_t MUSIC_NEWS_SLOT = 0xd960fc, MUSIC_NEWS = 0x5a0810, TAKE_SET = 0x5a0a60, HAS_TUNE = 0x91c350, MUSIC_SETS = 0x5c, MUSIC_RANK = 0x1c4, SET_SLOT = 0x58, SET_OF_PART = 0x14, SET_PART_TABLE = 0xde8d80, SET_TUNES = 0x4c, TUNES_ROOT = 0x24, TUNE_KIND = 4;
 constexpr unsigned PLAY_TUNE = 0x8964ecd0, STOP_TUNE = 0x88670d2a;
 static std::vector<SongSpot> spots; static void(__fastcall* musicNews)(void*, int, int*);
+#ifdef EDITOR_TEST
+static char* musicMan;
+#endif
 static void* setOf(void* actor) {
   void** parts = field<void**>(actor, PART_LIST); uint32_t n = field<uint32_t>(actor, PART_COUNT);
   for (uint32_t k = 0; parts && k < n && k < 60; k++) if (parts[k] && field<void*>(parts[k], 0) == at<void*>(SET_PART_TABLE)) return field<void*>(parts[k], SET_OF_PART);
   return nullptr;
 }
+// A tune that plays once is told to go on.
+static void goOn(void* set, unsigned tune, unsigned at) {
+  char* all = field<char*>(set, SET_TUNES); if (!all || !at) return; char *n = field<char*>(all, TUNES_ROOT), *hit = nullptr; for (int k = 0; n && k < 64; k++) if (field<unsigned>(n, 16) < tune) n = field<char*>(n, 4); else hit = n, n = field<char*>(n, 0);
+  char* own = hit && field<unsigned>(hit, 16) == tune ? field<char*>(hit, 20) : nullptr; if (char* t = own ? field<char*>(own, TUNE_KIND) : nullptr; t && field<unsigned>(t, at) == 0) field<unsigned>(t, at) = 1;
+}
 static void __fastcall onMusicNews(void* man, int e, int* v) {
+#ifdef EDITOR_TEST
+  musicMan = static_cast<char*>(man);
+#endif
   using Is = bool(__fastcall*)(int*, int, unsigned); auto is = [&](unsigned id) { return (*reinterpret_cast<Is**>(v))[1](v, 0, id); };
   const bool play = !spots.empty() && is(PLAY_TUNE), stop = !play && !spots.empty() && is(STOP_TUNE); if (!play && !stop) { musicNews(man, e, v); return; }
   auto all = bridge::objects(); auto named = [&](const std::string& n) -> const bridge::Object* { if (!n.empty()) for (auto& o : all) if (o.name == n) return &o; return nullptr; };
   bool here = false; for (auto& s : spots) here = here || named(s.set); if (!here) { musicNews(man, e, v); return; } // some other level by now
   if (int slot = v[4]; play && slot >= 0 && slot < 3) if (void* now = field<void*>(man, MUSIC_SETS + uint32_t(slot) * 4)) {
-    auto who = bridge::players(); float best = 1e30f; void* to = nullptr; // several sets can have a tune of this name: the smallest place with a player in it counts
+    auto who = bridge::players(); float best = 1e30f; void* to = nullptr; const SongSpot* by = nullptr; // several sets can have a tune of this name: the smallest place with a player in it counts
     for (auto& s : spots) {
-      auto *o = named(s.name), *t = named(s.set); void* set = o && t ? setOf(t->at) : nullptr; if (!set || field<int>(set, SET_SLOT) != slot || !reinterpret_cast<int(__fastcall*)(void*, int, int)>(at<void*>(HAS_TUNE))(set, 0, v[5])) continue;
+      auto *o = named(s.name), *t = named(s.set); void* set = o && t ? setOf(t->at) : nullptr; if (!set || field<int>(set, SET_SLOT) != slot || (s.tune && unsigned(v[5]) != SONG_CARRIER) || !reinterpret_cast<int(__fastcall*)(void*, int, int)>(at<void*>(HAS_TUNE))(set, 0, s.tune ? int(s.tune) : v[5])) continue;
       float away = 1e9f; for (Vec2 p : who) away = std::min(away, std::max(std::fabs(p.x - o->pos.x) / std::max(.1f, s.half.x), std::fabs(p.y - o->pos.y) / std::max(.1f, s.half.y)));
-      if (float score = (away < 1.8f ? 0 : 1e6f * away) + s.half.x * s.half.y; score < best) best = score, to = set;
+      if (float score = (away < 1.8f ? 0 : 1e6f * away) + s.half.x * s.half.y; score < best) best = score, to = set, by = &s;
     }
     if (to && to != now) reinterpret_cast<void(__fastcall*)(void*, int, void*)>(at<void*>(TAKE_SET))(man, 0, to);
+    if (by && by->tune) { goOn(to, by->tune, by->once); const int was = v[5], loud = v[8];
+#ifdef EDITOR_TEST
+      logf("song %08x at %.0f in place of %08x, set %s", by->tune, double(by->loud), unsigned(was), to == now ? "is there" : "changed");
+#endif
+      v[5] = int(by->tune); reinterpret_cast<float&>(v[8]) = by->loud; int a = v[15], b = v[16]; v[15] = v[16] = 0; field<int>(man, MUSIC_RANK) = 0; musicNews(man, e, v); v[5] = was; v[8] = loud; v[15] = a; v[16] = b; return; }
   }
   // Tunes have ranks, made for the level they are from. Here the last one that is asked for always wins.
   if (play) { int a = v[15], b = v[16]; v[15] = v[16] = 0; field<int>(man, MUSIC_RANK) = 0; musicNews(man, e, v); v[15] = a; v[16] = b; } else { int a = v[7]; v[7] = 0; musicNews(man, e, v); v[7] = a; }
@@ -576,7 +595,7 @@ void bridge::nodes() { void* m = *at<void**>(WORLDS); void** list = field<void**
   for (auto& o : in) { if (o.kind != Kind::Actor) continue; uint32_t c = field<uint32_t>(o.at, 0x21c); void** parts = field<void**>(o.at, 0x220); if (c > 60 || !parts) continue; for (uint32_t k = 0; k < c; k++) if (parts[k] && field<void*>(parts[k], 0) == at<void*>(0xdb47a8)) { char* p = (char*)parts[k]; auto u = [&](int j) { return field<uint32_t>(p, j * 4); }; logf("node %s at %.1f %.1f world %d flags %x/%x focus %x skip %x id %08x zone %p enter %x", o.name.c_str(), o.pos.x, o.pos.y, i, u(8), u(9), u(11), u(0x9a), u(0x3e), (void*)u(5), u(0x4c)); if (u(5)) logf("   detector count %u, 40 %x handle0 %x state0 %x", field<uint32_t>((void*)u(5), 0x14), u(0x10), u(0x87), u(0x77)); } } } }
 void bridge::logCast() { void* m = *at<void**>(WORLDS); void** list = field<void**>(m, 4); for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) { void* w = list[i]; if ((field<uint32_t>(w, WORLD_FLAGS) & 3) != 3) continue; std::vector<Object> in; for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) if (void* s = field<void**>(w, WORLD_SCENES)[k]) collect(s, s, in); for (auto& o : in) logf("cast kind %d '%s' at %.2f %.2f", int(o.kind), o.name.c_str(), double(o.pos.x), double(o.pos.y)); } }
 // Logs every music event that reaches the game's music player.
-using MusicEvent = void(__fastcall*)(char*, int, int*); static MusicEvent musicWas; static int musicLast[17]; static char* musicMan;
+using MusicEvent = void(__fastcall*)(char*, int, int*); static MusicEvent musicWas; static int musicLast[17];
 static void __fastcall musicSeen(char* m, int e, int* v) {
   using Is = bool(__fastcall*)(int*, int, unsigned); auto is = [&](unsigned id) { return (*reinterpret_cast<Is**>(v))[1](v, 0, id); };
   char* conf = *at<char**>(0xee16a0); int k = v[4]; bool play = is(0x8964ecd0), stop = is(0x88670d2a);
@@ -618,6 +637,13 @@ std::string bridge::worlds() {
 }
 #endif
 void bridge::move(void* o, Vec2 p, float z, float angle) { float v[3] = {p.x, p.y, z}; at<void(__thiscall*)(void*, float, float*)>(MOVE)(o, angle, v); }
+void bridge::banish(void* o, bool away) {
+  constexpr uint32_t BIND = 0x29c, FROM_FILE = 84, NOW = 96; constexpr float FAR_OFF = 20000; const bool actor = Kind(field<int>(o, OBJ_KIND)) == Kind::Actor;
+  void* b = actor ? field<void*>(o, BIND) : nullptr; if (actor && !b) return; const Vec2 at = field<Vec2>(o, OBJ_POS);
+  // While its parent stands still the game does not look at that place again, so it is moved by hand too. A restart puts back some of it: the place, or only the ground within the small scene that carries it.
+  if (const float by = ((away ? -1.f : 0.f) - std::round(at.y / FAR_OFF)) * FAR_OFF; by != 0) move(o, {at.x, at.y + by}, field<float>(o, OBJ_POS + 8), field<float>(o, OBJ_ANGLE));
+  if (b) { const float y = field<Vec2>(b, FROM_FILE).y - (away ? FAR_OFF : 0); if (float& now = field<Vec2>(b, NOW).y; now != y) now = y; }
+}
 void bridge::setScale(void* o, Vec2 s) { at<void(__thiscall*)(void*, Vec2*)>(SET_SCALE)(o, &s); }
 void bridge::setFlip(void* o, bool f) { at<void(__thiscall*)(void*, int)>(SET_FLIP)(o, f); }
 void bridge::remove(void* o) {
@@ -654,6 +680,41 @@ bool bridge::reshape(void* f, std::vector<Vec2> p, bool closed) {
   const float turn = std::fabs(field<float>(f, OBJ_ANGLE)) > 3 ? 3.14159265f : 0; move(f, o, field<float>(f, OBJ_POS + 8), turn); // pennants are turned around
   for (Vec2& q : p) q = turn ? o - q : q - o;
   return setPoints(f, p);
+}
+/** The shape the game draws for a piece, in the piece's own metres. It gives the shape to the graphics card and forgets it, so it is read back from there, once for each shape. */
+struct Skin { struct Corner { Vec2 at, uv; }; struct Part { std::string texture; std::vector<Corner> all; }; std::vector<Part> parts; uint64_t of = 0; };
+static std::map<void*, Skin> skins;
+static uint8_t* cardBuffer(uint8_t* p, uint32_t at_) { auto* b = field<uint8_t*>(p, at_); return readable(b, 4) && readable(field<void*>(b, 0), 64) && code(field<void**>(b, 0)[0]) ? b : nullptr; }
+static void readSkin(uint8_t* mesh, Skin& out) {
+  constexpr uint32_t PARTS = 0x68, PART_N = 0x74, PART_SIZE = 0x20, STUFF = 0x7c, STUFF_SIZE = 0x13c, CORNERS = 0x8c; // a part: its list of corner numbers, then which stuff it is made of
+  auto* v = field<uint8_t*>(mesh, CORNERS); auto* part = field<uint8_t*>(mesh, PARTS); auto* stuff = field<uint8_t*>(mesh, STUFF); const uint32_t n = field<uint32_t>(mesh, PART_N); if (!n || n > 64 || !readable(v, 16) || !readable(part, n * PART_SIZE)) return;
+  const uint32_t many = field<uint32_t>(v, 4), wide = field<uint32_t>(v, 8); auto* vb = reinterpret_cast<IDirect3DVertexBuffer9*>(cardBuffer(v, 12)); D3DVERTEXBUFFER_DESC d{}; void* got = nullptr;
+  if (!vb || !many || many > 65536 || wide < 24 || wide > 128 || FAILED(vb->GetDesc(&d)) || d.Type != D3DRTYPE_VERTEXBUFFER || d.Size < many * wide || FAILED(vb->Lock(0, 0, &got, D3DLOCK_READONLY))) return;
+  std::vector<Skin::Corner> c(many); for (uint32_t k = 0; k < many; k++) { auto* p = static_cast<uint8_t*>(got) + k * wide; c[k] = {*reinterpret_cast<Vec2*>(p), *reinterpret_cast<Vec2*>(p + 16)}; } vb->Unlock();
+  for (uint32_t k = 0; k < n; k++) {
+    auto* one = part + k * PART_SIZE; auto* i = field<uint8_t*>(one, 0); if (!readable(i, 8)) continue; auto* ib = reinterpret_cast<IDirect3DIndexBuffer9*>(cardBuffer(i, 4)); D3DINDEXBUFFER_DESC e{}; if (!ib || FAILED(ib->GetDesc(&e)) || e.Type != D3DRTYPE_INDEXBUFFER || FAILED(ib->Lock(0, 0, &got, D3DLOCK_READONLY))) continue;
+    Skin::Part p; auto* id = static_cast<uint16_t*>(got); for (uint32_t j = 0; j + 2 < std::min(field<uint32_t>(i, 0), e.Size / 2); j += 3) if (id[j] < many && id[j + 1] < many && id[j + 2] < many) for (int q : {0, 1, 2}) p.all.push_back(c[id[j + uint32_t(q)]]); ib->Unlock();
+    if (const uint32_t which = field<uint32_t>(one, 4); which < 64 && readable(stuff + which * STUFF_SIZE, 4)) if (auto* t = field<uint8_t*>(stuff, which * STUFF_SIZE); readable(t, 4 + sizeof(GamePath))) { auto* path = reinterpret_cast<GamePath*>(t + 4); const size_t l = strnlen(path->file, sizeof path->file); if (l > 4 && l < 0x80 && !strcmp(path->file + l - 4, ".tga") && readable(path->folder, 4) && *path->folder && readable(reinterpret_cast<void*>(uintptr_t(*path->folder) & ~3u), 4)) p.texture = std::string(*path->folder, strnlen(*path->folder, 200)) + path->file; }
+    out.parts.push_back(std::move(p));
+  }
+}
+int bridge::covers(void* f, Vec2 w, float reach, bool (*solid)(const std::string&, Vec2)) {
+  constexpr uint32_t MESHES[] = {0x40c, 0x410}, BOX = 0x50; // the one that sways, the one that does not
+  if (!live.count(f)) return -1; uint64_t of = 1469598103934665603ull; auto mix = [&](uint32_t v) { of = (of ^ v) * 1099511628211ull; }; bool any = false, in = false;
+  for (uint32_t k : MESHES) { auto* m = field<uint8_t*>(f, k); mix(uint32_t(uintptr_t(m))); if (!readable(m, 0x120)) continue; any = true; const Vec2 lo = field<Vec2>(m, BOX), hi = field<Vec2>(m, BOX + 8); in |= w.x > lo.x - reach && w.y > lo.y - reach && w.x < hi.x + reach && w.y < hi.y + reach; mix(uint32_t(int((hi.x - lo.x) * 50))); mix(uint32_t(int((hi.y - lo.y) * 50))); if (auto* v = field<uint8_t*>(m, 0x8c); readable(v, 16)) { mix(field<uint32_t>(v, 4)); mix(field<uint32_t>(v, 12)); } }
+  if (!any) return -1; if (!in) return 0;
+  for (uint32_t k = 0, n = field<uint32_t>(f, POINT_COUNT); k < n && n < 4096; k++) { const uint32_t* q = reinterpret_cast<uint32_t*>(field<uint8_t*>(f, POINT_LIST) + k * POINT_SIZE + POINT_POS); mix(q[0]); mix(q[1]); }
+  if (skins.size() > 400) skins.clear(); Skin& s = skins[f]; if (s.of != of) { s = {}; s.of = of; for (uint32_t k : MESHES) if (auto* m = field<uint8_t*>(f, k); readable(m, 0x120)) readSkin(m, s); }
+  if (s.parts.empty()) return -1; const Vec2 k = field<Vec2>(f, OBJ_SCALE); if (std::fabs(k.x) < 1e-4f || std::fabs(k.y) < 1e-4f) return -1; const float r = reach * .7f;
+  for (Vec2 o : {Vec2{}, Vec2{r, r}, Vec2{-r, r}, Vec2{r, -r}, Vec2{-r, -r}}) {
+    Vec2 q = (w + o - field<Vec2>(f, OBJ_POS)).turned(-field<float>(f, OBJ_ANGLE)); q = {q.x / k.x, q.y / k.y};
+    for (auto& p : s.parts) for (size_t j = 0; j + 2 < p.all.size(); j += 3) {
+      const auto &a = p.all[j], &b = p.all[j + 1], &c = p.all[j + 2]; auto side = [](Vec2 g, Vec2 h, Vec2 t) { return (h.x - g.x) * (t.y - g.y) - (h.y - g.y) * (t.x - g.x); }; const float all = side(a.at, b.at, c.at); if (std::fabs(all) < 1e-7f) continue;
+      const float x = side(b.at, c.at, q) / all, y = side(c.at, a.at, q) / all, z = 1 - x - y; if (x < 0 || y < 0 || z < 0) continue;
+      if (p.texture.empty() || solid(p.texture, a.uv * x + b.uv * y + c.uv * z)) return 1;
+    }
+  }
+  return 0;
 }
 void bridge::moveDepth(void* o, float z) { move(o, field<Vec2>(o, OBJ_POS), z, field<float>(o, OBJ_ANGLE)); }
 bool bridge::setPoints(void* f, const std::vector<Vec2>& p) {

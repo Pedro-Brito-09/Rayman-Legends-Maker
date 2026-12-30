@@ -16,12 +16,12 @@ bool Catalog::open(const std::wstring& folder) {
   always_.open(folder + L"\\persistentLoading_PC.ipk");
   codec_ = std::make_unique<SceneCodec>(std::string(layoutText, layoutTextEnd - 1));
   if (!codec_->error().empty()) return false;
-  // One thing per line: kind, group, name, ref, template file, uses, pictures, usual scale; separated by tabs. Some scenery also says which picture and scale it starts with.
+  // One thing per line: kind, group, name, ref, template file, uses, pictures, usual scale; separated by tabs. Some scenery also says which picture and scale it starts with, and flat things which pictures they are made of. A small l or s can be made longer.
   for (const char* p = catalogText; p < catalogTextEnd - 1;) {
     const char* e = static_cast<const char*>(memchr(p, '\n', size_t(catalogTextEnd - p))); if (!e) break;
-    std::string part[10]; int n = 0;
-    for (const char* q = p; q < e; q++) if (*q == '\t') { if (++n > 9) break; } else if (*q != '\r') part[n] += *q;
-    if (n >= 7) { byRef_.emplace(part[3], entries_.size()); entries_.push_back({part[0] == "G" ? Entry::Ground : part[0] == "L" ? Entry::Line : part[0] == "S" ? Entry::Scenery : Entry::Object, part[1], part[2], part[3], part[4], atoi(part[5].c_str()), atoi(part[6].c_str()), strtof(part[7].c_str(), nullptr), n > 7 ? atoi(part[8].c_str()) : -1, n > 8 ? strtof(part[9].c_str(), nullptr) : 1}); }
+    std::string part[11]; int n = 0;
+    for (const char* q = p; q < e; q++) if (*q == '\t') { if (++n > 10) break; } else if (*q != '\r') part[n] += *q;
+    if (n >= 7) { byRef_.emplace(part[3], entries_.size()); entries_.push_back({part[0] == "G" ? Entry::Ground : part[0] == "L" || part[0] == "l" ? Entry::Line : part[0] == "S" || part[0] == "s" ? Entry::Scenery : Entry::Object, part[1], part[2], part[3], part[4], atoi(part[5].c_str()), atoi(part[6].c_str()), strtof(part[7].c_str(), nullptr), !part[8].empty() ? atoi(part[8].c_str()) : -1, !part[9].empty() ? strtof(part[9].c_str(), nullptr) : 1, false, {}}); entries_.back().stretch = part[0] == "l" || part[0] == "s"; entries_.back().also = part[10]; }
     p = e + 1;
   }
   for (auto& e : entries_) tested_ += e.tested(); // the ones pictures are taken of

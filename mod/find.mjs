@@ -1,7 +1,7 @@
 // node mod/find.mjs [untouched Steam exe]   writes mod/src/find.inc: clues for finding the places the mod uses in an exe that was linked anew, such as Ubisoft Connect's.
 // There every function is the same but lies up to a few thousand bytes away. A clue is a checksum of code near a place, or of code that names it. Run by known.mjs.
-import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { used, file as steam } from './known.mjs';
-const here = path.dirname(fileURLToPath(import.meta.url)), BASE = 0x400000, REACH = 0x8000, CODE = 0, DATA = 1, CALL = 2, NEXT = 3; // NEXT: code past the function's own end, which counts only when the others cannot say
+import fs from 'node:fs'; import { used, beside, file as steam } from './known.mjs';
+const BASE = 0x400000, REACH = 0x8000, CODE = 0, DATA = 1, CALL = 2, NEXT = 3; // NEXT: code past the function's own end, which counts only when the others cannot say
 export function open(b) {
   const pe = b.readUInt32LE(60), first = pe + 24 + b.readUInt16LE(pe + 20), base = b.readUInt32LE(pe + 52);
   const sections = Array.from({ length: b.readUInt16LE(pe + 6) }, (_, i) => { const s = first + i * 40; return { name: b.toString('latin1', s, s + 8).replace(/\0+$/, ''), size: b.readUInt32LE(s + 8), rva: b.readUInt32LE(s + 12), raw: b.readUInt32LE(s + 16), at: b.readUInt32LE(s + 20) }; });
@@ -51,6 +51,6 @@ export function shuffled(file, seed) {
 export function write() {
   const x = open(fs.readFileSync(steam)), callers = calls(x), rows = []; let few = 0;
   for (const a of used()) { const all = clues(x, a - BASE, callers); if (all.length < 2) { few++; console.log(`${all.length} clues for ${a.toString(16)}`); } for (const c of all) rows.push(`  {0x${a.toString(16)}, 0x${c.at.toString(16)}, ${c.kind}, ${c.len}, ${c.off}, ${c.add ?? 0}, 0x${c.head.toString(16)}, 0x${c.wild.toString(16)}ull, 0x${c.sum.toString(16)}ull},`); }
-  fs.writeFileSync(path.join(here, 'src/find.inc'), `// Made by mod/find.mjs.\n${rows.join('\n')}\n`); console.log(`${rows.length} clues, ${few} places with fewer than 2`);
+  fs.writeFileSync(beside('find.inc'), `// Made by mod/find.mjs.\n${rows.join('\n')}\n`); console.log(`${rows.length} clues, ${few} places with fewer than 2`);
 }
 if (process.argv[1]?.endsWith('find.mjs')) write();

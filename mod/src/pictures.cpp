@@ -14,8 +14,14 @@ bool Pictures::ready(Gfx& g) {
   std::ifstream list(std::wstring(file_ + L".txt").c_str()); std::string line;
   while (std::getline(list, line)) if (size_t s = line.find(' '); s != std::string::npos) { int n = atoi(line.c_str()); if (line[0] == '-') things_ = size_t(atoi(line.c_str() + s)); else if (n >= 0 && n < ACROSS * DOWN) cells_[line.substr(s + 1)] = n; }
   std::ifstream in(std::wstring(file_ + L".png").c_str(), std::ios::binary); Bytes b((std::istreambuf_iterator<char>(in)), {});
-  if (!cells_.empty() && b.size() < (32u << 20)) { sheet_ = g.decode(b); cut_ = g.decodeCut(b, PAPER); }
+  if (!cells_.empty() && b.size() < (32u << 20)) { sheet_ = g.decode(b); cut_ = g.decodeCut(b, PAPER, &solid_); }
   return bool(sheet_);
+}
+bool Pictures::shows(const Rect& c, Vec2 at, float slack) const {
+  if (!cut_ || solid_.size() != size_t(cut_.w) * size_t(cut_.h)) return false; const float r = std::min(slack * c.w, 24.f), x = at.x * c.w, y = at.y * c.h;
+  for (int j = std::max(1, int(std::floor(y - r))); j <= std::min(int(c.h) - 2, int(std::floor(y + r))); j++) for (int i = std::max(1, int(std::floor(x - r))); i <= std::min(int(c.w) - 2, int(std::floor(x + r))); i++) {
+    const float dx = std::max({float(i) - x, x - float(i) - 1, 0.f}), dy = std::max({float(j) - y, y - float(j) - 1, 0.f}); if (dx * dx + dy * dy <= r * r && solid_[size_t(int(c.y) + j) * size_t(cut_.w) + size_t(int(c.x) + i)] > 70) return true; }
+  return false;
 }
 void Pictures::drop() { if (all_) all_->Release(); if (half_) half_->Release(); if (read_) read_->Release(); all_ = half_ = read_ = nullptr; taken_.clear(); }
 bool Pictures::begin(IDirect3DDevice9* dev) {

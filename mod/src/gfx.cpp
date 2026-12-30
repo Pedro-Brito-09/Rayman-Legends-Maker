@@ -80,6 +80,17 @@ const Texture& Gfx::texture(const std::string& path) {
   return it->second;
 }
 
+bool Gfx::solid(const std::string& path, Vec2 uv) {
+  constexpr UINT SIDE = 256; auto [it, fresh] = masks_.try_emplace(path); auto& m = it->second;
+  if (fresh) {
+    Bytes b; IDirect3DTexture9* t = nullptr; D3DLOCKED_RECT r; size_t at = 0; if (files_.read(path + ".ckd", b)) while (at + 128 < b.size() && at < 256 && memcmp(&b[at], "DDS ", 4)) at++;
+    if (at < 256 && at + 128 < b.size() && createTexture() && SUCCEEDED(createTexture()(dev_, &b[at], UINT(b.size() - at), SIDE, SIDE, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, 5, 1, 0, nullptr, nullptr, &t))) { // 5: every pixel counts
+      if (SUCCEEDED(t->LockRect(0, &r, nullptr, D3DLOCK_READONLY))) { m.resize(SIDE * SIDE); for (UINT y = 0; y < SIDE; y++) for (UINT x = 0; x < SIDE; x++) m[y * SIDE + x] = static_cast<uint8_t*>(r.pBits)[y * UINT(r.Pitch) + x * 4 + 3]; t->UnlockRect(0); }
+      t->Release();
+    }
+  }
+  if (m.empty()) return true; auto spot = [](float v) { return std::min(SIDE - 1, UINT((v - std::floor(v)) * float(SIDE))); }; return m[spot(uv.y) * SIDE + spot(uv.x)] > 50;
+}
 Texture Gfx::decode(const Bytes& b) {
   Texture t; D3DSURFACE_DESC d;
   if (!b.empty() && createTexture() // -2: keep the size, even if it is no power of two
@@ -92,7 +103,7 @@ void Gfx::flush() {
   dev_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, UINT(batch_.size() / 3), batch_.data(), sizeof(Vertex));
   batch_.clear();
 }
-Texture Gfx::decodeCut(const Bytes& b, uint32_t back) {
+Texture Gfx::decodeCut(const Bytes& b, uint32_t back, std::vector<uint8_t>* solid) {
   Texture t; IDirect3DTexture9* mem = nullptr; D3DSURFACE_DESC d;
   if (b.empty() || !createTexture() || FAILED(createTexture()(dev_, b.data(), UINT(b.size()), UINT(-2), UINT(-2), 5, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, 1, 1, 0, nullptr, nullptr, &mem))) return t; // 1: no filter, the smaller sizes are made below
   std::vector<uint32_t> big; UINT levels = mem->GetLevelCount();
@@ -110,7 +121,7 @@ Texture Gfx::decodeCut(const Bytes& b, uint32_t back) {
       }
       row[x] = now[size_t(y) * d.Width + x] = uint32_t(sum[3]) << 24 | uint32_t(sum[2]) << 16 | uint32_t(sum[1]) << 8 | uint32_t(sum[0]);
     } }
-    mem->UnlockRect(n); big = std::move(now);
+    mem->UnlockRect(n); if (solid && n == 0) { solid->resize(now.size()); for (size_t k = 0; k < now.size(); k++) (*solid)[k] = uint8_t(now[k] >> 24); } big = std::move(now);
   }
   mem->GetLevelDesc(0, &d);
   if (SUCCEEDED(dev_->CreateTexture(d.Width, d.Height, levels, 0, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &t.t, nullptr))) { if (FAILED(dev_->UpdateTexture(mem, t.t))) { t.t->Release(); t.t = nullptr; } else { t.w = float(d.Width); t.h = float(d.Height); } }

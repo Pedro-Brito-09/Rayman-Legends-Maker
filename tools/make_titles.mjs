@@ -12,6 +12,8 @@ for (const file of ['patch_PC.ipk', 'Bundle_PC.ipk']) {
     const title = texts.get(b.readUInt32BE(end + 24)); if (title?.trim() && !/[[\]{}<>\n]/.test(title) && !titles.has(name)) titles.set(name, title.trim());
   }
 }
+// The settings of the game give every challenge the title of Kung Foot; these are the names on their paintings.
+for (const [name, id] of [['challenge_run_main', 4868], ['challenge_goingup_main', 4871], ['challenge_castle_main', 4870], ['challenge_castle_main_am', 4870], ['spikyroad_main', 4867], ['shaolinplaza_main', 4869]]) titles.set(name, texts.get(id));
 const rows = [...titles].sort(([a], [b]) => (a < b ? -1 : 1)); if (rows.length < 50) throw new Error(`only ${rows.length} titles`);
 fs.writeFileSync(path.join(here, '../mod/src/titles.h'), `// Made by tools/make_titles.mjs: the file of a level of the game and its title. Sorted.\n#pragma once\nstruct Title { const char *file, *title; };\ninline constexpr Title TITLES[] = {\n${rows.map(([f, t]) => `  {"${f}", ${JSON.stringify(t)}},`).join('\n')}\n};\n`);
 console.log(`${rows.length} titles`);

@@ -33,6 +33,24 @@ int Editor::pickRow(const char* id, float x, float& y, float w, const std::vecto
   return hit;
 }
 
+/** The songs of the game, under a button that opens them and then by world. "now" counts from 1, 0 is none. Returns what was clicked, or -1. */
+int Editor::pickSong(const char* id, float x, float& y, float w, int now, const char* none, const char* tip) {
+  int hit = -1; const bool open = opened_ == id; const Song* is = now > 0 && now <= int(std::size(SONGS)) ? &SONGS[now - 1] : nullptr;
+  if (ui_.button(id, {x, y, w, 28}, is ? is->name : none, open)) { opened_ = open ? "" : id; if (!open) songGroup_ = is ? is->group : ""; } if (ui_.hover({x, y, w, 28})) ui_.tip(tip); y += 34;
+  y += ui_.fold(id, open, y, [&](float y) { float y0 = y;
+    auto row = [&](const char* name, int n, float in) {
+      Rect q{x + 8 + in, y, w - 16 - in, 24}; y += 25; if (q.y > 700 || q.y < 40) return; const bool over = ui_.hover(q);
+      if (n == now || over) gfx_.fill({q.x * ui_.s, q.y * ui_.s, q.w * ui_.s, q.h * ui_.s}, n == now ? 0x90ffc93c : 0x50406fb4); ui_.label(name, q.x + 8, q.y + 12, 14, INK); if (over && ui_.in.pressed) hit = n; };
+    row(none, 0, 0); const int all = int(std::size(SONGS));
+    for (int a = 0, b; a < all; a = b) {
+      const std::string group = SONGS[a].group; for (b = a; b < all && group == SONGS[b].group; b++) {} const bool wide = songGroup_ == group;
+      if (ui_.button(std::string(id) + group, {x + 6, y + 2, w - 12, 26}, group + "  (" + std::to_string(b - a) + ")", wide)) songGroup_ = wide ? "" : group; y += 32;
+      y += ui_.fold(id + group, wide, y, [&](float at) { const float back = y; y = at; for (int k = a; k < b; k++) row(SONGS[k].name, k + 1, 8); const float used = y - at + 4; y = back; return used; });
+    }
+    return y + 8 - y0; });
+  return hit;
+}
+
 void Editor::inspectKind(Item& i, float x, float& y, float w) {
   const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); if (!e || !e->family) return;
   const std::string family = e->family, f = e->file; const char* to = nullptr;
@@ -61,9 +79,9 @@ void Editor::inspectKind(Item& i, float x, float& y, float w) {
     head("How it shakes"); static const char* FILE[] = {"/shakecamera_quake1.tpl", "/shakecamera_quake2.tpl", "/shakecamera_rumble.tpl"}; int is = 0; for (int k = 0; k < 3; k++) if (ends(f, FILE[k])) is = k;
     if (int k = choose("shake", x, y, w, {"Small jolt", "Big jolt", "Rumble"}, is, "The screen shakes when a trigger linked to it goes off. A rumble lasts longer"); k >= 0) to = FILE[k]; if (!triggered(i.id)) note("No trigger is linked to it yet", WARN);
   } else if (family == "Music trigger") {
-    head("Plays"); static const auto ROWS = [] { std::vector<std::pair<int, const char*>> r{{0, "Nothing: stops the music"}, {-1, "Rayman Legends"}}; bool old = false; int n = 0; for (auto& s : SONGS) { if (s.origins && !old) old = true, r.push_back({-1, "Back to Origins"}); r.push_back({++n, s.name}); } return r; }();
+    head("Plays");
     const Value* s = i.setting(Cook::SONG); int now = 0, n = 0; for (auto& q : SONGS) if (n++; s && s->str() == q.id) now = n;
-    if (int k = pickRow("mus", x, y, w, ROWS, now, "The music that starts when a player gets in"); k == 0) unset(i, Cook::SONG); else if (k > 0) i.set(Cook::SONG, Value(SONGS[k - 1].id));
+    if (int k = pickSong("mus", x, y, w, now, "Nothing: stops the music", "The music that starts when a player gets in"); k == 0) unset(i, Cook::SONG); else if (k > 0) i.set(Cook::SONG, Value(SONGS[k - 1].id));
   } else if (family == "Sound zone") {
     head("Sound in this zone"); static const auto ROWS = [] { std::vector<std::pair<int, const char*>> r; int n = 0; for (auto& q : NOISES) r.push_back({n++, q.name}); return r; }(); int now = 0, n = 0; for (auto& q : NOISES) { if (ends(f, q.file)) now = n; n++; }
     if (int k = pickRow("noise", x, y, w, ROWS, now, "A sound that goes on while the players are in the zone, and fades out around it"); k >= 0) to = NOISES[k].file;

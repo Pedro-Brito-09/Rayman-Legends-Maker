@@ -13,8 +13,8 @@ void Editor::readPresets() {
   std::sort(own_.begin(), own_.end(), [](auto& a, auto& b) { return _stricmp(a.name.c_str(), b.name.c_str()) < 0; });
 }
 void Editor::askPreset() {
-  if (chosen_.empty()) return say("Select what should be in it first"); if (chosen_.size() > MOST) return say("A preset can have " + std::to_string(MOST) + " objects at most", true);
-  Level l; for (auto& i : level_.items) if (selected(i.id)) { l.items.push_back(i); l.items.back().locked = false; l.items.back().group = 0; }
+  if (chosen_.empty()) return say("Select what should be in it first"); const auto all = taken(); if (all.size() > MOST) return say("A preset can have " + std::to_string(MOST) + " objects at most", true);
+  Level l; for (auto& i : all) { l.items.push_back(i); l.items.back().locked = false; l.items.back().group = 0; }
   Level clean; std::string why; if (!clean.load(l.save(), why)) return say("Cannot save this: " + why, true); // links to things outside are left out
   saving_ = std::move(clean.items); newName_ = saving_.size() == 1 ? saving_[0].name : ""; page_ = Page::Preset; ui_.focus("prname");
 }
@@ -33,7 +33,7 @@ void Editor::presetPage(Rect r) {
 void Editor::usePreset(const Preset& p) {
   cancel(); chosen_.clear(); if (p.items.empty()) return;
   stamp_ = p.items; stampName_ = p.name; std::map<int, int> ids; int n = level_.nextId; for (auto& i : stamp_) ids[i.id] = n++;
-  for (auto& i : stamp_) { i.id = ids[i.id]; std::vector<int> l; for (int k : i.links) if (ids.count(k)) l.push_back(ids[k]); i.links = l; }
+  for (auto& i : stamp_) { i.id = ids[i.id]; std::vector<int> l; for (int k : i.links) if (ids.count(k)) l.push_back(ids[k]); i.links = l; i.parent = ids.count(i.parent) ? ids[i.parent] : 0; }
   tool_ = Tool::Place; moveStamp(under(world(ui_.in.x, ui_.in.y), 0)); say("Click to place it. Right click or Esc when done");
 }
 /** Its middle goes to `w`; the first thing in it lands on the grid. */
@@ -43,7 +43,7 @@ void Editor::moveStamp(Vec2 w) {
   Vec2 a = stamp_[0].ground ? stamp_[0].points[0].at : stamp_[0].pos, by = snap(a + w - (lo + hi) * .5f) - a; if (!(by == Vec2{})) for (auto& i : stamp_) i.shift(by);
 }
 /** Pasting or undoing meanwhile can take the numbers it has. */
-void Editor::numberStamp() { if (stamp_.empty()) return; int d = level_.nextId - stamp_[0].id; if (d) for (auto& i : stamp_) { i.id += d; for (int& k : i.links) k += d; } }
+void Editor::numberStamp() { if (stamp_.empty()) return; int d = level_.nextId - stamp_[0].id; if (d) for (auto& i : stamp_) { i.id += d; if (i.parent) i.parent += d; for (int& k : i.links) k += d; } }
 void Editor::placeStamp() {
   numberStamp(); int top = 0; for (auto& i : level_.items) top = std::max(top, i.group); // one group, so that it moves as one
   std::vector<int> made; for (Item i : stamp_) { i.group = stamp_.size() > 1 ? top + 1 : 0; made.push_back(level_.add(std::move(i)).id); } numberTeensies(made);

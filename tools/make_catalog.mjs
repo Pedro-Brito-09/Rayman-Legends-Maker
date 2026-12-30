@@ -85,7 +85,7 @@ const GROUNDS = {
     ['Invisible water slide', 'schematic_ground/waterslide'], ['Invisible slide', 'schematic_ground/invisibleground_slide'], ['Invisible ice', 'ldground/invisibleground_ice'], ['Lava', 'mountain/forge/playground/ldfluid/lava_fluid'], ['Swamp water', 'music/swamp/playground/ldground/fluidswamp'], ['Red soda', 'food_retro/ice/playground/ldfluid/dangerredsodafluid_fill'], ['Soft sand', 'babeltower/playground/ldground/fluidground_4m'], ['Big spikes', 'decoprop/spikes'],
     ['Nail carpet', 'decoprop/fakirrug']],
   'Walls behind': [['Forest cave', 'jungle/enchanted/playground/decoground/caveborder_fill'], ['Jail wall', 'landofthedead/deadjail/playground/decostructure/wallsquare'], ['Stone wall', 'mountain/forge/playground/decoground/stoneground'], ['Metal wall', 'ocean/nemo/playground/decoground/metalfill'], ['Moss rock', 'jungle_retro/mosscave/playground/decoground/mossrockwallfade'], ['Ruin wall', 'music/avatar/playground/decoground/ruinwall'], ['Labyrinth wall', 'mountain/maze/playground/decoground/wall_fill'], ['Biscuit', 'food/digging/playground/decoground/biscuit'], ['Cream', 'food/digging/playground/decoground/creamfill'], ['Chocolate', 'food/digging/playground/decoground/choco'], ['Waffle', 'food/digging/playground/decoground/waffle'], ['Dojo wall', 'shaolin/shaolinplaza/playground/decoground/woodwall_fill'], ['Coral', 'ocean/nemoswim/playground/decoground/coral_fill'], ['Snow rock', 'mountain_retro/mountaincold/playground/decoground/artsnowrock_fill'], ['Coffins', 'landofthedead/deadland/playground/decoground/coffinsheap_fill'],
-    ['Ice wall', 'decoground/iceground'], ['Grassy wall', 'decoground/grassrocksquare_2m'], ['Grassy rock wall', 'decoground/grassrock_square_2m']],
+    ['Ice wall', 'decoground/iceground'], ['Grassy wall', 'decoground/grassrocksquare_2m'], ['Grassy rock wall', 'decoground/grassrock_square_2m'], ['Death wall', 'deadcastle/playground/decoground/deathwall']],
   'Light and fog': [['Light on objects', 'lightfrieze/frontlightfill'], ['Moving light on objects', 'lightfrieze/frontlightfill_scroll'], ['Light from behind', 'lightfrieze/backlightfill'], ['Fog', 'fog/simplefog'], ['Drifting fog', 'fog/fog_surface'], ['Shadow', 'lightsurface/shadow'], ['Plain colour', 'lightsurface/simplecolor_fill'], ['Dark shade', 'schematic_ground/shadow'], ['Light glow', 'lightsurface/light_strong'], ['Light rays', 'godray/godray_net'], ['Floating dust', 'lifeelement/fx_particlesuspension_fill']],
   'Pipes and planks': [
     ['Hollow log', 'ldground/ldpipemedium'], ['Big hollow log', 'ldground/ldpipelarge'], ['Bamboo', 'ldground/polebamboo_fat2'], ['Red pole', 'ldground/woodpipe'], ['Mountain pipe', 'ldground/ldmountainpipes'],
@@ -93,7 +93,8 @@ const GROUNDS = {
     ['Tribal pipe', 'decoground/ldpipe'], ['Bamboo pier', 'ldground/ponton'], ['Wooden jetty', 'ldground/wharf_2m'], ['Planks', 'nemo/playground/ldground/bridge'], ['Broken scaffold', 'ldground/scaffolding_bossdragon'],
     ['Catwalk', 'ldground/catwalk'], ['Stone ledge', 'ldground/ground_01m00_short'], ['Battlement', 'ldground/battlementground2'], ['Battlement with teeth', 'ldground/battlementcrenel1'], ['Fallen column', 'olympus/playground/ldground/column'],
     ['Hanging roots', 'ldground/root_square_col'], ['Flower bed', 'ldground/flowerground_2m'], ['Bouncy mattress', 'ldground/mattress'], ['Sausage', 'component/sausage'], ['French fry', 'frenchfry/frenchfry'],
-    ['Cucumber', 'component/cucumber'], ['Eclair', 'component/eclair'], ['Piano keys', 'decoground/pianoonly'], ['Long drum', 'decoground/ldbigdjembe']],
+    ['Cucumber', 'component/cucumber'], ['Eclair', 'component/eclair'], ['Piano keys', 'decoground/pianoonly'], ['Long drum', 'decoground/ldbigdjembe'],
+    ['Coffin platform', 'deadland/playground/ldground/ground_01m00_col_00m50'], ['Bone mast', 'ldground/supportmast'], ['Tomb column', 'ldground/ld_colonne_tombe']],
   Scenery: [
     ['Grass', 'deepforest/playground/decoground/grass'], ['Fence', 'decoprop/fence01'], ['Broken fence', 'decoprop/fence'], ['Pennants', 'decoprop/fanions'], ['Junk pile', 'decoprop/junkpile_forground']],
 };
@@ -117,7 +118,7 @@ const SCENERY = [['Bushes', 'enchanted/playground/decoplant/bush_atlas'], ['Fern
 function gather(part) {
   const ipk = new Ipk(`${GAME}/Bundle_PC.ipk`), found = { T: {}, F: {} };
   const note = (map, key, sample, ref, cost, extra) => {
-    const t = map[key] ??= { n: 0, kinds: {}, loop: 0, points: 0, pictures: 0, sizes: {} }; t.n++;
+    const t = map[key] ??= { n: 0, kinds: {}, loop: 0, points: 0, pictures: 0, sizes: {}, long: {} }; t.n++;
     const h = createHash('md5').update(sample).digest('hex').slice(0, 12), k = t.kinds[h] ??= { n: 0, cost: Infinity, ref: '' };
     k.n++; if (cost < k.cost || (cost === k.cost && ref < k.ref)) Object.assign(k, { cost, ref });
     extra?.(t);
@@ -132,34 +133,39 @@ function gather(part) {
     scene.FRISE.forEach((f, i) => {
       const p = f.PrimitiveParameters ?? {}, plain = (p.colorFactor ?? [1, 1, 1, 1]).every((c) => c === 1) && !(p.useStaticFog && p.colorFog?.[3] > 0);
       note(found.F, f.ConfigName.dir + f.ConfigName.file, JSON.stringify([p, plain]), `${top}#${[...at, `f${i}`].join('/')}`, size + (plain ? 0 : 1e9) + (f.AtlasIndex ? 1e8 : 0), (t) => { sized(f)(t);
-        if (f.PointsList.Loop) t.loop++; if (f.PointsList.LocalPoints.length > 2) t.points++; t.pictures = Math.max(t.pictures, (f.AtlasIndex ?? 0) + 1); });
+        if (f.PointsList.Loop) t.loop++; const P = f.PointsList.LocalPoints; if (P.length > 2) t.points++; if (P.length === 2) { const l = Math.round(Math.hypot(P[1].POS[0] - P[0].POS[0], P[1].POS[1] - P[0].POS[1]) * 4) / 4; t.long[l] = (t.long[l] ?? 0) + 1; } t.pictures = Math.max(t.pictures, (f.AtlasIndex ?? 0) + 1); });
     });
   };
   ipk.entries.filter((e) => e.path.endsWith('.isc.ckd')).forEach((e, i) => { if (i % PARTS === part) { const b = ipk.read(e); walk(readScene(b), [], e.path.slice(PREFIX.length, -4), b.length); } });
+  if (!part) for (const e of ipk.entries) if (e.path.endsWith('.fcg.ckd')) { const own = e.path.split('/').at(-1).replace('.fcg.ckd', ''); found.drawn ??= {}; found.drawn[e.path.slice(PREFIX.length, -4)] = [...new Set((ipk.read(e).toString('latin1').match(/[a-z0-9_-]+(?=\.tga)/g) ?? []))].filter((n) => n !== own && !/_back\d*$/.test(n)); }
   return found;
 }
 
 if (!isMainThread) parentPort.postMessage(gather(workerData));
 else {
   const parts = await Promise.all([...Array(PARTS).keys()].map((p) => new Promise((ok, no) => new Worker(fileURLToPath(import.meta.url), { workerData: p }).on('message', ok).on('error', no))));
-  const merge = (key) => { const all = {}; for (const p of parts) for (const [k, v] of Object.entries(p[key])) { const t = all[k] ??= { n: 0, kinds: {}, loop: 0, points: 0, pictures: 0, sizes: {} }; for (const [s, c] of Object.entries(v.sizes)) t.sizes[s] = (t.sizes[s] ?? 0) + c; t.n += v.n; t.loop += v.loop; t.points += v.points; t.pictures = Math.max(t.pictures, v.pictures); for (const [h, x] of Object.entries(v.kinds)) { const y = t.kinds[h] ??= { n: 0, cost: Infinity, ref: '' }; y.n += x.n; if (x.cost < y.cost) Object.assign(y, { cost: x.cost, ref: x.ref }); } } return all; };
+  const merge = (key) => { const all = {}; for (const p of parts) for (const [k, v] of Object.entries(p[key])) { const t = all[k] ??= { n: 0, kinds: {}, loop: 0, points: 0, pictures: 0, sizes: {}, long: {} }; for (const m of ['sizes', 'long']) for (const [s, c] of Object.entries(v[m])) t[m][s] = (t[m][s] ?? 0) + c; t.n += v.n; t.loop += v.loop; t.points += v.points; t.pictures = Math.max(t.pictures, v.pictures); for (const [h, x] of Object.entries(v.kinds)) { const y = t.kinds[h] ??= { n: 0, cost: Infinity, ref: '' }; y.n += x.n; if (x.cost < y.cost) Object.assign(y, { cost: x.cost, ref: x.ref }); } } return all; };
   const T = merge('T'), F = merge('F'), lines = [], used = new Set();
   // The example most like the others; among friezes one without its own tint comes first.
   const best = (t, skip) => Object.values(t.kinds).sort((a, b) => (a.cost >= 1e9) - (b.cost >= 1e9) || b.n - a.n || a.cost - b.cost)[skip ? 1 : 0].ref;
   // The size half of them are smaller than.
   const middle = (sizes) => { const all = Object.entries(sizes).map(([s, n]) => [+s, n]).sort((a, b) => a[0] - b[0]); let left = all.reduce((s, x) => s + x[1], 0) / 2; return all.find((x) => (left -= x[1]) <= 0)[0]; };
   const find = (all, end, ext) => { const hits = Object.keys(all).filter((k) => k.endsWith(`/${end}${ext}`) || k === end + ext).sort((a, b) => all[b].n - all[a].n); if (!hits[0]) console.log('not found:', end); return hits[0]; };
+  // Drawn between two points that the levels set at many distances, or with ends of its own: it can be made longer.
+  const drawn = parts.find((p) => p.drawn).drawn, stretches = (k, t) => { const all = Object.keys(t.long).map(Number).filter((l) => l > .1), n = Object.values(t.long).reduce((a, b) => a + b, 0); return !/\/lightsurface\//.test(k) && n >= t.n * .4 && (drawn[k]?.some((x) => x.includes('extremity')) || (all.length >= (n > 6 ? 3 : 2) && Math.max(...all) >= Math.min(...all) * 1.3)); };
   const put = (kind, group, name, key, t) => { const again = used.has(key); used.add(key); lines.push([kind, group, name, best(t, again), key, t.n, t.pictures, middle(t.sizes)].join('\t')); };
   for (const [group, list] of Object.entries(OBJECTS)) for (const [name, end] of list) { const k = find(T, end, '.tpl'); if (k) put('O', group, name, k, T[k]); }
   for (const [group, list] of Object.entries(GROUNDS)) for (const [name, end] of list) { const k = find(F, end, '.fcg'); if (k) put(name === 'Light glow' ? 'S' : F[k].loop * 2 >= F[k].n ? 'G' : 'L', group, name, k, F[k]); } // the glow is one picture at its first point, whatever the levels gave it
-  for (const [name, end] of SCENERY) { const k = find(F, end, '.fcg'); if (k) put('S', 'Scenery', name, k, F[k]); }
+  for (const [name, end] of SCENERY) { const k = find(F, end, '.fcg'); if (k) put(stretches(k, F[k]) ? 's' : 'S', 'Scenery', name, k, F[k]); }
   const pretty = (k) => k.split('/').at(-1).replace(/\.\w+$/, '').replaceAll('_', ' ');
-  const rest = (all, kind) => Object.keys(all).filter((k) => !used.has(k) && !/\/ui\/|^enginedata|\/hud|menu/.test(k)).sort((a, b) => all[b].n - all[a].n).forEach((k) => put(kind(all[k]), '', pretty(k), k, all[k]));
-  rest(T, () => 'O'); rest(F, (t) => (t.loop * 2 >= t.n ? 'G' : t.points * 2 >= t.n ? 'L' : 'S'));
+  const rest = (all, kind) => Object.keys(all).filter((k) => !used.has(k) && !/\/ui\/|^enginedata|\/hud|menu/.test(k)).sort((a, b) => all[b].n - all[a].n).forEach((k) => put(kind(all[k], k), '', pretty(k), k, all[k]));
+  rest(T, () => 'O'); rest(F, (t, k) => (t.loop * 2 >= t.n ? 'G' : t.points * 2 >= t.n ? 'L' : !stretches(k, t) ? 'S' : t.pictures > 3 ? 's' : 'l')); // small: it can be made longer (l is drawn right away, s is a set of pictures first)
   // Chosen by hand from pictures taken in the game: which picture and scale scenery starts with, and examples that replace others.
   const now = fs.readFileSync(new URL('../mod/catalog.tsv', import.meta.url), 'utf8').trimEnd().split('\n').map((l) => l.split('\t'));
-  lines.forEach((l, k) => { const p = l.split('\t'), old = p[1] && now.find((q) => q[1] === p[1] && q[2] === p[2]); if (old?.length > 8) lines[k] = [...p, ...old.slice(8)].join('\t'); });
+  lines.forEach((l, k) => { const p = l.split('\t'), old = p[1] && now.find((q) => q[1] === p[1] && q[2] === p[2]); if (old?.length > 8 && old[8]) lines[k] = [...p, ...old.slice(8, 10)].join('\t'); });
   { const k = lines.findIndex((l) => l.split('\t')[2] === 'Fruit icebergs'), p = lines[k].split('\t'), old = now.find((q) => q[2] === 'Fruit icebergs'); lines.push(['S', '', 'fruiticeberg far off', ...p.slice(3, 8)].join('\t')); p[3] = old[3]; lines[k] = p.join('\t'); }
+  // Last the names of the pictures it is made of, to find it by.
+  lines.forEach((l, k) => { const p = l.split('\t'), names = drawn[p[4]]; if (names?.length) { while (p.length < 10) p.push(''); lines[k] = [...p, names.join(' ')].join('\t'); } });
   fs.writeFileSync(new URL('../mod/catalog.tsv', import.meta.url), lines.join('\n') + '\n');
   console.log(`${lines.length} things, ${lines.filter((l) => l.split('\t')[1]).length} in the main palette`);
 }

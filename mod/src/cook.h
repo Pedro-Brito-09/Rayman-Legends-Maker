@@ -1,5 +1,6 @@
 // Turns a level into scene files the game can load.
 #pragma once
+#include <set>
 #include "catalog.h"
 #include "level.h"
 
@@ -15,6 +16,7 @@ public:
   static std::vector<int> places(int room, const std::vector<std::pair<float, int>>& all);
   static int firstPlace(int room) { return room == 3 ? 7 : 0; }
   /** Makes a Teensy one of the seven kinds: plain, baby, jester, princess, prince, queen, king. */ void dress(Value& teensy, const Item& i) const;
+  static constexpr float CLOCK = .1f; // metres a second
   static std::string liveName(int id) { return "le_" + std::to_string(id); }
   /** The number in such a name, or 0. */
   static int idOf(const std::string& name);
@@ -36,6 +38,8 @@ public:
   /** Whether a thing stays where it was made until it is made again, like the lums of a chain. */
   /** Whether the game shows a thing right after it is moved, turned or resized in place: 0 yes, 1 nobody checked, 2 no, its picture stays behind and it has to be made anew. */
   int stays(const Item& i);
+  /** The points the game gets for ground: where they are, and as they stand in the file, counted from the first and turned around if `sign` is -1. */
+  void outline(const Item& i, std::vector<Vec2>& at, std::vector<Vec2>& local, float& sign);
   bool rooted(const Item& i) { if (const Entry* q = catalog_.find(i.ref); q && rope(q->file)) return true; const Value* e = catalog_.example(i.ref); if (e && !i.ground) for (auto& c : (*e)["COMPONENTS"].items()) if (c["$class"].str() == "7a3f8663") return true; return false; }
   /** Things that wait to be set off: 0 if a player has to touch them, else how close one has to come when nothing is linked to them. -1 for all others. */
   static float wakes(const std::string& file);
@@ -74,6 +78,7 @@ public:
 private:
   Value actor(const char* ref, const std::string& name, Vec2 at, float z = 0);
   Value mover(const Item& i);
+  Value steps(const Item& i, Value m); std::set<int> signalled_; // set off by a step of a movement
   Value ropePoint(Value& t, const Item& i, const std::string& name);
   static int countTeensies(const Level& l, std::vector<Value>& actors);
   bool addMood(const Mood& m, const std::string& name, std::vector<Value>& actors);

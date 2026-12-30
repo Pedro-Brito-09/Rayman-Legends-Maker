@@ -2,9 +2,10 @@
 #pragma once
 struct Title { const char *file, *title; };
 inline constexpr Title TITLES[] = {
-  {"challenge_castle_main_am", "Kung Foot"},
-  {"challenge_goingup_main", "Kung Foot"},
-  {"challenge_run_main", "Kung Foot"},
+  {"challenge_castle_main", "Murfy's Dungeon"},
+  {"challenge_castle_main_am", "Murfy's Dungeon"},
+  {"challenge_goingup_main", "The Infinite Tower"},
+  {"challenge_run_main", "Land of the Livid Dead"},
   {"de_boss_bigmama", "The Mamma of All Nightmares"},
   {"fo_a2", "Dashing Through the Snow"},
   {"fo_a3", "Piping Hot!"},
@@ -128,7 +129,7 @@ inline constexpr Title TITLES[] = {
   {"oc_rl_c2_shaolin_2", "The Shaolin Master Dojo"},
   {"oc_shooter_a", "Fire When Wetty"},
   {"oc_shooter_b", "Scuba Shootout"},
-  {"shaolinplaza_main", "Kung Foot"},
+  {"shaolinplaza_main", "The Dojo"},
   {"soccerpunch", "Kung Foot"},
-  {"spikyroad_main", "Kung Foot"},
+  {"spikyroad_main", "The Neverending Pit"},
 };

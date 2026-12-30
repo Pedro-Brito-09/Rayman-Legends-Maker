@@ -5,7 +5,7 @@
 #include <thread>
 
 namespace {
-constexpr const char *LINKS = "44376f1b", *CHECKPOINT = "5534cae2", *MOTION = "b5a9e174", *SKY = "aebb218b", *PICTURE = "2b349e69", *BRANCH = "760b164e", *LINE = "6a97a07e", *CIRCLE = "63707ac1";
+constexpr const char *LINKS = "44376f1b", *CHECKPOINT = "5534cae2", *MOTION = "b5a9e174", *SKY = "aebb218b", *PICTURE = "2b349e69", *BRANCH = "760b164e", *LINE = "6a97a07e", *CIRCLE = "63707ac1", *SINE = "2d3e7d44", *WAIT = "44e6779d", *JUMP = "647a2951", *EVENT = "a6179c86";
 constexpr float TURN = 6.2831853f;
 const Value* part(const Value& a, const char* hash) { for (auto& c : a["COMPONENTS"].items()) if (c["$class"].str() == hash) return &c; return nullptr; }
 std::string file(const Value& p) { return p["dir"].str() + p["file"].str(); }
@@ -60,7 +60,7 @@ bool Importer::open(ImportSource& from, const std::string& name, Level& out, std
   out = std::move(back); return true;
 }
 bool Importer::convert(const Value& scene, ImportSource* from, Level& out) {
-  from_ = from; level_ = {}; report_ = {}; wishes_.clear(); scopes_.clear(); starts_.clear(); lamps_.clear();
+  from_ = from; level_ = {}; report_ = {}; wishes_.clear(); knots_.clear(); scopes_.clear(); starts_.clear(); lamps_.clear();
   walk(scene, {}, *scope(nullptr), nullptr, 0);
   // The last lamp behind the players lights them; the nearest one in front of that the foreground. One without colours of its own takes those of the sky.
   { Mood& m = level_.mood; const Lamp *mid = nullptr, *fore = nullptr; for (auto& l : lamps_) if (l.z <= Mood::FORE) { if (!mid || l.z > mid->z) mid = &l; } else if (!fore || l.z < fore->z) fore = &l;
@@ -73,17 +73,18 @@ bool Importer::convert(const Value& scene, ImportSource* from, Level& out) {
     if (!at) continue; auto t = at->things.find((*w.path)["id"].str()); if (t == at->things.end()) continue;
     if (Item* i = level_.find(w.from)) for (int id : t->second) if (id != w.from && i->links.size() < 200 && std::find(i->links.begin(), i->links.end(), id) == i->links.end()) i->links.push_back(id);
   }
+  for (auto& k : knots_) if (Item* i = level_.find(k.id); i && !i->parent) { auto t = k.scope->things.find(k.to); if (t == k.scope->things.end() || t->second.empty() || level_.hangs(t->second[0], k.id)) { report_.still++; report_.why["tied to " + k.to]++; continue; } i->parent = t->second[0]; i->leaves = k.leaves; }
   if (level_.items.size() > 5000) { // the farthest scenery goes first
-    std::vector<std::pair<float, int>> distant; for (auto& i : level_.items) if (const Entry* e = catalog_.find(i.ref); e && e->kind == Entry::Scenery) distant.push_back({-std::fabs(i.z), i.id}); std::sort(distant.begin(), distant.end());
+    std::vector<std::pair<float, int>> distant; for (auto& i : level_.items) if (const Entry* e = catalog_.find(i.ref); e && (e->kind == Entry::Scenery || e->stretch)) distant.push_back({-std::fabs(i.z), i.id}); std::sort(distant.begin(), distant.end());
     size_t n = level_.items.size() - 5000; std::vector<int> gone; for (size_t k = 0; k < distant.size() && k < n; k++) gone.push_back(distant[k].second); std::sort(gone.begin(), gone.end());
     std::erase_if(level_.items, [&](auto& i) { return std::binary_search(gone.begin(), gone.end(), i.id); }); report_.cut = int(gone.size()); if (level_.items.size() > 5000) { report_.cut += int(level_.items.size() - 5000); level_.items.resize(5000); }
   }
   std::erase_if(level_.items, [&](Item& i) { // what a level file allows
-    auto fine = [](Vec2 v) { return std::fabs(v.x) < 90000 && std::fabs(v.y) < 90000; }; bool ok = fine(i.pos) && fine(i.scale) && fine(i.motion.to) && std::isfinite(i.z) && std::isfinite(i.angle); for (auto& p : i.points) ok = ok && fine(p.at);
+    auto fine = [](Vec2 v) { return std::fabs(v.x) < 90000 && std::fabs(v.y) < 90000; }; bool ok = fine(i.pos) && fine(i.scale) && fine(i.motion.to) && std::all_of(i.motion.steps.begin(), i.motion.steps.end(), [&](const Stride& s) { return fine(s.to) && std::isfinite(s.turn); }) && std::isfinite(i.z) && std::isfinite(i.angle); for (auto& p : i.points) ok = ok && fine(p.at);
     if (!ok) { report_.unknown++; return true; }
     i.z = std::clamp(i.z, -1000.f, 1000.f); i.angle = std::remainder(i.angle, TURN);
     // A tenth of a millimetre is fine enough, and makes the file a good deal smaller.
-    auto r = [](float& v) { v = float(std::round(double(v) * 1e4) / 1e4); }; auto both = [&](Vec2& v) { r(v.x); r(v.y); }; both(i.pos); both(i.scale); both(i.motion.to); r(i.z); r(i.angle); for (auto& p : i.points) { p.at.x = float(std::round(double(p.at.x) * 1e3) / 1e3); p.at.y = float(std::round(double(p.at.y) * 1e3) / 1e3); }
+    auto r = [](float& v) { v = float(std::round(double(v) * 1e4) / 1e4); }; auto both = [&](Vec2& v) { r(v.x); r(v.y); }; both(i.pos); both(i.scale); both(i.motion.to); for (auto& s : i.motion.steps) { both(s.to); for (float* v : {&s.seconds, &s.turn, &s.size, &s.in, &s.out}) r(*v); } r(i.z); r(i.angle); for (auto& p : i.points) { p.at.x = float(std::round(double(p.at.x) * 1e3) / 1e3); p.at.y = float(std::round(double(p.at.y) * 1e3) / 1e3); }
     return false;
   });
   bool any = !level_.items.empty(); out = std::move(level_); return any;
@@ -104,31 +105,52 @@ void Importer::walk(const Value& scene, const Place& p, Scope& s, const Motion* 
     }
     Place q; q.at = p.point(vec(a["POS2D"])); q.z = p.z + a["RELATIVEZ"].f(); q.flip = p.flip != a["xFLIPPED"].truthy(); q.angle = p.turn(a["ANGLE"].f()); Vec2 k = vec(a["SCALE"]); q.scale = {p.scale.x * k.x, p.scale.y * k.y};
     Tie t = tie(a, p, s, q.at); Scope* inner = scope(&s); s.inside[a["USERFRIENDLY"].str()] = inner; size_t before = level_.items.size();
+    if (t.kind == 1) std::erase_if(t.motion.steps, [](const Stride& q2) { return q2.kind == Stride::Signal; }); // which of the things inside would do it?
     walk(*in, q, *inner, t.kind == 1 ? &t.motion : moved, depth + 1);
     int made = int(level_.items.size() - before); if (t.kind == 2) report_.still += made; else if (t.kind == 1) if (auto& at = s.things[a["parentBind"]["parentPath"]["id"].str()]; t.motion.waits) for (size_t n = before; n < level_.items.size(); n++) at.push_back(level_.items[n].id);
+    if (t.kind == 3) for (size_t n = before; n < level_.items.size(); n++) knots_.push_back({level_.items[n].id, a["parentBind"]["parentPath"]["id"].str(), &s, a["parentBind"]["removeWithParent"].truthy()});
   }
   for (auto& f : scene["FRISE"].items()) frieze(f, p, s, moved);
 }
 
 /** What moves a thing that is tied to another. */
-Importer::Tie Importer::tie(const Value& t, const Place& p, Scope& s, Vec2 at) {
+Importer::Tie Importer::tie(const Value& t, const Place& p, Scope& scope_, Vec2 where) {
   const Value& b = t["parentBind"]; if (!b.isObject()) return {};
   if (!b["parentPath"]["levels"].items().empty()) { report_.why["tied to another scene"]++; return {2, {}}; }
-  auto f = s.actors.find(b["parentPath"]["id"].str()); if (f == s.actors.end()) { report_.why["tied to nothing"]++; return {2, {}}; }
-  const Value* m = part(*f->second, MOTION); if (!m) { report_.why["tied to " + (*f->second)["LUA"]["file"].str()]++; return {2, {}}; }
+  auto f = scope_.actors.find(b["parentPath"]["id"].str()); if (f == scope_.actors.end()) { report_.why["tied to nothing"]++; return {2, {}}; }
+  const Value* m = part(*f->second, MOTION); if (!m) return {3, {}};
   const Value& set = (*m)["instanceTemplate"]["instructionSets"][0]; auto& steps = set["instructions"].items(); if (steps.empty()) { report_.why["movement of the kind " + (*f->second)["LUA"]["file"].str()]++; return {2, {}}; }
   struct Note { ImportReport& r; const Value& set; bool ok = false; ~Note() { if (!ok) { std::string t = "steps"; for (auto& i : set["instructions"].items()) t += " " + i["$class"].str().substr(0, 4); r.why[t]++; } } } note{report_, set};
-  std::vector<const Value*> go; for (auto& i : steps) { const std::string& c = i["$class"].str(); if (c == LINE || c == CIRCLE) go.push_back(&i); else if (i["duration"].f() > .01f) return {2, {}}; }
-  if (go.empty() || (*m)["instanceTemplate"]["instructionSets"].size() > 1) return {2, {}};
+  auto many = [&]() -> Tie { // anything else becomes steps, if each of its parts is one the editor has
+    if ((*m)["instanceTemplate"]["instructionSets"].size() > 1) return {2, {}}; Motion q; q.kind = Motion::Steps; q.waits = !(*m)["autoStart"].truthy(); const float off = (*m)["syncOffset"].f(); q.offset = off - std::floor(off); Vec2 at, been; float turned = 0, size = 1, all = 0; bool turns = false; const float way = p.flip ? -1.f : 1.f;
+    auto world = [&](Vec2 v) { return p.point(v) - p.point({}); }; const int laps = set["iterationCount"].i();
+    for (int lap = 0; lap < std::max(1, laps); lap++) for (auto& i : steps) {
+      const std::string& c = i["$class"].str(); Stride s; s.seconds = i["duration"].f(); const bool quick = s.seconds < .01f;
+      if (c == LINE || c == CIRCLE || c == SINE) {
+        s.in = quick ? 0 : std::clamp(i["startDuration"].f() * 2 / s.seconds, 0.f, 1.f); s.out = quick ? 0 : std::clamp(i["endDuration"].f() * 2 / s.seconds, 0.f, 1.f); const float turn = i["angle"].f() * 360 / TURN; size += i["scaleMultiplier"][0].f(); if (size < .01f || size > 100) return {2, {}};
+        if (c == CIRCLE) { if (quick) return {2, {}}; const Vec2 middle = at + vec(i["pivot"]); s.kind = Stride::Circle; s.turn = i["cycleCount"].f() * 360; at = middle + (at - middle).turned(s.turn * TURN / 360); s.turn *= way; s.to = world(middle); if (std::fabs(turn) > .1f) return {2, {}}; }
+        else { at = at + vec(i["movement"]); s.kind = quick ? Stride::Jump : Stride::Move; s.to = world(at); if (quick && std::fabs(turn) > .1f) return {2, {}}; s.turn = turn * way; turned += turn; turns |= std::fabs(turn) > .1f || size != 1; s.size = size; }
+      } else if (c == WAIT) { if (quick) continue; s.kind = Stride::Wait; }
+      else if (c == JUMP) { at = vec(i["position"]); s.kind = Stride::Jump; s.to = world(at); if (i["resetAngle"].truthy()) { if (std::fabs(std::remainder(turned, 360.f)) > .1f) return {2, {}}; turned = 0; } }
+      else if (c == EVENT) { if (i["event"]["$class"].str() != "500d33ce" || !i["event"]["activated"].truthy() || !i["triggerChildren"].truthy()) continue; s.kind = Stride::Signal; }
+      else if (quick) continue; else return {2, {}};
+      if (s.kind != Stride::Jump && s.kind != Stride::Signal) { s.seconds = std::clamp(s.seconds, .05f, 600.f); all += s.seconds; } else s.seconds = 0; been = {std::max(been.x, std::fabs(s.to.x)), std::max(been.y, std::fabs(s.to.y))}; q.steps.push_back(s); if (q.steps.size() > Motion::MOST) return {2, {}};
+    }
+    if (q.steps.empty() || all < .1f || (been.length() < .01f && !turns) || (turns && (p.point(vec((*f->second)["POS2D"])) - where).length() > .1f)) return {2, {}};
+    if (!laps && (at.length() > .1f || std::fabs(std::remainder(turned, 360.f)) > .5f || std::fabs(size - 1) > .01f)) return {2, {}}; // it wanders off for ever
+    q.after = laps ? Motion::Stay : Motion::Again; note.ok = true; report_.stepped++; return {1, q, part(*f->second, LINKS)};
+  };
+  std::vector<const Value*> go; for (auto& i : steps) { const std::string& c = i["$class"].str(); if (c == LINE || c == CIRCLE) go.push_back(&i); else if (i["duration"].f() > .01f) return many(); }
+  if (go.empty() || (*m)["instanceTemplate"]["instructionSets"].size() > 1) return many();
   auto world = [&](Vec2 v) { return p.point(v) - p.point({}); }; bool waits = !(*m)["autoStart"].truthy(); const Value& a = *go[0]; Motion q; q.waits = waits; q.seconds = std::clamp(a["duration"].f(3), .1f, 600.f); float off = (*m)["syncOffset"].f(); q.offset = off - std::floor(off);
-  if (a["$class"].str() == CIRCLE) { if (go.size() > 1 || waits) return {2, {}}; q.kind = Motion::Circle; q.to = world(vec(a["pivot"])); note.ok = true; return {1, q}; }
+  if (a["$class"].str() == CIRCLE) { if (go.size() > 1 || waits) return many(); q.kind = Motion::Circle; q.to = world(vec(a["pivot"])); note.ok = true; return {1, q}; }
   Vec2 to = vec(a["movement"]); float angle = a["angle"].f();
-  if (to.length() < .01f && go.size() == 1 && std::fabs(std::fabs(angle) - TURN) < .05f && !waits && (p.point(vec((*f->second)["POS2D"])) - at).length() < .1f) { q.kind = Motion::Spin; note.ok = true; return {1, q}; }
-  if (std::fabs(angle) > .01f || to.length() < .01f) return {2, {}};
+  if (to.length() < .01f && go.size() == 1 && std::fabs(std::fabs(angle) - TURN) < .05f && !waits && (p.point(vec((*f->second)["POS2D"])) - where).length() < .1f) { q.kind = Motion::Spin; note.ok = true; return {1, q}; }
+  if (std::fabs(angle) > .01f || to.length() < .01f) return many();
   q.kind = Motion::Line; q.to = world(to);
   if (go.size() == 1 && waits) { note.ok = true; return {1, q}; }
   if (go.size() == 2 && !waits && (*go[1])["$class"].str() == LINE && (vec((*go[1])["movement"]) + to).length() < .05f * to.length() + .02f && std::fabs((*go[1])["angle"].f()) < .01f) { note.ok = true; return {1, q}; }
-  return {2, {}};
+  return many();
 }
 
 void Importer::object(const Value& a, const Place& p, Scope& s, const Motion* moved) {
@@ -144,7 +166,8 @@ void Importer::object(const Value& a, const Place& p, Scope& s, const Motion* mo
   Tie t = tie(a, p, s, i.pos); if (t.kind == 1) i.motion = t.motion; else if (moved) i.motion = *moved; if (t.kind == 2) report_.still++; if (i.motion.kind) report_.moving++;
   if (!cook_.thing(i).isNull()) differences(i, a); else { report_.unknown++; report_.missing[f]++; return; }
   report_.objects++; if (f.find("exitritual") != std::string::npos) report_.exit = true;
-  int id = level_.add(std::move(i)).id; s.things[a["USERFRIENDLY"].str()].push_back(id); if (t.kind == 1 && t.motion.waits) s.things[a["parentBind"]["parentPath"]["id"].str()].push_back(id);
+  int id = level_.add(std::move(i)).id; s.things[a["USERFRIENDLY"].str()].push_back(id); if (t.kind == 3) knots_.push_back({id, a["parentBind"]["parentPath"]["id"].str(), &s, a["parentBind"]["removeWithParent"].truthy()}); if (t.kind == 1 && t.motion.waits) s.things[a["parentBind"]["parentPath"]["id"].str()].push_back(id);
+  if (t.kind == 1 && t.motion.signals() && t.kids) for (auto& c : (*t.kids)["Children"].items()) wishes_.push_back({id, &c["Path"], &s});
   if (check) starts_.push_back({(*check)["INDEX"].num(), id});
   if (const Value* l = part(a, LINKS)) for (auto& c : (*l)["Children"].items()) wishes_.push_back({id, &c["Path"], &s});
 }
@@ -195,7 +218,8 @@ void Importer::frieze(const Value& f, const Place& p, Scope& s, const Motion* mo
   }
   Tie t = tie(f, p, s, q.at); if (t.kind == 1) i.motion = t.motion; else if (moved) i.motion = *moved; if (t.kind == 2) report_.still++; if (i.motion.kind) report_.moving++;
   if (cook_.thing(i).isNull()) { report_.unknown++; report_.missing[kind]++; return; }
-  differences(i, f); report_.grounds++; int id = level_.add(std::move(i)).id; s.things[f["USERFRIENDLY"].str()].push_back(id); if (t.kind == 1 && t.motion.waits) s.things[f["parentBind"]["parentPath"]["id"].str()].push_back(id);
+  differences(i, f); if (i.ground && !i.closed) { const float was = f["Thickness"].f(), t = was * Item::girth(vec(list.back()["POS"]) - vec(list.front()["POS"]), q.scale); if (std::fabs(t - was) > .01f && t > 0) i.set("/Thickness", std::round(t * 100) / 100); } report_.grounds++; int id = level_.add(std::move(i)).id; s.things[f["USERFRIENDLY"].str()].push_back(id); if (t.kind == 1 && t.motion.waits) s.things[f["parentBind"]["parentPath"]["id"].str()].push_back(id);
+  if (t.kind == 1 && t.motion.signals() && t.kids) for (auto& c : (*t.kids)["Children"].items()) wishes_.push_back({id, &c["Path"], &s});
 }
 
 void ImportJob::look(const std::wstring& game) {

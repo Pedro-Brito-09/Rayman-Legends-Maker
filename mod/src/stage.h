@@ -51,7 +51,10 @@ public:
 
   /** How far a thing that moves by itself, also while editing, is from its own place right now. */
   Vec2 drift(const Item& i) const;
+  /** Whether the picture of a piece of ground covers `w`; see bridge::covers. */
+  int covers(const Item& i, Vec2 w, float reach, bool (*solid)(const std::string&, Vec2)) const;
   std::set<int> hidden; // left out while editing
+  bool reeling = false; // the timeline is moving things along: what would have to be made anew for that stays where it is
   Race race;            // records what is played, and shows ghosts
 
 private:
@@ -82,6 +85,8 @@ private:
   int frames_ = 0;          // since `ready_`
   bool sawLoading_ = false; // the loading screen has been up since `began_`
   bool placed_ = false; // things were put back where they belong since the level opened
+  struct Bent { Item own; std::vector<Vec2> base, now; std::vector<Motion::Spot> on; float sign = 1; void* at = nullptr; }; std::vector<Bent> bent_; void bend(const std::vector<bridge::Object>& all); // ground whose points move while playing. (bends.cpp)
+  std::vector<std::pair<std::string, int>> ties_; void untie(const std::vector<bridge::Object>& all); // what disappears with what
   bool finished_ = false, reached_ = false, there_ = false, sure_ = false, again_ = false; // `again_`: the game restarts the level. `sure_`: the exits say themselves whether somebody went in
   std::vector<std::string> exits_;
   bridge::Haul got_, before_; int teensies_ = 0; // before_: what the game still had from an earlier run when this one began

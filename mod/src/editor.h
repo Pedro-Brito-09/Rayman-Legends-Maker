@@ -24,7 +24,7 @@ public:
   void deviceLost() { ui_.release(); gfx_.release(); pictures_.release(); photos_.release(); dropper_.release(); }
 
 private:
-  enum class Tool { Select, Draw, Place, Link };
+  enum class Tool { Select, Draw, Place, Link, Attach };
   struct Run { std::string name; Replay run; };
   enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, Recap, COUNT };
   enum class Drag { None, Pan, Move, Box, Point, Turn, Size, Path, Chain, Rect, Resize, Orbit, Depth, Whole };
@@ -96,12 +96,21 @@ private:
   Bounds bounds(const Item& i) const; // upright, around that
   bool hits(const Item& i, Vec2 w, float& size) const;
   int pick(Vec2 w, bool next);
+  // What is in the level (placed.cpp).
+  int covers(const Item& i, Vec2 w, float reach) const;
+  int shows(const Item& i, const Box& b, Vec2 w, float reach) const;
+  static constexpr float LOOSE = 1e6f; // and more than this for the empty corners of a box, beside what is drawn
+  static constexpr float VAST = 1e9f; // and more than this for what shows of something very large
+  static constexpr float ROOM = 1e8f; // hits() says more than this for the empty inside of a zone
+  bool faint(const Entry& e) const; float badge(const Item& i) const; int nameAt() const; bool roomy(int id, Vec2 w) const; void veil(const std::vector<int>& ids, bool away); void levelList(float x);
+  mutable std::map<const Entry*, bool> faint_; std::vector<std::pair<Rect, int>> labels_; // labels_: the names that show in the level, and whose
+  static bool finds(const std::string& a, const std::string& b); bool names_ = true, inLevel_ = false, fromList_ = false; int room_ = 0, follow_ = 0; float followFor_ = 0; std::vector<int> listSeen_; std::set<std::string> wide_; // inLevel_: the third tab. room_: selected if this click is no drag. follow_: the list scrolls to this one. wide_: the open parts of the list
   bool reaching() const { return ui_.in.reach && !ui_.typing(); } // X held: locked objects can be clicked too, and come first
   void keys();
-  void mouse();
+  void mouse(), handle();
   void camera();
   void look(Bounds b, float z = 0);
-  void overlay();
+  void overlay(), marks();
   void drawItem(const Item& i, bool selected, bool hovered);
   void arrow(Vec2 a, Vec2 b, uint32_t c, float width);
   void outline(const Item& i, uint32_t c, float width);
@@ -119,7 +128,7 @@ private:
   void whole(bool mirror, float turn, float size);
   void alike(); float placedRow(float x, float y);
   std::vector<Store::Entry> older_; void goLevelPage(); void olderRows(float x, float y, float w); void usedNow(const Entry& e); std::vector<const Entry*> lately() const; void pickUp(); int picture(const Item& i); void flick(int by); static int layer(const Item& i); bool tucked(const Item& i) const; void hiding(); void drawHidden(); void drawGoing(const Item& i, bool sel); // view.cpp
-  int veils_ = 0; std::set<int> veiled_; // hidden while editing: layers, one bit each, and single things
+  int veils_ = 0; std::set<int> veiled_, folded_; // folded: what hangs on these is not listed; hidden while editing: layers, one bit each, and single things
 
   // presets.cpp: groups of things placed with one click
   struct Preset { std::string name, tip; std::wstring file; std::vector<Item> items; };
@@ -155,10 +164,21 @@ private:
   void topBar();
   void palette();
   void inspector();
+  std::vector<Vec2> tips(const Item& i); void unroll(Item& i); void pictureRow(Item& i, const Entry& e, float x, float& y, float w);
   void inspectGround(Item& i, float x, float& y, float w);
   void inspectObject(Item& i, float x, float& y, float w);
-  void inspectMotion(Item& i, float x, float& y, float w);
+  void inspectMotion(Item& i, float x, float& y, float w), inspectSteps(Item& i, float x, float& y, float w), drawSteps(const Item& i, bool sel); int strideAt(const Item& i) const; int stride_ = 0, strideOf_ = 0;
+  /** The timeline of the steps. (timeline.cpp) */
+  struct Reel { enum class Grab { None, Head, Edge, In, Out, Order, Slide }; int of = 0; float at = 0, from = 0, span = 0, x = 0, was = 0; bool going = false, fit = true, moved = false, mine = false, start = true; /* the thing itself is chosen, no step */ Grab grab = Grab::None; } reel_;
+  /** The thing at the end of a step takes the place of the thing itself for a moment. (posing.cpp) */
+  std::optional<Item> stand_; Item posed_; int poseOf_ = 0; Motion poseWas_; /* before the drag */ Drag poseDrag_{}; bool posing_ = true; bool poseIn(); void poseOut(bool keys = false), pickStep(int k); int poseStep() const; float stepEnd(const Item& i, int k) const; static Item standing(const Item& i, const Motion::Pose& p); const Item& atRest(const Item& i) const { return stand_ && stand_->id == i.id ? *stand_ : i; }
+  bool timed() const, previewed(Level& out) const; float timelineHeight() const; void timeline(), playReel(), addStep(Item& i, int kind), copyStep(Item& i), dropStep(Item& i), splitStep(Item& i); // steps.cpp; which step of the movement is open, and of which object
   void inspectLinks(Item& i, float x, float& y, float w);
+  // attach.cpp: things that hang on others
+  struct Stand { Vec2 pos; Motion motion; Vec2 scale; float z = 0, angle = 0; int parent = 0; std::vector<GroundPoint> points; }; std::map<int, Stand> rest_; std::set<int> carried_; // how attached things and their parents were before the change at hand
+  void carry(); void attach(int to); void inspectHold(Item& i, float x, float& y, float w); bool rests(int id) const;
+  /** The selected things with all that is attached to them, in the order of the level. */
+  std::vector<Item> taken() const;
   void inspectSettings(Item& i, float x, float& y, float w);
   // friendly.cpp: rows with a name, a number and a way back to normal
   bool field(Item& i, const char* path, const char* name, const char* tip, float x, float& y, float w, float per, float lo, float hi, const char* format = "%.2f");
@@ -172,7 +192,7 @@ private:
   bool triggered(int id) const;            // something is linked to it
   void inspectBehaviour(Item& i, float x, float& y, float w);
   void inspectKind(Item& i, float x, float& y, float w), turnInto(Item& i, const char* file), settleTrigger(Item& i); // kinds.cpp
-  int pickRow(const char* id, float x, float& y, float w, const std::vector<std::pair<int, const char*>>& rows, int now, const char* tip); std::string opened_;
+  int pickRow(const char* id, float x, float& y, float w, const std::vector<std::pair<int, const char*>>& rows, int now, const char* tip); std::string opened_, songGroup_; int pickSong(const char* id, float x, float& y, float w, int now, const char* none, const char* tip);
   void allSettings(Item& i, float x, float& y, float w);
   void effects(const Item& i);
 
@@ -187,7 +207,7 @@ private:
   void follow(float dt), drawTrail();
   void drawReach(); // reach.cpp: how far players jump from the mouse
   /** For another level: nothing of the last one can be undone or shown. */
-  void forget() { undo_.clear(); redo_.clear(); steps_.clear(); ends_.clear(); dressed_.clear(); rooting_.clear(); veils_ = 0; veiled_.clear(); guest_ = false; }
+  void forget() { undo_.clear(); redo_.clear(); steps_.clear(); ends_.clear(); dressed_.clear(); rooting_.clear(); veils_ = 0; veiled_.clear(); folded_.clear(); guest_ = false; rest_.clear(); }
 
   // chain.cpp: the curve a root grows or a lum chain flies along
   /** `at`, `way`: the path's points and how it leaves them, seen from the thing. `line`: the path in the level. `need`: how long it has to be for the space between the lums. `lums`: none for a root. */
@@ -376,7 +396,7 @@ private:
   bool snap_ = true, grid_ = true, gridList_ = false; int lit_ = 1; /* whose light the mood page shows */ float step_ = 1; // gridList_: the list under the Grid button is open
   void showGrid(bool on); void gridList();
 
-  std::string group_ = "Ground", search_, settingSearch_, newName_; int theme_ = 0; bool advanced_ = false, showSettings_ = false, songs_ = false;
+  std::string group_ = "Ground", search_, settingSearch_, newName_; int theme_ = 0; bool advanced_ = false, showSettings_ = false;
   std::wstring confirmFile_; std::string confirmText_; std::function<void()> confirm_, other_; // other_: what "No" does when that is more than staying; there is a third button then
   std::string message_; bool messageBad_ = false; float messageTime_ = 0, messageAge_ = 0;
   std::string cheer_; double cheerTime_ = 0; float cheerAge_ = 0;

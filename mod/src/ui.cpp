@@ -50,7 +50,7 @@ void Ui::note(const std::string& t, float x, float y, float size, uint32_t c) {
 }
 
 void Ui::begin(const Input& raw, float delta) {
-  s = g.height() / 720; in = raw; in.x /= s; in.y /= s; stirred_ = std::fabs(in.x - mouse_.x) + std::fabs(in.y - mouse_.y) > .2f; mouse_ = {in.x, in.y}; dt = delta; over_ = false; tip_.clear(); time_ += dt; frame_++; age_ = 9; inRow_ = false; if (states_.size() > 900) std::erase_if(states_, [&](auto& x) { return x.second.seen + 2 < frame_; }); blink_ += dt;
+  s = g.height() / 720; in = raw; in.x /= s; in.y /= s; stirred_ = std::fabs(in.x - mouse_.x) + std::fabs(in.y - mouse_.y) > .2f; mouse_ = {in.x, in.y}; dt = delta; over_ = false; tip_.clear(); tipTop_ = 0; time_ += dt; frame_++; age_ = 9; inRow_ = false; if (states_.size() > 900) std::erase_if(states_, [&](auto& x) { return x.second.seen + 2 < frame_; }); blink_ += dt;
   was_.clear(); if (in.pressed) { was_ = focus_; focus_.clear(); }
   if (picker_.seen + 1 < frame_) shut(); blocked_ = covered();
 }
@@ -62,7 +62,7 @@ void Ui::end() {
   std::erase_if(papers_, [](auto& p) { return p.age >= p.life - .01f || p.at.y > 740; });
   if (tip_.empty()) { tipAge_ = 0; return; }
   tipAge_ += dt; float e = outCubic((tipAge_ - .1f) / .16f); if (e <= 0) return;
-  float tw = g.textWidth(tip_, 13) + 20, x = std::min(in.x + 14, w() - tw - 6), y = std::min(in.y + 24, h() - 32) + (1 - e) * 8;
+  float tw = g.textWidth(tip_, 13) + 20, x = std::min(in.x + 14, w() - tw - 6), y = std::min(in.y + 24, h() - 32) + (1 - e) * 8; if (tipTop_ > 0 && in.y > tipTop_ && in.x > 250 && in.x < w() - 268) y = tipTop_ - 30 + (1 - e) * 8;
   g.fill(px({x, y, tw, 26}), fade(0xf0162a48, e)); label(tip_, x + 10, y + 13, 13, fade(WHITE, e));
 }
 void Ui::panel(Rect r, const std::string& title) {

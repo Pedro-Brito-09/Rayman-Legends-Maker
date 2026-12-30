@@ -1,8 +1,10 @@
 // Small symbols for things that cannot be seen until the level is played: in the palette, and where they stand in the level.
 #include "sign.h"
+#include "catalog.h"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 
 namespace {
 // Parts: c x y r = disc, o x y r = ring, l x y x y = line, t x y x y x y = triangle. From -1 to 1, y up. A capital letter uses the second colour.
@@ -57,9 +59,31 @@ constexpr Shape SHAPES[] = {
   {"Shooting red fish", RED, PALE, "c .15 0 .5 t -.25 0 -.9 .45 -.9 -.45 C .35 .15 .13 L .3 -.75 .95 -.75"},
   {"Steam", PALE, GREY, "c -.35 -.4 .3 c .1 -.1 .4 C .35 .4 .3 C -.1 .65 .22"},
   {"Fireworks", RED, SUN, "l 0 .2 0 .95 L 0 -.2 0 -.95 l .2 0 .95 0 L -.2 0 -.95 0 L .15 .15 .65 .65 l -.15 -.15 -.65 -.65 l -.15 .15 -.65 .65 L .15 -.15 .65 -.65"},
+  {"eye", DARK, PALE, "l -.95 0 -.4 .5 l -.4 .5 .4 .5 l .4 .5 .95 0 l .95 0 .4 -.5 l .4 -.5 -.4 -.5 l -.4 -.5 -.95 0 c 0 0 .3"},
+  {"eye shut", DARK, PALE, "l -.95 0 -.4 .5 l -.4 .5 .4 .5 l .4 .5 .95 0 l .95 0 .4 -.5 l .4 -.5 -.4 -.5 l -.4 -.5 -.95 0 l -.8 -.85 .8 .85"},
+  {"locked", DARK, PALE, "t -.65 .1 .65 .1 .65 -.85 t -.65 .1 .65 -.85 -.65 -.85 l -.38 .1 -.38 .6 l -.38 .6 0 .85 l 0 .85 .38 .6 l .38 .6 .38 .1"},
+  {"unlocked", DARK, PALE, "t -.65 .1 .65 .1 .65 -.85 t -.65 .1 .65 -.85 -.65 -.85 l -.38 .35 -.38 .75 l -.38 .75 0 1 l 0 1 .38 .75 l .38 .75 .38 .1"},
 };
+/** The icons of the editor the game was made with, which are among its files: 64 by 64, by column and row. The one next to it is for when it is selected. Names in small letters are tags of the game's things. */
+constexpr const char* ICONS_FILE = "enginedata/editor/icons/tagicons.tga";
+struct Tag { const char* name; int x, y, on = 1; };
+constexpr Tag TAGS[] = {
+  {"frieze", 0, 0}, {"particle", 2, 0}, {"afx", 4, 0}, {"alpha", 6, 0}, {"amb", 8, 0}, {"rfx", 10, 0}, {"mus", 8, 1}, {"back_lgt_frieze", 0, 1}, {"back_lgt_resolver", 2, 1}, {"front_lgt_resolver", 4, 1}, {"backfront_lgt_resolver", 6, 1}, {"fog", 0, 2}, {"3d", 4, 2}, {"clearcolor", 0, 3}, {"dig", 4, 3}, {"trigger_autorayman", 6, 3}, {"trigger_automurphy", 8, 3},
+  {"breakable", 0, 4}, {"checkpoint", 2, 4}, {"enemy", 4, 4}, {"friendly", 6, 4}, {"platform", 0, 5}, {"collectible", 4, 5}, {"trigger", 6, 5}, {"tween", 0, 6}, {"tween_mob", 2, 6}, {"ld_frieze", 4, 6}, {"logic", 6, 6}, {"fluid", 0, 7}, {"todo", 2, 7}, {"tween_editor", 6, 7}, {"actor", 0, 10}, {"relay", 6, 10, -1}, {"light", 0, 11}, {"cameramodifier", 2, 11}, {"film", 4, 11}, {"trajectory", 5, 12},
+};
+/** Drawings of kinds the game has an icon for. */
+constexpr const char* SAME[][2] = {{"Start", "checkpoint"}, {"Checkpoint", "checkpoint"}, {"Trigger, once", "trigger"}, {"Trigger, every time", "trigger"}, {"Trigger, on and off", "trigger"}, {"Trigger on hit", "trigger"}, {"Defeat trigger", "trigger"}, {"Relay", "relay"}, {"Pausing relay", "relay"}, {"Resuming relay", "relay"}, {"Camera zone", "cameramodifier"}, {"Camera shake", "cameramodifier"}, {"Music", "mus"}, {"Sound", "amb"}, {"Mover", "tween"}, {"Effect", "particle"}, {"Unseen", "actor"}};
+const Tag* tagged(const std::string& name) { const char* n = name.c_str(); for (auto& s : SAME) if (name == s[0]) n = s[1]; for (auto& t : TAGS) if (!strcmp(t.name, n)) return &t; return nullptr; }
 }
 
+bool tagSign(const std::string& tag) { for (auto& t : TAGS) if (tag == t.name) return true; return false; }
+bool ownSign(const std::string& name) { if (tagged(name)) return false; for (auto& q : SHAPES) if (name == q.name) return true; return false; }
+std::string guessSign(const std::string& file) {
+  std::string f = file; for (char& c : f) if (c >= 'A' && c <= 'Z') c = char(c + 32); const std::string last = f.substr(f.rfind('/') + 1); auto any = [&](std::initializer_list<const char*> all) { for (auto* s : all) if (last.find(s) != std::string::npos) return true; return false; };
+  if (any({"clearcolor"})) return "clearcolor"; if (any({"cine", "sequence", "_boss_", "pursuit", "_ending", "final_part", "luchadore_round"})) return "film"; if (any({"cam_", "camfollower", "elevatorcam", "camdriver"})) return "cameramodifier"; if (any({"checkpoint"})) return "checkpoint";
+  if (any({"spawner", "launcher"})) return "enemy"; if (any({"node", "_wp", "point", "trajectory", "follower"})) return "trajectory"; if (any({"light", "flicker", "shadow", "mask"})) return "light"; if (any({"fog"})) return "fog"; if (any({"twn_", "rot", "shake", "elevator", "translation", "float", "balancing", "spiky", "ballistic", "pendulum", "bounce", "laser", "fall", "gyro"})) return "tween";
+  if (any({"wind_"})) return "Wind zone"; if (any({"water", "wave"})) return "fluid"; if (any({"digshape"})) return "dig"; if (any({"switch", "activ", "plate", "open", "replace_players"})) return "trigger"; if (any({"music", "rhythmic"})) return "mus"; if (any({"fx", "spark"})) return "particle"; return "actor";
+}
 std::string symbol(const std::string& name, const std::string& file) {
   for (auto& q : SHAPES) if (name == q.name) return name;
   std::string f = file; for (char& c : f) if (c >= 'A' && c <= 'Z') c = char(c + 32); auto has = [&](const char* s) { return f.find(s) != std::string::npos; };
@@ -69,7 +93,8 @@ std::string symbol(const std::string& name, const std::string& file) {
   if (has("/relay")) return "Relay"; if (has("force/wind")) return "Wind zone"; if (has("tween")) return "Mover"; if (last.find("trigger") != std::string::npos) return "Trigger, once"; if (has("/fx/")) return "Effect";
   return "";
 }
-bool sign(Gfx& g, const std::string& name, Vec2 at, float half, float alpha) {
+bool sign(Gfx& g, const std::string& name, Vec2 at, float half, float alpha, bool on) {
+  if (const Tag* t = tagged(name)) if (const Texture& sheet = g.texture(ICONS_FILE); sheet.w > 0) { if (half < 2) return true; const float k = float(sheet.w) / 1024, h = half * 1.1f; g.image(sheet, {at.x - h, at.y - h, 2 * h, 2 * h}, {float(t->x + (on ? t->on : 0)) * 64 * k, float(t->y) * 64 * k, 64 * k, 64 * k}, (uint32_t(alpha * 255) << 24) | 0xffffff); return true; }
   const Shape* s = nullptr; for (auto& q : SHAPES) if (name == q.name) { s = &q; break; }
   if (!s) return false; if (half < 2) return true;
   auto see = [&](uint32_t c) { return (c & 0xffffff) | uint32_t(float(c >> 24) * alpha) << 24; };
@@ -83,4 +108,12 @@ bool sign(Gfx& g, const std::string& name, Vec2 at, float half, float alpha) {
     else { Vec2 q[3] = {pt(0), pt(2), pt(4)}, m = (q[0] + q[1] + q[2]) * (1 / 3.f); if (!pass) for (auto& z : q) { Vec2 d = z - m; float l = d.length(); if (l > 0) z = z + d * (more * 1.8f / l); } g.triangle(q[0], q[1], q[2], c); }
   }
   return true;
+}
+const std::string& Catalog::mark(const Entry& e) {
+  if (auto k = marks_.find(&e); k != marks_.end()) return k->second; std::string& out = marks_[&e]; if (e.kind != Entry::Object) return out = "frieze"; if (ownSign(e.name)) return out = e.name;
+  Bytes b; const std::string file = "cache/itf_cooked/pc/" + e.file + ".ckd"; if (archive_.read(file, b) || always_.read(file, b)) {
+    auto u = [&](size_t at) { return at + 4 <= b.size() ? uint32_t(b[at]) << 24 | uint32_t(b[at + 1]) << 16 | uint32_t(b[at + 2]) << 8 | uint32_t(b[at + 3]) : 0u; }; size_t at = 20;
+    for (uint32_t n = u(8) == 0x1b857bce ? u(16) : 0, k = 0; k < n && k < 16; k++) { const uint32_t size = u(at); if (size > 60 || at + 4 + size > b.size()) break; const std::string tag(reinterpret_cast<const char*>(b.data()) + at + 4, size); if (tagSign(tag)) return out = tag; at += 4 + size; }
+  }
+  out = symbol(e.name, e.file); return out = out.empty() ? guessSign(e.file) : out;
 }
