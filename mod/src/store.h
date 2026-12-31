@@ -6,13 +6,14 @@
 
 class Store {
 public:
-  struct Entry { std::wstring file; std::string name; uint64_t time; };
+  struct Entry { std::wstring file; std::string name; uint64_t time; std::string hub, under, online; }; // the last three: see Level
   explicit Store(const std::wstring& gameFolder);
   /** Newest first. */
   std::vector<Entry> list(bool presets = false) const;
   bool open(const std::wstring& file, Level& out, std::string& error) const;
   /** Writes a new file first and then swaps it in, so a crash cannot damage a level. Fills in `file` for a new level. */
-  bool save(const Level& l, std::wstring& file, bool preset = false) const;
+  /** `aside`: keep what was there before as an older version. */
+  bool save(const Level& l, std::wstring& file, bool preset = false, bool aside = true) const;
   /** What a level was before it was saved over, newest first. Kept in LevelEditor\older, a few for each level. */
   std::vector<Entry> older(const std::wstring& file) const;
   void autosave(const Level& l) const;

@@ -7,10 +7,10 @@ struct Buffer : IUnknown { virtual void* WINAPI data() = 0; virtual DWORD WINAPI
 using Save = HRESULT(WINAPI*)(Buffer**, int, IDirect3DSurface9*, const PALETTEENTRY*, const RECT*);
 }
 
-std::string takePhoto(IDirect3DDevice9* dev) {
+std::string takePhoto(IDirect3DDevice9* dev, const RECT* part) {
   HMODULE m = GetModuleHandleA("d3dx9_43.dll"); auto save = m ? reinterpret_cast<Save>(reinterpret_cast<void*>(GetProcAddress(m, "D3DXSaveSurfaceToFileInMemory"))) : nullptr;
   IDirect3DSurface9 *back = nullptr, *big = nullptr, *small = nullptr, *read = nullptr; std::string out; if (!save || FAILED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return out;
-  D3DSURFACE_DESC d; back->GetDesc(&d); LONG w = LONG(std::min(d.Width, d.Height * 16 / 9)), h = LONG(std::min(d.Height, d.Width * 9 / 16)), x = (LONG(d.Width) - w) / 2, y = (LONG(d.Height) - h) / 2; RECT from{x, y, x + w, y + h};
+  D3DSURFACE_DESC d; back->GetDesc(&d); LONG w = LONG(std::min(d.Width, d.Height * 16 / 9)), h = LONG(std::min(d.Height, d.Width * 9 / 16)), x = (LONG(d.Width) - w) / 2, y = (LONG(d.Height) - h) / 2; RECT from{x, y, x + w, y + h}; if (part) from = *part;
   // In two steps, so that fine detail does not break up.
   if (SUCCEEDED(dev->CreateRenderTarget(W * 2, H * 2, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &big, nullptr)) && SUCCEEDED(dev->CreateRenderTarget(W, H, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &small, nullptr))
       && SUCCEEDED(dev->CreateOffscreenPlainSurface(W, H, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &read, nullptr)) && SUCCEEDED(dev->StretchRect(back, &from, big, nullptr, D3DTEXF_LINEAR))

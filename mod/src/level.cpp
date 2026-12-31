@@ -42,7 +42,7 @@ std::string Level::save() const {
     if (i.z != 0) v.at("z") = i.z;
     if (!i.settings.empty()) { std::vector<Value::Member> m; for (auto& [k, x] : i.settings) m.emplace_back(k, x); v.at("set") = Value::object(std::move(m)); }
     if (!i.links.empty()) { std::vector<Value> l(i.links.begin(), i.links.end()); v.at("links") = Value::array(std::move(l)); }
-    if (i.motion.kind) v.at("moves") = Value::object({{"kind", i.motion.kind}, {"to", pair(i.motion.to)}, {"seconds", i.motion.seconds}, {"offset", i.motion.offset}, {"waits", i.motion.waits}});
+    if (i.motion.kind) v.at("moves") = Value::object({{"kind", i.motion.kind}, {"to", pair(i.motion.to)}, {"seconds", i.motion.seconds}, {"offset", i.motion.offset}, {"waits", i.motion.waits}}); if (i.motion.kind && i.motion.whole) v.at("moves").at("whole") = true;
     if (i.motion.kind == Motion::Steps) { std::vector<Value> all; for (auto& s : i.motion.steps) all.push_back(Value::array({s.kind, s.to.x, s.to.y, s.seconds, s.turn, s.size, s.in, s.out})), shapeOut(s, i, all.back()); v.at("moves").at("steps") = Value::array(std::move(all)); v.at("moves").at("after") = i.motion.after; }
     if (i.group) v.at("group") = i.group;
     if (i.parent) v.at("parent") = i.parent; if (i.parent && i.leaves) v.at("leaves") = true;
@@ -54,7 +54,7 @@ std::string Level::save() const {
   auto lamp = [&](const char* k, uint32_t c, uint32_t plain) { if (c != plain) look.at(k) = c & 0xffffff; }; lamp("midLight", m.midLight, Mood::PLAIN); lamp("midBack", m.midBack, Mood::NONE); lamp("foreLight", m.foreLight, Mood::PLAIN); lamp("foreBack", m.foreBack, Mood::NONE);
   // The goals lie with the look: the server keeps whatever is in there, and older versions of the mod skip it.
   if (goals.cups()) look.at("bronze") = goals.bronze, look.at("silver") = goals.silver, look.at("gold") = goals.gold;
-  if (goals.teensies != 10) look.at("teensies") = goals.teensies; if (!goals.murphy) look.at("noMurphy") = 1; if (goals.critters) look.at("critters") = 1; if (remix) look.at("remix") = 1; if (!recap.empty()) look.at("recap") = recap;
+  if (goals.teensies != 10) look.at("teensies") = goals.teensies; if (!goals.murphy) look.at("noMurphy") = 1; if (goals.critters) look.at("critters") = 1; if (remix) look.at("remix") = 1; if (!recap.empty()) look.at("recap") = recap; if (!hub.empty()) look.at("hub") = hub; if (!under.empty()) look.at("under") = under;
   Value v = Value::object({{"format", 1}, {"game", "Rayman Legends"}, {"name", name}, {"author", author}, {"about", about}, {"hard", hard}, {"online", online}, {"music", music}, {"cleared", cleared}, {"time", time},
     {"mood", std::move(look)},
     {"items", std::move(list)}});
@@ -62,8 +62,13 @@ std::string Level::save() const {
   return v.dump(true);
 }
 
+Vec2 Level::pivot(const Item& i) const {
+  const auto all = crew(i); if (all.size() < 2) return i.centre(); Vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f}; auto take = [&](Vec2 p) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y)}; };
+  for (int id : all) if (const Item* o = find(id)) { if (o->points.empty()) take(o->pos); for (auto& p : o->points) take(p.at); } return (lo + hi) * .5f;
+}
+
 std::string Level::fingerprint() const {
-  Level l; l.items = items; l.goals.murphy = goals.murphy; l.goals.critters = goals.critters; for (auto& i : l.items) { i.name.clear(); i.group = 0; i.locked = false; }
+  Level l; l.items = items; l.goals.murphy = goals.murphy; l.goals.critters = goals.critters; for (auto& i : l.items) { i.name.clear(); if (!leader(i.group)) i.group = 0; i.locked = false; }
   uint64_t h = 14695981039346656037ull; for (char c : l.save()) h = (h ^ uint8_t(c)) * 1099511628211ull;
   char t[20]; snprintf(t, 20, "%016llx", static_cast<unsigned long long>(h)); return t;
 }
@@ -80,7 +85,7 @@ bool Level::load(const std::string& source, std::string& error) {
     d.sky = colour(m["sky"], d.sky); d.light = colour(m["light"], d.light); d.back = colour(m["back"], d.back); d.midLight = colour(m["midLight"], d.midLight); d.midBack = colour(m["midBack"], d.midBack); d.foreLight = colour(m["foreLight"], d.foreLight); d.foreBack = colour(m["foreBack"], d.foreBack);
     d.glow = number(m["glow"], 0, 0, 5); d.saturation = number(m["saturation"], 1, 0, 5); d.contrast = number(m["contrast"], 0, -5, 5); d.brightness = number(m["brightness"], 0, -5, 5); d.blur = number(m["blur"], 0, 0, 20);
     d.oldTv = m["oldTv"].truthy(); d.noise = m["noise"].truthy(); d.fisheye = m["fisheye"].truthy(); d.negative = m["negative"].truthy(); d.mosaic = m["mosaic"].truthy();
-    Goals& g = l.goals; g.bronze = int(number(m["bronze"], 150, 1, 99999)); g.silver = int(number(m["silver"], 300, 1, 99999)); g.gold = int(number(m["gold"], 600, 1, 99999)); g.teensies = int(number(m["teensies"], 10, 0, 999)); g.murphy = !m["noMurphy"].truthy(); g.critters = m["critters"].truthy(); g.tidy(); l.remix = m["remix"].truthy(); l.recap = text(m["recap"], 20);
+    Goals& g = l.goals; g.bronze = int(number(m["bronze"], 150, 1, 99999)); g.silver = int(number(m["silver"], 300, 1, 99999)); g.gold = int(number(m["gold"], 600, 1, 99999)); g.teensies = int(number(m["teensies"], 10, 0, 999)); g.murphy = !m["noMurphy"].truthy(); g.critters = m["critters"].truthy(); g.tidy(); l.remix = m["remix"].truthy(); l.recap = text(m["recap"], 20); l.hub = text(m["hub"], 8); if (l.hub.size() != 8) l.hub.clear(); l.under = text(m["under"], 8); if (l.under.size() != 8 || !l.hub.empty()) l.under.clear();
     if (v["items"].items().size() > 5000) throw Bad{"it has more than 5,000 objects in it"};
     for (auto& x : v["items"].items()) {
       Item i; i.id = x["id"].i(); i.ref = text(x["ref"], 300); i.name = text(x["name"], 60);
@@ -96,10 +101,10 @@ bool Level::load(const std::string& source, std::string& error) {
       for (auto& [k, s] : x["set"].members()) if (i.settings.size() < 200 && !s.isObject() && !s.isArray()) i.settings.emplace_back(k.substr(0, 200), s);
       for (auto& k : x["links"].items()) if (i.links.size() < 200) i.links.push_back(k.i());
       const Value& q = x["moves"]; if (q.isObject()) {
-        i.motion.kind = std::clamp(q["kind"].i(), 0, 4); i.motion.to = vec(q["to"], {8, 0}); i.motion.seconds = number(q["seconds"], 3, .1f, 600); i.motion.offset = number(q["offset"], 0, 0, 1); i.motion.waits = q["waits"].truthy();
+        i.motion.kind = std::clamp(q["kind"].i(), 0, 4); i.motion.to = vec(q["to"], {8, 0}); i.motion.seconds = number(q["seconds"], 3, .1f, 600); i.motion.offset = number(q["offset"], 0, 0, 1); i.motion.waits = q["waits"].truthy(); i.motion.whole = q["whole"].truthy(); if (i.motion.whole) for (auto& s : i.motion.steps) s.shape.clear();
         if (i.motion.kind == Motion::Steps) {
           i.motion.after = std::clamp(q["after"].i(), 0, 2);
-          for (auto& s : q["steps"].items()) if (i.motion.steps.size() < Motion::MOST) i.motion.steps.push_back({std::clamp(s[0].i(), 0, 4), {number(s[1], 0), number(s[2], 0)}, number(s[3], 2, 0, 600), number(s[4], 0), number(s[5], 1, .01f, 100), number(s[6], 0, 0, 1), number(s[7], 0, 0, 1), {}}), shapeIn(s, i, i.motion.steps.back());
+          for (auto& s : q["steps"].items()) if (i.motion.steps.size() < Motion::MOST) i.motion.steps.push_back({std::clamp(s[0].i(), 0, 6), {number(s[1], 0), number(s[2], 0)}, number(s[3], 2, 0, 600), number(s[4], 0), number(s[5], 1, .01f, 100), number(s[6], 0, 0, 1), number(s[7], 0, 0, 1), {}}), shapeIn(s, i, i.motion.steps.back());
           if (i.motion.steps.empty()) i.motion = {};
         }
       }

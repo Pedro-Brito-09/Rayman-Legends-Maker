@@ -1,6 +1,6 @@
 // Test builds obey LevelEditor/test.txt: one command per line, run once, then the file is removed.
 #ifdef EDITOR_TEST
-bool testPlays = false, testKeys[256] = {};
+int testPad = -1; bool testPlays = false, testKeys[256] = {};
 #include <mmdeviceapi.h>
 #include <audiopolicy.h>
 #include <cstdio>
@@ -32,6 +32,12 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     if (FILE* f = _wfopen(file.c_str(), L"rb")) { std::string all; char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f))) all.append(b, n); fclose(f); DeleteFileW(file.c_str()); std::istringstream lines(all); std::string line; while (std::getline(lines, line)) { if (!line.empty() && line.back() == '\r') line.pop_back(); queue.push_back(line); } }
   }
   if (benchFrame(dev) || measureFrame(dev) || monkeyFrame()) return;
+  static bool going; static float goal; static DWORD late;
+  if (going) { // walks the first player to an x
+    auto p = bridge::joined(); const float d = p.empty() ? 0 : goal - p[0].x; for (bool& k : testKeys) k = false;
+    if (p.empty() || std::fabs(d) < .4f || now > late) { going = false; until = now + 700; logf("walked to %.2f", p.empty() ? 0 : p[0].x); } else { testKeys[d > 0 ? 0x44 : 0x41] = true; testKeys[0x10] = std::fabs(d) > 9; }
+    return;
+  }
   if (hold > 0) { hold--; return; }
   while (!queue.empty() && now >= until) {
     std::istringstream w(queue.front()); std::string c; w >> c; if (c != "info" && c != "ready" && c != "end" && c != "walk") logf("> %s", queue.front().c_str()); queue.pop_front();
@@ -96,6 +102,7 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
       for (auto& i : level_.items) if (const Item* p = i.parent ? level_.find(i.parent) : nullptr) { auto a = spot(i), b = spot(*p); if (!a || !b) { logf("  %d %s on %s: %s gone", i.id, i.name.c_str(), p->name.c_str(), a ? "parent" : b ? "child" : "both"); continue; } const Vec2 was = i.centre() - p->centre(), is = *a - *b; logf("  %d %s on %s: parent %.2f %.2f child %.2f %.2f apart %.2f was %.2f turned %.0f", i.id, i.name.c_str(), p->name.c_str(), double(b->x), double(b->y), double(a->x), double(a->y), double(is.length()), double(was.length()), double(std::remainder(std::atan2(is.y, is.x) - std::atan2(was.y, was.x), 6.2831853f) * 57.29578f)); } }
     else if (c == "poses") { const float t = float(bridge::runClock()); for (auto& i : level_.items) if (i.motion.kind == Motion::Steps) { const auto p = i.motion.pose(t); bool any = false; for (auto& o : bridge::objects()) for (const char* e : {"", "g", "m"}) if (o.name == Cook::liveName(i.id) + e) { any = true; const Vec2 k = o.scale; logf("pose %.2f %d%s %s: at %.2f %.2f want %.2f %.2f | turn %.1f want %.1f | size %.2f %.2f want %.2f", double(t), i.id, e, i.name.c_str(), double(o.pos.x - i.centre().x), double(o.pos.y - i.centre().y), double(p.at.x), double(p.at.y), double((o.angle - (*e ? 0 : i.angle)) * 57.29578f), double(p.turn), double(k.x), double(k.y), double(p.size)); } if (!any) logf("pose %d is not there", i.id); } }
     else if (c == "bent") { std::string t; char b[120]; for (auto& g : bridge::grounds()) for (auto& o : bridge::objects()) if (o.at == g.at) for (auto& i : level_.items) if (i.motion.shapes() && o.name == Cook::liveName(i.id)) { Vec2 lo = g.points[0], hi = lo; for (Vec2 p : g.points) lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)}, hi = {std::max(hi.x, p.x), std::max(hi.y, p.y)}; const auto want = i.motion.pose(float(bridge::runClock())).shape; float top = -1e9f; for (size_t k = 0; k < i.points.size(); k++) top = std::max(top, i.points[k].at.y + (k < want.size() ? want[k].y : 0)); snprintf(b, sizeof b, " %d: %.2f wide %.2f high top %.2f", i.id, double(hi.x - lo.x), double(hi.y - lo.y), double(top)); t += b; } std::string who; for (auto& o : bridge::objects()) if (o.name == "rayman") { snprintf(b, sizeof b, "rayman %.2f %.2f", double(o.pos.x), double(o.pos.y)); who = b; } logf("bent %.2f %s |%s", bridge::runClock(), who.c_str(), t.c_str()); }
+    else if (c == "depths") { for (auto& i : level_.items) for (auto& o : bridge::objects()) if (o.name == Cook::liveName(i.id) || o.name == Cook::liveName(i.id) + "g") logf("depth %s %s want %.3f is %.3f%s", o.name.c_str(), i.name.c_str(), double(i.z), double(o.z), std::fabs(o.z - i.z) < .01f ? "" : " WRONG"); }
     else if (c == "movers") { std::string s; char t[60]; for (auto& i : level_.items) if (i.motion.kind) for (auto& o : bridge::objects()) if (o.name == Cook::liveName(i.id) + "m") { snprintf(t, 60, " %d:%.2f,%.2f", i.id, double(o.pos.x - i.centre().x), double(o.pos.y - i.centre().y)); s += t; } for (auto& i : level_.items) if (!i.ground && !i.motion.kind) for (auto& o : bridge::objects()) if (o.name == Cook::liveName(i.id)) { snprintf(t, 60, " | %d:%.2f,%.2f,%.2f", i.id, double(o.pos.x - i.pos.x), double(o.pos.y - i.pos.y), double(o.angle)); s += t; } logf("movers %.3f clock %.3f%s", double(stage_->playTime()), bridge::runClock(), s.c_str()); }
     else if (c == "runat") { w >> x; bridge::runClock(double(x), true); }
     else if (c == "nodes") bridge::nodes();
@@ -159,6 +166,17 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "info") logf("state %d open %d page %d tool %d items %u undo %u cam %g %g %g level %s message '%s'", int(stage_ ? stage_->state() : 0), open_, int(page_), int(tool_), unsigned(level_.items.size()), unsigned(undo_.size()), cam_.x, cam_.y, cam_.z, bridge::level().c_str(), message_.c_str());
     else if (c == "list") { std::string f; w >> f; for (auto& o : bridge::objects()) if (f.empty() || o.name.find(f) != std::string::npos) logf("object %d '%s' at %.2f %.2f z %.2f angle %.2f scale %.2f %.2f flip %d box %.1f %.1f %.1f %.1f", int(o.kind), o.name.c_str(), o.pos.x, o.pos.y, o.z, o.angle, o.scale.x, o.scale.y, o.flip, o.lo.x, o.lo.y, o.hi.x, o.hi.y); }
     else if (c == "cast") bridge::logCast();
+    else if (c == "hang") { std::string id, file, name; w >> id >> file >> std::ws; std::getline(w, name); std::string b; store_.read(folder_ + L"\\LevelEditor\\" + std::wstring(file.begin(), file.end()), b); hangUp(Value::object({{"id", id}, {"name", name}, {"author", "Tester"}, {"pic", file}}), b); }
+    else if (c == "walkto") { w >> goal; going = testPlays = true; late = now + 25000; return; }
+    else if (c == "pad") { std::string k; w >> k; testPad = k.empty() ? -1 : std::stoi(k, nullptr, 16); }
+    else if (c == "free") { testPlays = faking_ = false; testPad = -1; } // gives the keyboard and the mouse back
+    else if (c == "forms") bridge::tellForms();
+    else if (c == "form") { int n; w >> n; bridge::tryForm(n); }
+    else if (c == "me") { auto p = bridge::joined(); logf("player at %.2f, camera at %.2f", p.empty() ? 0 : p[0].x, bridge::camera().x); }
+    else if (c == "goto") { std::string id; w >> id; gallery_.comeBackTo(id); }
+    else if (c == "unhang") { std::string id; w >> id; takeDown(id); }
+    else if (c == "warp") { w >> x >> y; bridge::park({x, y}); }
+    else if (c == "wide") { std::string f; w >> f; for (auto& o : bridge::everything()) if (f.empty() || o.name.find(f) != std::string::npos) { std::string in; for (auto& p : bridge::everything()) if (p.at == o.piece) in = p.name; logf("wide %d '%s' in '%s' at %.2f %.2f z %.2f angle %.2f flip %d on %d box %.1f %.1f %.1f %.1f", int(o.kind), o.name.c_str(), in.c_str(), o.pos.x, o.pos.y, o.z, o.angle, o.flip, o.on, o.lo.x, o.lo.y, o.hi.x, o.hi.y); } }
     else if (c == "load") { std::string p; w >> p; bridge::loadLevel(p); }
     else logf("unknown command");
   }

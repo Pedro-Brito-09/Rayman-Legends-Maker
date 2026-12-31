@@ -37,6 +37,8 @@ public:
   explicit Gfx(GameFiles& files) : files_(files) {}
   /** Saves the game's drawing state. Every other call must sit between begin and end. */
   bool begin(IDirect3DDevice9* dev);
+  /** The device to load textures with, also before anything was drawn. */
+  void on(IDirect3DDevice9* dev) { if (dev != dev_) { release(); dev_ = dev; } }
   void end();
   /** Drops everything on the graphics card. Call before the device resets. */
   void release();
@@ -47,6 +49,8 @@ public:
   bool solid(const std::string& path, Vec2 uv);
   /** A picture file in memory, such as PNG. The caller releases it. */
   Texture decode(const Bytes& file);
+  /** What is in such a file. */
+  bool pixels(const Bytes& file, class Canvas& out);
   /** The same with `background` made see-through. */
   Texture decodeCut(const Bytes& file, uint32_t background, std::vector<uint8_t>* solid = nullptr);
   void image(const Texture& t, Rect dst, Rect src, uint32_t color = WHITE, float angle = 0, bool flipX = false);

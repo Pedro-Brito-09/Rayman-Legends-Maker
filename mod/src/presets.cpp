@@ -47,8 +47,8 @@ void Editor::numberStamp() { if (stamp_.empty()) return; int d = level_.nextId -
 void Editor::placeStamp() {
   numberStamp(); int top = 0; for (auto& i : level_.items) top = std::max(top, i.group); // one group, so that it moves as one
   std::vector<int> made; for (Item i : stamp_) { i.group = stamp_.size() > 1 ? top + 1 : 0; made.push_back(level_.add(std::move(i)).id); } numberTeensies(made);
-  for (int id : made) if (Item* i = level_.find(id)) settle(*i);
-  numberStamp(); ui_.ring(ui_.in.x, ui_.in.y, GOLD, 70); ui_.noise(Sound::Place, .9f); if (stamp_.size() > 1) say("Placed as one group. Ctrl+Shift+G takes it apart");
+  const bool some = noTeensies(made); for (int id : made) if (Item* i = level_.find(id)) settle(*i);
+  numberStamp(); ui_.ring(ui_.in.x, ui_.in.y, GOLD, 70); ui_.noise(Sound::Place, .9f); if (stamp_.size() > 1 && !some) say("Placed as one group. Ctrl+Shift+G takes it apart");
 }
 
 /** The list on the left. Returns its height. */

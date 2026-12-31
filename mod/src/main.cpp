@@ -15,7 +15,7 @@
 #include "version.h"
 
 #ifdef EDITOR_TEST
-extern bool testPlays; extern bool testKeys[256]; // in tests the game hears these keys, not the keyboard
+extern int testPad; extern bool testPlays; extern bool testKeys[256]; // in tests the game hears these keys, not the keyboard
 #endif
 namespace {
 std::wstring folder;     // the game's folder
@@ -55,8 +55,8 @@ LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     auto mouse = [&] { pending.x = float(short(LOWORD(l))); pending.y = float(short(HIWORD(l))); };
     switch (m) {
       case WM_KEYDOWN: case WM_SYSKEYDOWN:
-        if (open || w == VK_F2) pending.keys.push_back(int(w));
-        eat = w == VK_F2 || (open && editor->wantsKeys()); break;
+        pending.board = true; if (open || w == VK_F2 || (w == Editor::SUITCASE && !(l & (1 << 30)) && editor->takesSuitcase())) pending.keys.push_back(int(w));
+        eat = w == VK_F2 || (w == Editor::SUITCASE && editor->takesSuitcase()) || (open && editor->wantsKeys()); break;
       case WM_CHAR: if (open) { if (w >= 32 && w < 127) pending.typed += char(w); eat = editor->wantsKeys(); } break;
       case WM_MOUSEMOVE: mouse(); break;
       case WM_LBUTTONDBLCLK: case WM_LBUTTONDOWN: mouse(); pending.dbl |= twice(m == WM_LBUTTONDBLCLK); pending.down = pending.pressed = true; if (open) SetCapture(h); eat = open; break;
@@ -79,7 +79,7 @@ void drawFrame(IDirect3DDevice9* dev) {
   if (!editor || dev != device) return;
   if (leftEarly && bridge::started()) { leftEarly = false; CallWindowProcW(windowProc, window, WM_ACTIVATEAPP, FALSE, 0); }
   Input in;
-  { std::lock_guard<std::recursive_mutex> hold(inputLock); in = pending; pending.keys.clear(); pending.typed.clear(); pending.wheel = 0; pending.pressed = pending.released = pending.rpressed = pending.mpressed = pending.dbl = false; }
+  { std::lock_guard<std::recursive_mutex> hold(inputLock); in = pending; pending.keys.clear(); pending.board = false; pending.typed.clear(); pending.wheel = 0; pending.pressed = pending.released = pending.rpressed = pending.mpressed = pending.dbl = false; }
   for (auto& p : padButtons) in.pad |= p;
   RECT r{}; GetClientRect(window, &r);
   editor->frame(dev, in, float(r.right), float(r.bottom));
@@ -187,20 +187,26 @@ HRESULT WINAPI onCreateInput(IDirectInput8W* o, REFGUID id, IDirectInputDevice8W
 
 // It asks Windows for keys and XInput for gamepads.
 bool editing() { return editor && editor->open(); }
-bool deaf(int k) { return editor && (editor->open() || (k != VK_ESCAPE && editor->holding())); }
+bool deaf(int k) { return editor && (editor->open() || (k == Editor::SUITCASE && editor->takesSuitcase()) || (k != VK_ESCAPE && editor->holding())); }
 SHORT(WINAPI* realKey)(int); SHORT(WINAPI* realAsyncKey)(int); DWORD(WINAPI* realPad)(DWORD, void*);
 SHORT WINAPI onKey(int k) {
+  if (k == VK_RETURN && editor && editor->pressing()) return SHORT(0xff80);
 #ifdef EDITOR_TEST
   if (testPlays) return SHORT(testKeys[k & 255] && !(editor && editor->holding() && k != VK_ESCAPE) ? 0xff80 : 0);
 #endif
   return deaf(k) ? SHORT(0) : realKey(k); }
 SHORT WINAPI onAsyncKey(int k) {
+  if (k == VK_RETURN && editor && editor->pressing()) return SHORT(0xff80);
 #ifdef EDITOR_TEST
   if (testPlays) return SHORT(testKeys[k & 255] && !(editor && editor->holding() && k != VK_ESCAPE) ? 0xff80 : 0);
 #endif
   return deaf(k) ? SHORT(0) : realAsyncKey(k); }
 DWORD WINAPI onPad(DWORD index, void* state) { DWORD r = realPad(index, state);
-if (index < 4) padButtons[index] = !r && state ? reinterpret_cast<uint16_t*>(state)[2] : uint16_t(0); if (!r && state && editor && (editor->open() || editor->holding())) { const uint16_t start = editing() ? 0 : padButtons[index & 3] & 0x10; memset(static_cast<char*>(state) + 4, 0, 12); memcpy(static_cast<char*>(state) + 4, &start, 2); } return r; } // after the packet number come the buttons and sticks
+#ifdef EDITOR_TEST
+  static const bool from = [] { if (GetFileAttributesW((folder + L"\\LevelEditor\\testpad").c_str()) != INVALID_FILE_ATTRIBUTES) testPad = 0; logf("the game asks for gamepads"); return true; }(); (void)from;
+  if (testPad >= 0 && index == 0 && state) { static DWORD packet; memset(state, 0, 16); *static_cast<DWORD*>(state) = ++packet; static_cast<uint16_t*>(state)[2] = uint16_t(testPad); r = 0; }
+#endif
+if (index < 4) padButtons[index] = !r && state ? reinterpret_cast<uint16_t*>(state)[2] : uint16_t(0); if (!r && state && index < 4 && editor && editor->takesSuitcase()) static_cast<uint16_t*>(state)[2] &= uint16_t(~Editor::SUITCASE_PAD); if (!r && state && editor && (editor->open() || editor->holding())) { const uint16_t start = editing() ? 0 : padButtons[index & 3] & 0x10; memset(static_cast<char*>(state) + 4, 0, 12); memcpy(static_cast<char*>(state) + 4, &start, 2); } return r; } // after the packet number come the buttons and sticks
 
 /** Points one imported function of the exe at ours. `name` may be an ordinal. */
 void* hookImport(const char* dll, const char* name, void* ours) {

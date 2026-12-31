@@ -128,7 +128,7 @@ void Editor::fetchTimes(const std::string& id, int tell) {
     if (!places.empty()) say(message_ + places);
   });
 }
-void Editor::openDetails(const Value& l) { if (page_ != Page::Details) follow(); detail_ = l; tools_ = false; version_ = NEWEST_VERSION; page_ = Page::Details; fetchTimes(l["id"].str().substr(0, 40)); }
+void Editor::openDetails(const Value& l) { if (page_ != Page::Details) follow(); detail_ = l; tools_ = false; version_ = NEWEST_VERSION; page_ = Page::Details; if (l["hub"].truthy()) return; fetchTimes(l["id"].str().substr(0, 40)); }
 int Editor::newestVersion() const { int n = detail_["rev"].i(); for (auto* list : {"times", "all", "lums"}) for (auto& t : times_[list].items()) n = std::max(n, t["rev"].i()); return n; }
 int Editor::pickVersion(float x, float y) {
   const int newest = newestVersion(); std::vector<int> all{newest}; for (auto* list : {"times", "all", "lums"}) for (auto& t : times_[list].items()) all.push_back(t["rev"].i()); // those with times on them, and the newest

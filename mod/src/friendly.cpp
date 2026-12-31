@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <set>
 #include "cook.h"
 #include "editor.h"
 #include "friendly.h"
@@ -13,13 +14,21 @@ bool contains(const std::string& a, const std::string& b) { return std::search(a
 bool listed(const char* list, const std::string& name) { return ("|" + std::string(list) + "|").find("|" + name + "|") != std::string::npos; }
 /** "lookAtOffset" -> "Look at offset". */
 std::string words(const std::string& k) { std::string o; for (size_t i = 0; i < k.size(); i++) { char c = k[i]; if (c == '_') { o += ' '; continue; } if (i && isupper(uint8_t(c)) && !isupper(uint8_t(k[i - 1]))) o += ' '; o += i ? char(tolower(uint8_t(c))) : char(toupper(uint8_t(c))); } return o; }
+/** Whether a number of the game with this name is an angle. The game keeps those in radians, but for a few that are far too big for it. */
+bool isAngle(const std::string& path, float normal) {
+  std::string k = path.substr(path.rfind('/') + 1); if (!k.empty() && isdigit(uint8_t(k[0]))) { const size_t end = path.rfind('/'), from = path.rfind('/', end - 1) + 1; k = path.substr(from, end - from); }
+  if (std::fabs(normal) > ROUND * 1.01f) return false; if (contains(path, "gyroData/")) return k == "speed" || k == "accel" || k == "decel"; if (!contains(k, "angle")) return false;
+  for (const char* on : {"use", "apply", "can", "reset", "lock", "limitAngle", "constraintLimit", "change", "waitSpecificAngle", "always", "updates", "minMax"}) if (k.rfind(on, 0) == 0 && k != "waitSpecificAngleRange") return false; // switches
+  for (const char* no : {"multiplier", "smooth", "cosAngle", "sinAngle", "coeff", "reduction", "angleStiff", "angleDamp", "correction", "frequency", "weightTo", "angleUsed", "angleSpeed"}) if (contains(k, no)) return false;
+  return k != "kAngle" && k != "dAngle" && k != "forceAngle";
+}
 struct Raw { std::string path, group, name; const Value* v; };
 /** Every number and switch in `v`, with the names it is found under. */
-void flatten(const Value& v, const std::string& path, const std::string& group, const std::string& name, std::vector<Raw>& out, int depth = 0) {
+void flatten(const Value& v, const std::string& path, const std::string& group, const std::string& name, std::vector<Raw>& out, int depth = 0, size_t room = 400) {
   if (v.isNumber() || v.type() == Value::Bool) { if (std::fabs(v.num()) < 1e9) out.push_back({path, group, name, &v}); return; }
-  if (depth > 6 || out.size() > 400) return;
-  size_t n = 0; if (v.isArray()) for (auto& x : v.items()) { n++; if (x.isNumber()) flatten(x, path + "/" + std::to_string(n - 1), group, name + " " + std::to_string(n), out, depth + 1); else flatten(x, path + "/" + std::to_string(n - 1), group + ", " + name + " " + std::to_string(n), "", out, depth + 1); }
-  for (auto& [k, x] : v.members()) if (k != "$class" && k != "Children") flatten(x, path + "/" + k, name.empty() ? group : group + ", " + name, words(k), out, depth + 1);
+  if (depth > 6 || out.size() > room) return;
+  size_t n = 0; if (v.isArray()) for (auto& x : v.items()) { n++; if (x.isNumber()) flatten(x, path + "/" + std::to_string(n - 1), group, name + " " + std::to_string(n), out, depth + 1, room); else flatten(x, path + "/" + std::to_string(n - 1), group + ", " + name + " " + std::to_string(n), "", out, depth + 1, room); }
+  for (auto& [k, x] : v.members()) if (k[0] != '$' && k != "Children") flatten(x, path + "/" + k, name.empty() ? group : group + ", " + name, words(k), out, depth + 1, room);
 }
 float shown(const Friendly& f, float v) { return f.show == Friendly::Turned ? (v ? -v : 0) : f.show == Friendly::Beat ? (v ? ROUND / std::fabs(v) : 0) : f.show == Friendly::Degrees ? v * 360 / ROUND : f.show == Friendly::Percent ? v * 100 : f.show == Friendly::Half ? v * 2 : v; }
 float stored(const Friendly& f, float v) { if (f.none && f.off < 0 && v < 1) return f.off; return f.show == Friendly::Whole ? std::round(v) : f.show == Friendly::Turned ? (v ? -v : 0) : f.show == Friendly::Beat ? ROUND / std::max(v, .01f) : f.show == Friendly::Degrees ? v * ROUND / 360 : f.show == Friendly::Percent ? v / 100 : f.show == Friendly::Half ? v / 2 : v; }
@@ -27,15 +36,16 @@ float stored(const Friendly& f, float v) { if (f.none && f.off < 0 && v < 1) ret
 
 std::string Editor::placeOf(const Item& i, const std::string& path) {
   const Value* e = catalog_.example(i.ref); if (!e) return "";
-  auto ok = [&](const std::string& p) { const Value* v = Cook::peek(*e, p); return v && (v->isNumber() || v->type() == Value::Bool); };
+  auto ok = [&](const std::string& p) { const Value* v = catalog_.stock(i.ref, p); return v && (v->isNumber() || v->type() == Value::Bool); };
   if (ok(path)) return path;
+  if (path.rfind("~f3259b14/", 0) == 0) if (std::string p = "~5e4bcf60" + path.substr(9); ok(p)) return p;
   if (path.rfind("8ddacc87/", 0) == 0) for (const char* part : {"42014318", "aeae137a", "b5aa3b09"}) if (std::string p = part + path.substr(8); ok(p)) return p; // the red fish, a few shooters, the anglerfish
   return "";
 }
 float Editor::valueOf(const Item& i, const std::string& path) {
-  std::string p = placeOf(i, path); if (p.empty()) return 0; if (const Value* s = i.setting(p)) return s->f(); return Cook::peek(*catalog_.example(i.ref), p)->f();
+  std::string p = placeOf(i, path); if (p.empty()) return 0; if (const Value* s = i.setting(p)) return s->f(); return catalog_.stock(i.ref, p)->f();
 }
-bool Editor::triggered(int id) const { for (auto& k : level_.items) for (int l : k.links) if (l == id) return true; return false; }
+bool Editor::triggered(int id) const { const Item* i = level_.find(id); if (i && i->motion.whole) { const auto all = level_.crew(*i); for (auto& k : level_.items) for (int l : k.links) if (std::find(all.begin(), all.end(), l) != all.end()) return true; return false; } for (auto& k : level_.items) for (int l : k.links) if (l == id) return true; return false; }
 
 bool Editor::undone(const std::string& id, float x, float y) { Rect r{x, y + 3, 18, 18}; bool hit = ui_.iconButton("undo/" + id, r, Icon::Reset); if (ui_.hover(r)) ui_.tip("Back to normal"); return hit; }
 int Editor::amount(const std::string& id, const std::string& name, const std::string& tip, float x, float& y, float w, float& v, float per, float lo, float hi, const char* format, bool changed) {
@@ -57,7 +67,12 @@ void Editor::depthButtons(float& z, float x, float& y, float w) {
 
 void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
   bool settle = false;
-  const Entry* e = catalog_.find(i.ref); bool any = false; if (level_.goals.framed() && holdsTeensy(i)) { ui_.label("Teensy", x, y + 10, 15); y += 24; teensyRow(i, x, y, w); y += 4; }
+  const Entry* e = catalog_.find(i.ref); bool any = false;
+  if (e && !i.ground && Cook::post(e->file)) {
+    if (bool tied = !i.setting(Cook::FREE); ui_.checkbox("tied", {x, y, w, 24}, "A Teensy is tied to it", tied)) { if (tied) { unset(i, Cook::FREE); numberTeensies({i.id}); } else i.set(Cook::FREE, 1); }
+    if (ui_.hover({x, y, w, 24})) ui_.tip("Breaking the post frees the Teensy, which counts like any other. Off: it is only a post"); y += 32; any = true;
+  }
+  if (level_.goals.framed() && holdsTeensy(i)) { ui_.label("Teensy", x, y + 10, 15); y += 24; teensyRow(i, x, y, w); y += 4; }
   if (holdsTeensy(i)) {
     static const std::vector<std::pair<int, const char*>> WHO{{0, "Teensy"}, {1, "Baby"}, {2, "Jester"}, {3, "Princess"}, {4, "Prince"}, {5, "Queen"}, {6, "King"}};
     const Value *own = i.setting(Cook::LOOK), *has = Cook::peek(*catalog_.example(i.ref), Cook::LOOK); ui_.label("Who it is", x, y + 10, 13, own ? CHANGED : INK); y += 22;
@@ -79,7 +94,7 @@ void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
     Chain c; bool grows = (!strcmp(f.path, "7a3f8663/nbLumsInPattern") || !strcmp(f.path, "7a3f8663/distanceBetweenFinalPositions")) && chain(i, c); float spare = std::max(0.f, c.length - c.need);
     auto fit = [&] { if (grows) if (Chain n; chain(i, n)) lengthen(i, n.need + spare); }; // the way they fly stays as long as it was
     auto put = [&](float n) {
-      i.set(p, Cook::peek(*catalog_.example(i.ref), p)->type() == Value::Bool ? Value(n != 0) : Value(n));
+      i.set(p, catalog_.stock(i.ref, p)->type() == Value::Bool ? Value(n != 0) : Value(n));
       for (std::string q : f.with) { bool over = q.rfind("1:", 0) == 0; if (over) q = q.substr(2); if (!placeOf(i, q).empty()) i.set(q, over ? 1 / n : n); }
       fit();
     };
@@ -113,12 +128,23 @@ void Editor::allSettings(Item& i, float x, float& y, float w) {
   ui_.textField("ssearch", {x, y, w, 24}, settingSearch_, "Search settings..."); y += 30;
   std::vector<Raw> all; auto& parts = (*e)["COMPONENTS"].items(); int n = 0;
   for (auto& c : parts) { n++; if (!c.isObject()) continue; std::string id = c["$class"].str(), name; for (auto& p : PARTS) if (id == p[0]) name = p[1]; if (name.empty()) name = "Part " + std::to_string(n); flatten(c, id, name, "", all); }
+  if (const Catalog::Recipe* k = catalog_.recipe(i.ref)) for (int turn = 0; turn < 2; turn++) for (auto& [id, c] : k->parts.of) { // what its template says, the parts with a name first
+    const char* name = nullptr; for (auto& p : KNOWN) if (id == p[0]) name = p[1]; if ((name != nullptr) != (turn == 0)) continue; static const std::set<std::string> LOOKS{"d94d6c53", "e355c68", "c61d05", "9e401f14", "68ed319a", "1b857bce", "af05b0cd", "c26beeb1", "72853946"}; if (LOOKS.count(id)) continue;
+    std::vector<Raw> own; flatten(c, "~" + id, name ? std::string(name) + " (template)" : "Template " + id, "", own, 0, 1500); for (auto& r : own) if (k->parts.marks.count(r.path.substr(1))) all.push_back(std::move(r));
+  }
   int found = 0; std::string head;
   for (auto& r : all) {
-    if (r.path.rfind("6c8dd66e/CM/constraint", 0) == 0 && r.v->type() == Value::Bool) continue; // "View stays inside it" sets them all
+    if (r.path.rfind("6c8dd66e/CM/constraint", 0) == 0 && r.v->type() == Value::Bool) continue; // has buttons of its own
     if (r.path == Cook::PLACE) continue; // stands higher up, with the number it really has
     if (!settingSearch_.empty() && !contains(r.group + ", " + r.name, settingSearch_)) continue;
     bool there = y > 60 && y < 720; found++; if (head != r.group) { head = r.group; if (there) { ui_.labelFit(head, x, y + 11, w, 12, SOFT); if (ui_.hover({x, y, w, 20})) ui_.tip(head); } y += 22; }
+    const bool angle = r.v->isNumber() && isAngle(r.path, r.v->f()); constexpr float DEG = 360 / ROUND; if (angle && there) {
+      char t[60]; snprintf(t, 60, ". In degrees. Normally %.5g", double(r.v->f() * DEG)); float v = valueOf(i, r.path) * DEG; const float most = float(Cook::most(r.v->num())) * DEG;
+      const int c = amount("f/" + r.path, r.name.c_str(), (r.name + t).c_str(), x, y, w, v, 1, -most, most, "%.5g deg", i.setting(r.path)); if (c == 1) i.set(r.path, v / DEG); if (c == 2) unset(i, r.path); continue;
+    }
+    if (r.path[0] == '~' && (r.v->num() == 0 || r.v->num() == 1)) if (auto m = catalog_.recipe(i.ref)->parts.marks.find(r.path.substr(1)); m->second.as == SceneCodec::Mark::Signed) { // the game keeps yes and no as numbers there
+      if (there) { const Value* s = i.setting(r.path); bool on = (s ? s : r.v)->num() != 0; if (ui_.checkbox("s/" + r.path, {x, y, w, 24}, r.name, on)) { if (on == (r.v->num() != 0)) unset(i, r.path); else i.set(r.path, Value(on ? 1 : 0)); } if (ui_.hover({x, y, w, 24})) ui_.tip(r.name + (r.v->num() != 0 ? ". Normally on" : ". Normally off")); } y += 28; continue;
+    }
     char t[60]; snprintf(t, 60, r.v->type() == Value::Bool ? (r.v->truthy() ? ". Normally on" : ". Normally off") : ". Normally %g", r.v->num());
     if (!there) y += 28; else if (r.v->type() == Value::Bool) { const Value* s = i.setting(r.path); bool on = (s ? s : r.v)->truthy(); if (ui_.checkbox("s/" + r.path, {x, y, w, 24}, r.name, on)) i.set(r.path, Value(on)); if (ui_.hover({x, y, w, 24})) ui_.tip(r.name + t); y += 28; }
     else field(i, r.path.c_str(), r.name.c_str(), (r.name + t).c_str(), x, y, w, std::max(.01f, std::fabs(r.v->f()) * .01f), -float(Cook::most(r.v->num())), float(Cook::most(r.v->num())), "%g");

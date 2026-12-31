@@ -10,6 +10,12 @@ public:
   /** Name the game knows a thing by. */
   /** Which place in the counter a Teensy has. Cages keep it too, for the one that comes with them. */
   static constexpr const char *PLACE = "2fba13a8/prisonerIndexType", *LOOK = "2fba13a8/prisonerVisualType";
+  static constexpr const char* FREE = "teensy/none"; // of a post: nobody is tied to it. Levels from before 1.9.16 do not say so, and there somebody is
+  static bool post(const std::string& file) { return file.find("/post.tpl") != std::string::npos; }
+  /** A painting that leads to another level: which one, and whether going there finishes this one. */
+  static constexpr const char *PAINTING = "world/home/paintings_and_notifications/painting_levels/painting_deadland.isc#7", *LEADS = "painting/level", *COMPLETES = "painting/completes"; static constexpr float WIDE = 6.2f, TALL = 4.9f, ABOVE = 3.87f; // its frame, and how high its middle hangs over the ground
+  static bool painting(const Item& i) { return !i.ground && i.ref == PAINTING; }
+  struct Portrait { std::string key; int hard = 0; }; std::map<std::string, Portrait> portraits; std::string blank; // by level: the picture (a texture in the mod's folder) and the skulls; blank: the picture until those are known
   static constexpr const char* SONG = "music/song"; // of a music trigger, the id of one in songs.h
   static constexpr int lastPlace(int room) { return room == 3 || room == 10 ? 9 : 998; } // the game's own counter has ten
   /** The places of all Teensies: those chosen, and for the others (-1) the first free ones from left to right. Counters for 3 use the last three places. */
@@ -50,6 +56,10 @@ public:
   /** Ropes that are tied to something at their other end. Alone, they are tied to a point of the air. */
   /** True for things only Murphy can work. */
   static bool forMurphy(const std::string& file);
+  /** Whether Murphy is ever in this level: a trigger brings him, or it is from before there were such triggers. */
+  bool murphy(const Level& l) const;
+  static bool calls(const std::string& file), shapes(const std::string& file), flies(const std::string& file), mounts(const std::string& file), paces(const std::string& file); void pace(const Item& i, Value& t) const; static constexpr const char *FORM = "form/mode", *FLY_X = "fly/x", *FLY_Y = "fly/y", *FLY_BACK = "fly/zoom"; static constexpr float FLIGHT = 6, FLY_FAR = 18; // a trigger for Murphy, one for the form of the players and which form
+  void tells(const Item& i, Value& t);
   /** True for the wheel he turns, along with what is linked to it. */
   static bool wheel(const std::string& file);
   /** True for a small creature in the scenery that does something when he touches it. */
@@ -67,6 +77,12 @@ public:
   /** The biggest number a setting may be given where the stock thing has `stock`. Levels come from strangers, and the game believes whatever it is told. */
   static double most(double stock);
   static const Value* peek(const Value& thing, const std::string& where);
+  /** Templates of our own that the last levels use, by the name of their file in the mod's folder (Stage::DIR). They have to be there before the level loads. */
+  const std::map<std::string, Bytes>& files() const { return files_; }
+  static constexpr const char* DIR = "world/leveleditor/";
+  /** How long a trigger or relay waits before it sets off what it is linked to, in seconds. */
+  static constexpr const char* DELAY = "trigger/delay";
+  static bool delays(const Entry& e);
   const std::string& error() const { return error_; }
   /** Where songs start in the last level, for bridge::songs. Empty when nothing but its own music plays. */
   const std::vector<SongSpot>& songs() const { return songs_; }
@@ -74,17 +90,32 @@ public:
   const std::vector<int>& missing() const { return missing_; }
   /** How many Teensies there are to free in the level last made for playing. */
   int teensies() const { return teensies_; }
+  /** What Murphy can do in the level: the zone he comes to, and the names of the two ends of what he does there. `once`: there is nothing left to do after it. */
+  struct Job { std::string owner, zone, from, to; bool once; };
+  const std::vector<Job>& jobs() const { return jobs_; }
+  /** How far `p` is from the line between `a` and `b`. */
+  static float apart(Vec2 p, Vec2 a, Vec2 b);
+  /** The closest gets the highest number, and 1 is the lowest. The one he is `at` stays first until another is clearly closer. */
+  struct Reach { float away; bool at; };
+  static std::vector<unsigned> rank(const std::vector<Reach>& all);
 
 private:
   Value actor(const char* ref, const std::string& name, Vec2 at, float z = 0);
-  Value mover(const Item& i);
+  Value mover(const Item& i, Vec2 at);
+  void equip(Value& m, const Motion& q); // gives a mover the effects it sets off
+  void retune(Value& t, const Item& i);  // settings of its template: it gets a template of its own
+  void delay(const Item& i, float by, std::vector<Value>& actors); // what this trigger or relay sets off waits so many seconds
+  bool source(const Value& t, Bytes& b); // the template of `t`, also one of our own
+  bool point(Value& t, const Bytes& b);  // makes `t` use this template
+  std::map<std::string, Bytes> files_; std::map<std::string, std::string> kits_;
   Value steps(const Item& i, Value m); std::set<int> signalled_; // set off by a step of a movement
+  std::vector<std::pair<Vec2, Value>> portrait(const Item& i, bool play); // what belongs to a painting besides its frame, and where
   Value ropePoint(Value& t, const Item& i, const std::string& name);
   static int countTeensies(const Level& l, std::vector<Value>& actors);
   bool addMood(const Mood& m, const std::string& name, std::vector<Value>& actors);
   bool finish(const Value& scene, Bytes& out);
   Catalog& catalog_;
-  int teensies_ = 0;
+  int teensies_ = 0; std::vector<Job> jobs_;
   std::vector<SongSpot> songs_;
   std::string error_, point_;
   std::vector<int> missing_;

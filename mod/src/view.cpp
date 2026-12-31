@@ -69,20 +69,17 @@ void Editor::olderRows(float x, float y, float w) {
 
 /** An outline that travels the way the thing will when playing. All of them share one clock, so one sees who takes turns with whom. */
 void Editor::drawGoing(const Item& i, bool sel) {
-  const Motion& m = i.motion; if (!m.kind || m.seconds < .05f) return; const float t = ui_.time(); Item g = i;
-  if (m.kind == Motion::Steps) {
-    const Motion::Pose p = m.pose(m.loops() ? t : std::fmod(t, m.length() + 1.5f)); const float a = p.turn * 3.14159265f / 180; const Vec2 c = i.centre();
-    if (i.ground) for (auto& q : g.points) q.at = c + p.at + ((q.at - c) * p.size).turned(a); else { g.shift(p.at); g.angle += a; if (p.size != 1) resize(g, {p.size, p.size}); }
-    outline(g, sel ? 0xe070e0ff : 0x6070e0ff, sel ? 2.f : 1.5f); return;
-  } bool line = m.kind == Motion::Line;
+  const Motion& m = i.motion; if (!m.kind || m.seconds < .05f) return; const float t = ui_.time(); const Vec2 mid = pivotOf(i); const auto crew = level_.crew(i);
+  auto show = [&](Vec2 by, float a, float size) { for (int id : crew) if (const Item* o = level_.find(id)) { Item g = *o; if (o->ground) for (auto& q : g.points) q.at = mid + by + ((q.at - mid) * size).turned(a); else { g.shift(mid + by + ((g.centre() - mid) * size).turned(a) - g.centre()); g.angle += a; if (size != 1) resize(g, {size, size}); } outline(g, sel ? 0xe070e0ff : 0x6070e0ff, sel ? 2.f : 1.5f); } };
+  if (m.kind == Motion::Steps) { const Motion::Pose p = m.pose(m.loops() ? t : std::fmod(t, m.length() + 1.5f)); return show(p.at, p.turn * 3.14159265f / 180, p.size); }
+  bool line = m.kind == Motion::Line;
   auto eased = [&](float at) { const float e = std::min(.6f, m.seconds * .25f) / m.seconds, v = 1 / (1 - e); at = std::clamp(at, 0.f, 1.f); return at < e ? v * at * at / (2 * e) : at > 1 - e ? 1 - v * (1 - at) * (1 - at) / (2 * e) : v * (at - e / 2); }; // slow at both ends, as Cook::mover makes it
-  if (line && m.waits) g.shift(m.to * eased(std::fmod(t, m.seconds + 1.5f) / m.seconds));
-  else if (line) { float at = std::fmod(t / (2 * m.seconds) + m.offset, 1.f) * 2; g.shift(m.to * (at < 1 ? eased(at) : 1 - eased(at - 1))); }
+  if (line && m.waits) show(m.to * eased(std::fmod(t, m.seconds + 1.5f) / m.seconds), 0, 1);
+  else if (line) { float at = std::fmod(t / (2 * m.seconds) + m.offset, 1.f) * 2; show(m.to * (at < 1 ? eased(at) : 1 - eased(at - 1)), 0, 1); }
   else {
-    float a = std::fmod(t / m.seconds + (m.waits ? 0 : m.offset), 1.f) * 2 * 3.14159265f; Vec2 c = i.centre();
-    if (m.kind == Motion::Circle) g.shift(m.to - m.to.turned(a)); else { if (i.flip && !i.ground) a = -a; if (i.ground) for (auto& p : g.points) p.at = c + (p.at - c).turned(a); else g.angle += a; }
+    float a = std::fmod(t / m.seconds + (m.waits ? 0 : m.offset), 1.f) * 2 * 3.14159265f;
+    if (m.kind == Motion::Circle) show(m.to - m.to.turned(a), 0, 1); else show({}, i.flip && !i.ground && !m.whole ? -a : a, 1);
   }
-  outline(g, sel ? 0xe070e0ff : 0x6070e0ff, sel ? 2.f : 1.5f);
 }
 
 namespace {
@@ -92,7 +89,7 @@ constexpr const char* CALLED[][2] = {
   {"coin", "lum"}, {"ring", "lum"}, {"jump", "bumper|bouncy|geyser"}, {"spring", "bumper|bouncy|geyser"}, {"trampoline", "bumper|bouncy"}, {"bounce", "bumper|bouncy"}, {"enemy", "#Enemies"}, {"monster", "#Enemies"}, {"trap", "#Hazards"}, {"danger", "#Hazards"},
   {"spike", "spik|thorn"}, {"goal", "exit door"}, {"finish", "exit door"}, {"end", "exit door"}, {"music", "music trigger|sound zone"}, {"song", "music trigger"}, {"sound", "music trigger|sound zone"}, {"noise", "sound zone"}, {"ambience", "sound zone"}, {"shake", "camera shake"}, {"quake", "camera shake"}, {"pause", "relay"}, {"spawn", "start"}, {"save", "checkpoint"}, {"prisoner", "teensy"}, {"friend", "teensy"}, {"box", "block"}, {"crate", "block"}, {"health", "heart"}, {"life", "heart"},
   {"switch", "trigger|floor button"}, {"button", "trigger"}, {"lever", "trigger"}, {"rope", "chain|zipline|vine|rope"}, {"climb", "vine|chain|leaf screw"}, {"fan", "wind"}, {"fire", "flame|dragon|lava|candle|campfire|chilli"}, {"elevator", "lift|rising"}, {"teleport", "portal"},
-  {"warp", "portal"}, {"frog", "to dig|sliding platform|rising platform|souffle|to cut|cut plant|bellows|wagon|wheel"}, {"murphy", "to dig|sliding platform|rising platform|souffle|to cut|cut plant|bellows|wagon|wheel"}, {"plant", "fern|bush|flower|leaves|grass|vine|root"}, {"dig", "to dig"}, {"rain", "#Effects"}, {"particle", "#Effects"},
+  {"warp", "portal"}, {"frog", "murphy trigger|to dig|sliding platform|rising platform|souffle|to cut|cut plant|bellows|wagon|wheel"}, {"murphy", "murphy trigger|to dig|sliding platform|rising platform|souffle|to cut|cut plant|bellows|wagon|wheel"}, {"duck", "duck trigger"}, {"chicken", "duck trigger"}, {"form", "duck trigger|mosquito"}, {"fly", "mosquito|mosquito speed"}, {"flying", "mosquito|mosquito speed"}, {"moskito", "mosquito|mosquito speed"}, {"shooter", "mosquito|mosquito speed"}, {"plant", "fern|bush|flower|leaves|grass|vine|root"}, {"dig", "to dig"}, {"rain", "#Effects"}, {"particle", "#Effects"},
   {"swim", "water|fish"}, {"secret", "hide when close"}, {"zoom", "camera zone"}, {"boss", "dragon|minotaur|giant"}, {"cannon", "launcher|shoot"}, {"bullet", "launcher|shoot"}, {"food", "tomato|melon|corn|lime|cake|souffle|pizza"}};
 }
 /** Whether a search in the main list finds this. */

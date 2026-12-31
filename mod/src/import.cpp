@@ -1,4 +1,5 @@
 #include "import.h"
+#include "effects.h"
 #include <windows.h>
 #include <algorithm>
 #include <cstring>
@@ -128,13 +129,16 @@ Importer::Tie Importer::tie(const Value& t, const Place& p, Scope& scope_, Vec2 
       const std::string& c = i["$class"].str(); Stride s; s.seconds = i["duration"].f(); const bool quick = s.seconds < .01f;
       if (c == LINE || c == CIRCLE || c == SINE) {
         s.in = quick ? 0 : std::clamp(i["startDuration"].f() * 2 / s.seconds, 0.f, 1.f); s.out = quick ? 0 : std::clamp(i["endDuration"].f() * 2 / s.seconds, 0.f, 1.f); const float turn = i["angle"].f() * 360 / TURN; size += i["scaleMultiplier"][0].f(); if (size < .01f || size > 100) return {2, {}};
-        if (c == CIRCLE) { if (quick) return {2, {}}; const Vec2 middle = at + vec(i["pivot"]); s.kind = Stride::Circle; s.turn = i["cycleCount"].f() * 360; at = middle + (at - middle).turned(s.turn * TURN / 360); s.turn *= way; s.to = world(middle); if (std::fabs(turn) > .1f) return {2, {}}; }
+        if (const float far_ = i["amplitude"].f() * p.scale.y; c == SINE && !quick && std::fabs(far_) > .001f && vec(i["movement"]).length() < std::fabs(far_)) { // it only trembles there
+          const Vec2 by = vec(i["movement"]); s.kind = Stride::Shake; s.in = s.out = 0; const Vec2 up = by.length() > 0 ? by.turned(1.5707963f) * (1 / by.length()) : Vec2{0, 1}; const Vec2 to = world(up); s.to = to.length() > 0 ? to * (std::fabs(far_) / to.length()) : Vec2{0, std::fabs(far_)}; s.turn = std::clamp(std::fabs(i["cycleCount"].f(1)) / s.seconds, .1f, 60.f); at = at + by; been.x = 1;
+        } else if (c == CIRCLE) { if (quick) return {2, {}}; const Vec2 middle = at + vec(i["pivot"]); s.kind = Stride::Circle; s.turn = i["cycleCount"].f() * 360; at = middle + (at - middle).turned(s.turn * TURN / 360); s.turn *= way; s.to = world(middle); if (std::fabs(turn) > .1f) return {2, {}}; }
         else { at = at + vec(i["movement"]); s.kind = quick ? Stride::Jump : Stride::Move; s.to = world(at); if (quick && std::fabs(turn) > .1f) return {2, {}}; s.turn = turn * way; turned += turn; turns |= std::fabs(turn) > .1f || size != 1; s.size = size; }
       } else if (c == WAIT) { if (quick) continue; s.kind = Stride::Wait; }
       else if (c == JUMP) { at = vec(i["position"]); s.kind = Stride::Jump; s.to = world(at); if (i["resetAngle"].truthy()) { if (std::fabs(std::remainder(turned, 360.f)) > .1f) return {2, {}}; turned = 0; } }
       else if (c == EVENT) { if (i["event"]["$class"].str() != "500d33ce" || !i["event"]["activated"].truthy() || !i["triggerChildren"].truthy()) continue; s.kind = Stride::Signal; }
+      else if (c == "bc2071d6") { const std::string by = (*f->second)["LUA"]["dir"].str() + (*f->second)["LUA"]["file"].str(); const Effect* found = nullptr; for (auto& e : EFFECTS) if (e.control == uint32_t(i["fx"].num()) && by == e.file) found = &e; if (!found) continue; s.kind = Stride::Effect; s.size = float(found->id); s.in = i["stop"].truthy() ? 1.f : 0.f; s.out = 0; }
       else if (quick) continue; else return {2, {}};
-      if (s.kind != Stride::Jump && s.kind != Stride::Signal) { s.seconds = std::clamp(s.seconds, .05f, 600.f); all += s.seconds; } else s.seconds = 0; been = {std::max(been.x, std::fabs(s.to.x)), std::max(been.y, std::fabs(s.to.y))}; q.steps.push_back(s); if (q.steps.size() > Motion::MOST) return {2, {}};
+      if (!s.quick()) { s.seconds = std::clamp(s.seconds, .05f, 600.f); all += s.seconds; } else s.seconds = 0; if (s.placed()) been = {std::max(been.x, std::fabs(s.to.x)), std::max(been.y, std::fabs(s.to.y))}; q.steps.push_back(s); if (q.steps.size() > Motion::MOST) return {2, {}};
     }
     if (q.steps.empty() || all < .1f || (been.length() < .01f && !turns) || (turns && (p.point(vec((*f->second)["POS2D"])) - where).length() > .1f)) return {2, {}};
     if (!laps && (at.length() > .1f || std::fabs(std::remainder(turned, 360.f)) > .5f || std::fabs(size - 1) > .01f)) return {2, {}}; // it wanders off for ever
@@ -161,7 +165,7 @@ void Importer::object(const Value& a, const Place& p, Scope& s, const Motion* mo
   if (part(a, MOTION) && f.find("tween") != std::string::npos) return;          // what it carries takes the movement along
   const Entry* e = entry(f); if (!e) { report_.unknown++; report_.missing[f]++; return; }
   const Value* check = part(a, CHECKPOINT); if (check && e->name == "Start") if (const Entry* c = catalog_.named("Checkpoint")) e = c;
-  Item i; i.ref = e->ref; i.name = e->name.substr(0, 60); i.pos = p.point(vec(a["POS2D"])); i.z = p.z + a["RELATIVEZ"].f(); i.angle = p.turn(a["ANGLE"].f()); i.flip = p.flip != a["xFLIPPED"].truthy(); Vec2 k = vec(a["SCALE"]); i.scale = {p.scale.x * k.x, p.scale.y * k.y};
+  Item i; i.ref = e->ref; i.name = e->name.substr(0, 60); if (Cook::post(e->file)) i.set(Cook::FREE, 1); i.pos = p.point(vec(a["POS2D"])); i.z = p.z + a["RELATIVEZ"].f(); i.angle = p.turn(a["ANGLE"].f()); i.flip = p.flip != a["xFLIPPED"].truthy(); Vec2 k = vec(a["SCALE"]); i.scale = {p.scale.x * k.x, p.scale.y * k.y};
   if (e->dig()) if (const Value* c = part(a, "c4bd15d")) { i.scale = {(*c)["Grid_Width"].f(), (*c)["Grid_Heigth"].f()}; i.pos = p.point(vec(a["POS2D"]) + i.scale * .5f); i.angle = 0; i.flip = false; }
   Tie t = tie(a, p, s, i.pos); if (t.kind == 1) i.motion = t.motion; else if (moved) i.motion = *moved; if (t.kind == 2) report_.still++; if (i.motion.kind) report_.moving++;
   if (!cook_.thing(i).isNull()) differences(i, a); else { report_.unknown++; report_.missing[f]++; return; }

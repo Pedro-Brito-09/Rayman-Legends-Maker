@@ -67,7 +67,7 @@ float effectsVolume();
 void swapFiles(std::string (*other)(const std::string& path));
 /** Asked when a button of the pause menu was pressed, by its name as a number. True: it is ours, and the menu closes. */
 void onPause(bool (*ours)(uint32_t name));
-/** Told when somebody jumps into a painting of the gallery, by the name of its trigger: when the jump begins, and when the game would go inside. */
+/** Told when somebody jumps into a painting of the gallery, by the name of its trigger: when the jump begins, and when the game would go inside. There can be several who are told. */
 void onPainting(void (*went)(const char* name, bool inside));
 /** Tells the trigger of a painting which picture to open and close when somebody stands under it; false while either is not there yet. */
 bool givePicture(const char* trigger, const char* picture);
@@ -79,6 +79,13 @@ unsigned pauseSteps();
 bool restarting();
 /** Where the player characters are. */
 std::vector<Vec2> players();
+/** Where those are who play right now, without Murphy. players() also has the heroes nobody plays, which the game keeps at 0, 0. */
+std::vector<Vec2> joined();
+/** Sends Murphy away once a trigger said he is not needed any more. The game itself only does that with the next level. To be asked each frame of play. */
+void murphyLeaves(); void minds(); // minds: keeps what the players were at the last checkpoint
+#ifdef EDITOR_TEST
+void tellForms(); void tryForm(int n);
+#endif
 /** The same with their names, and what shows where one just died (`death_fx...`). */
 std::vector<std::pair<std::string, Vec2>> cast();
 /** How the people playing look right now. `who` stays the same for one person. */
@@ -106,6 +113,15 @@ void hush(bool ghosts, bool players);
 void park(Vec2 at);
 /** Turns writing of the player's save on or off. */
 void allowSaving(bool on);
+/** Whether the player's own progress is in the game. On the title screen it is not: the game then holds an empty one. */
+bool saveLoaded();
+/** Reads the player's save again, so that nothing done in custom levels stays. False if there is none to go back to. */
+bool reloadSave();
+/** The title screen. Busy: it cannot be used yet. Choice: it waits for Continue. NoSave: there is nothing to continue. */
+enum class Title { No, Busy, Press, Choice, NoSave };
+Title title();
+/** What Continue on the title screen does. */
+void pressContinue();
 /** Goes up by one each time a level is asked for, by us or by the game. */
 unsigned loads();
 /** The level last asked for. */
@@ -116,6 +132,10 @@ enum class Kind { Ground = 2, Actor = 4 };
 struct Object { void* at; Kind kind; std::string name; Vec2 pos; float z, angle; Vec2 scale; bool flip; Vec2 lo, hi; void* piece; bool on; }; // on: false once it was picked up, broken or beaten
 /** Everything in the level, including what sits in sub-levels. `piece` is the spawned piece it came in, if any. */
 std::vector<Object> objects();
+/** The same in every world there is, menus too: for levels of the game, which have no name of ours in them. */
+std::vector<Object> everything();
+/** Of the zones of Murphy that somebody is in, he goes to the one with the highest `rank`. Returns how often he has done what there is to do there, -1 if this is no such zone. */
+int rankZone(void* object, unsigned rank);
 void move(void* object, Vec2 pos, float z, float angle);
 /** Takes an attached thing far out of the level, or back to where it hangs. */
 void banish(void* object, bool away);

@@ -5,23 +5,23 @@
 
 namespace {
 constexpr float PI = 3.14159265f, HIGH = 128; constexpr uint32_t BED = 0xff1a2c4a, HEAD = 0xffff5a3c;
-constexpr const char* NAMES[] = {"Move", "Circle", "Wait", "Jump", "Set off"};
-constexpr const char* TIPS[] = {"Goes to another place, and can turn and change its size on the way", "Goes round a point, all the way or a part of it", "Stays where it is for a while", "Is at another place at once", "Sets off what this object is linked to, like a trigger does"};
-constexpr uint32_t COLOURS[] = {0xff2f78c8, 0xff7a52c0, 0xff56657c, 0xffe08a28, 0xffe05ab0};
-bool quick(const Stride& s) { return s.kind == Stride::Jump || s.kind == Stride::Signal; }
+constexpr const char* NAMES[] = {"Move", "Circle", "Wait", "Jump", "Set off", "Shake", "Effect"};
+constexpr const char* TIPS[] = {"Goes to another place, and can turn and change its size on the way", "Goes round a point, all the way or a part of it", "Stays where it is for a while", "Is at another place at once", "Sets off what this object is linked to, like a trigger does", "Shakes left and right or up and down, very fast", "A sound, or dust, fire, confetti and more"};
+constexpr uint32_t COLOURS[] = {0xff2f78c8, 0xff7a52c0, 0xff56657c, 0xffe08a28, 0xffe05ab0, 0xffc04038, 0xff3a9a5a};
+bool quick(const Stride& s) { return s.quick(); }
 bool eases(const Stride& s) { return s.kind == Stride::Move || s.kind == Stride::Circle; }
 }
 
 bool Editor::timed() const {
-  if (page_ != Page::None || chosen_.size() != 1 || ghost_ || !stamp_.empty() || restyle_) return false; const Item* i = level_.find(chosen_[0]); return i && !i->locked && i->motion.kind == Motion::Steps && !i->motion.steps.empty();
+  if (page_ != Page::None || ghost_ || !stamp_.empty() || restyle_) return false; const Item* i = rider(); return i && !i->locked && !level_.rests(*i) && i->motion.kind == Motion::Steps && !i->motion.steps.empty();
 }
-float Editor::timelineHeight() const { return timed() ? HIGH + 4 + (ui_.w() < 1190 ? 28 : 0) : 0; }
+float Editor::timelineHeight() const { return timed() ? HIGH + 4 + (ui_.w() < 1310 ? 28 : 0) : 0; }
 
 void Editor::addStep(Item& i, int kind) {
   auto& all = i.motion.steps; if (all.size() >= Motion::MOST) return; Vec2 at, before; float big = 1; int n = 0; std::vector<Vec2> shape; if (reel_.start) stride_ = -1;
   for (auto& s : all) { if (n++ > stride_) break; before = at; at = Motion::end(s, at); if (s.kind == Stride::Move) big = s.size; if (s.placed()) shape = s.shape; }
   Vec2 by = at - before; by = by.length() > .3f ? by * (3 / by.length()) : Vec2{3, 0}; by = {std::round(by.x * 10) / 10, std::round(by.y * 10) / 10}; // on in the same direction
-  Stride s; s.kind = kind; s.size = big; s.seconds = kind == Stride::Wait ? 1.f : quick(s) ? 0.f : 2.f; if (kind == Stride::Move || kind == Stride::Jump) s.to = at + by; if (kind == Stride::Circle) s.to = at + by * (2 / 3.f), s.turn = 180;
+  Stride s; s.kind = kind; s.size = big; s.seconds = kind == Stride::Wait || kind == Stride::Shake ? 1.f : quick(s) ? 0.f : 2.f; if (kind == Stride::Move || kind == Stride::Jump) s.to = at + by; if (kind == Stride::Circle) s.to = at + by * (2 / 3.f), s.turn = 180; if (kind == Stride::Shake) s.to = {.1f, 0}, s.turn = 12; if (kind == Stride::Effect) s.size = 1, s.in = s.out = 0;
   stride_ = std::min(stride_ + 1, int(all.size())); if (s.placed()) s.shape = shape; all.insert(all.begin() + stride_, s); pickStep(stride_); ui_.noise(Sound::Place);
 }
 void Editor::copyStep(Item& i) { auto& all = i.motion.steps; if (all.size() >= Motion::MOST || stride_ >= int(all.size())) return; all.insert(all.begin() + stride_ + 1, Stride(all[size_t(stride_)])); pickStep(stride_ + 1); ui_.noise(Sound::Place); }
@@ -34,27 +34,27 @@ void Editor::splitStep(Item& i) {
   for (size_t k = 0; k < all.size() && k < legs.size(); k++) { const float d = legs[k].time(); if (reel_.at > t + .02f && reel_.at < t + d - .02f) { at = int(k), part = (reel_.at - t) / d, t0 = t; } t += d; }
   if (at >= int(all.size()) || quick(all[size_t(at)])) return say("Put the red line on the step to split", true);
   Stride a = all[size_t(at)], b = a; const auto& leg = legs[size_t(at)]; const float done = Motion::eased(part, a.in / 2, a.out / 2); a.seconds = leg.s.seconds * part; b.seconds = leg.s.seconds - a.seconds;
-  if (a.kind == Stride::Move) a.to = leg.a.at + (leg.b.at - leg.a.at) * done, a.size = leg.a.size + (leg.b.size - leg.a.size) * done; if (a.kind != Stride::Wait) a.shape = i.motion.pose(t0 + leg.s.seconds * part, true).shape; if (a.kind != Stride::Wait) { a.turn = leg.s.turn * done; b.turn = leg.s.turn - a.turn; a.in = std::min(1.f, a.in / part); a.out = 0; b.in = 0; b.out = std::min(1.f, b.out / (1 - part)); }
+  if (a.kind == Stride::Move) a.to = leg.a.at + (leg.b.at - leg.a.at) * done, a.size = leg.a.size + (leg.b.size - leg.a.size) * done; if (a.placed()) a.shape = i.motion.pose(t0 + leg.s.seconds * part, true).shape; if (a.placed()) { a.turn = leg.s.turn * done; b.turn = leg.s.turn - a.turn; a.in = std::min(1.f, a.in / part); a.out = 0; b.in = 0; b.out = std::min(1.f, b.out / (1 - part)); }
   all[size_t(at)] = a; all.insert(all.begin() + at + 1, b); pickStep(at); ui_.noise(Sound::Tick);
 }
 
 /** The level with the chosen thing, and what is attached to it, where the playhead has it. */
 bool Editor::previewed(Level& out) const {
-  if (!timed() || (!reel_.going && reel_.at <= 0)) return false; const Item* own = level_.find(chosen_[0]); Motion::Pose p = own->motion.pose(reel_.at, true); if (const int k = poseStep(); k >= 0 && std::fabs(reel_.at - stepEnd(*own, stride_)) < .0001f) p = own->motion.round()[size_t(k)].b; /* a Jump is over before its time can be shown */ const Vec2 c = own->centre(); const float turn = p.turn * PI / 180;
-  out = level_; for (int id : level_.family({own->id})) if (Item* i = out.find(id)) { auto way = [&](Vec2 v) { return c + p.at + ((v - c) * p.size).turned(turn); }; if (i->ground) for (size_t k = 0; k < i->points.size(); k++) { auto& q = i->points[k]; q.at = way(q.at + (id == own->id && k < p.shape.size() ? p.shape[k] : Vec2{})); } else { i->pos = way(i->pos); i->angle += turn; if (id == own->id && p.size != 1) i->scale = i->scale * p.size; } }
+  if (!timed() || (!reel_.going && reel_.at <= 0)) return false; const Item* own = rider(); Motion::Pose p = own->motion.pose(reel_.at, true); if (const int k = poseStep(); k >= 0 && std::fabs(reel_.at - stepEnd(*own, stride_)) < .0001f) p = own->motion.round()[size_t(k)].b; /* a Jump is over before its time can be shown */ const Vec2 c = pivotOf(*own); const float turn = p.turn * PI / 180; const auto crew = level_.crew(*own); auto grows = [&](int id) { return p.size != 1 && std::find(crew.begin(), crew.end(), id) != crew.end(); };
+  out = level_; for (int id : level_.family(crew)) if (Item* i = out.find(id)) { auto way = [&](Vec2 v) { return c + p.at + ((v - c) * p.size).turned(turn); }; if (i->ground) for (size_t k = 0; k < i->points.size(); k++) { auto& q = i->points[k]; q.at = way(q.at + (id == own->id && k < p.shape.size() ? p.shape[k] : Vec2{})); } else { i->pos = way(i->pos); i->angle += turn; if (grows(id)) i->scale = i->scale * p.size; } }
   return true;
 }
 
 void Editor::timeline() {
-  if (!timed()) { reel_ = {}; return; } Item& i = *level_.find(chosen_[0]); Motion& m = i.motion; if (reel_.of != i.id || strideOf_ != i.id) { reel_ = {}; reel_.of = strideOf_ = i.id; stride_ = 0; }
+  if (!timed()) { reel_ = {}; return; } Item& i = *rider(); Motion& m = i.motion; if (reel_.of != i.id || strideOf_ != i.id) { reel_ = {}; reel_.of = strideOf_ = i.id; stride_ = 0; }
   const Input& in = ui_.in; const float s = ui_.s, L = 250, W = ui_.w() - 268 - L, more = timelineHeight() - HIGH - 4, top = 686 - HIGH - more; ui_.panel({L, top, W, HIGH + more}); ui_.tipAbove(top); /* a narrow screen has its buttons in two rows */
   const Rect whole{L, top, W, HIGH + more}; if (in.pressed) reel_.mine = ui_.hover(whole) || (reel_.mine && ui_.overPanel()); stride_ = std::clamp(stride_, 0, int(m.steps.size()) - 1);
   // Buttons.
-  const float x0 = L + 14, wide = W - 28; float x = x0, y = top + 10; const float fit = more > 0 ? 1.f : std::min(1.f, wide / 712);
+  const float x0 = L + 14, wide = W - 28; float x = x0, y = top + 10; const float fit = more > 0 ? 1.f : std::min(1.f, wide / 836);
   const float length = m.length(); Rect r{x, y, 34 * fit, 24}; bool play = ui_.button("tl-play", r, "", reel_.going); { const float mx = (r.x + r.w / 2) * s, my = (r.y + 12) * s; if (reel_.going) { gfx_.fill({mx - 5 * s, my - 6 * s, 4 * s, 12 * s}, WHITE); gfx_.fill({mx + 1 * s, my - 6 * s, 4 * s, 12 * s}, WHITE); } else gfx_.triangle({mx - 4 * s, my - 7 * s}, {mx + 7 * s, my}, {mx - 4 * s, my + 7 * s}, WHITE); }
   if (ui_.hover(r)) ui_.tip(reel_.going ? "Stop (Space)" : "Shows the movement here (Space)"); if (play) playReel(); x += 40 * fit;
   char t[120]; snprintf(t, sizeof t, "%.2f / %.4g s", double(reel_.at), double(length)); ui_.labelFit(t, x, y + 12, 86 * fit, 13, INK); x += 90 * fit; if (more > 0) x = x0, y += 28;
-  for (int k = 0; k < 5; k++) { const float w = (k == 4 ? 66.f : 60.f) * fit; if (ui_.button(std::string("tl+") + NAMES[k], {x, y, w - 4, 24}, std::string("+ ") + NAMES[k], false, m.steps.size() < Motion::MOST)) addStep(i, k); if (ui_.hover({x, y, w - 4, 24})) ui_.tip(std::string("Adds a step after the chosen one. ") + TIPS[k]); x += w; }
+  for (int k = 0; k < 7; k++) { const float w = (k == 4 ? 66.f : 60.f) * fit; if (ui_.button(std::string("tl+") + NAMES[k], {x, y, w - 4, 24}, std::string("+ ") + NAMES[k], false, m.steps.size() < Motion::MOST)) addStep(i, k); if (ui_.hover({x, y, w - 4, 24})) ui_.tip(std::string("Adds a step after the chosen one. ") + TIPS[k]); x += w; }
   { const float w = 216 * fit; y = top + 10; float yy = y; if (int k = choose("sta", x0 + wide - w, yy, w, {"Go back", "Start over", "Stay"}, m.after); k >= 0) m.after = k; if (ui_.hover({x0 + wide - w, y, w, 24})) ui_.tip("After the last step. Go back: the same way back, then again. Start over: is at its start at once, then again. Stay: does it once"); }
 
   // The clock of the picture.
@@ -104,7 +104,7 @@ void Editor::timeline() {
     if (b.b < bed.x || b.a > bed.x + bed.w) continue; const float a = b.a + .75f, e = b.b - .75f; if (on) box(a - 2, e + 2, track - 2, high + 4, GOLD); box(a, e, track, high, b.back ? 0xff24385a : c); if (lit && !b.back) box(a, e, track, high, 0x28ffffff);
     if (eases(b.leg.s) && b.b - b.a > 8) { Vec2 was; const int n = std::clamp(int((b.b - b.a) / 4), 4, 120); for (int k = 0; k <= n; k++) { const float f = float(k) / float(n); const Vec2 p{b.a + (b.b - b.a) * f, bend(b, f)}; if (k && inside(was.x) && inside(p.x)) { box(was.x, p.x, p.y, track + high - p.y, b.back ? 0x10ffffff : 0x22ffffff); gfx_.line(was * s, p * s, 1.8f * s, b.back ? 0x50ffffff : 0xe0ffffff); } was = p; } }
     if (!b.back) {
-      std::string name = std::to_string(b.k + 1) + " " + NAMES[b.leg.s.kind]; if (b.leg.s.kind == Stride::Move) { if (b.leg.s.turn != 0) { snprintf(t, sizeof t, ", %.4g deg", double(b.leg.s.turn)); name += t; } if (b.leg.b.size != b.leg.a.size) { snprintf(t, sizeof t, ", x %.3g", double(b.leg.b.size)); name += t; } } snprintf(t, sizeof t, "%.4g s", double(b.leg.s.seconds));
+      std::string name = std::to_string(b.k + 1) + " " + NAMES[b.leg.s.kind]; if (b.leg.s.kind == Stride::Shake && b.b - b.a > 8) { Vec2 was; const int n = std::clamp(int(b.b - b.a), 8, 400); const float waves = float(std::min(Motion::shakes(b.leg.s), n / 6)); for (int k = 0; k <= n; k++) { const float f = float(k) / float(n); const Vec2 p{b.a + (b.b - b.a) * f, track + high - 12 - 6 * std::sin(2 * PI * waves * f)}; if (k && inside(was.x) && inside(p.x)) gfx_.line(was * s, p * s, 1.5f * s, 0xc0ffffff); was = p; } } if (b.leg.s.kind == Stride::Move) { if (b.leg.s.turn != 0) { snprintf(t, sizeof t, ", %.4g deg", double(b.leg.s.turn)); name += t; } if (b.leg.b.size != b.leg.a.size) { snprintf(t, sizeof t, ", x %.3g", double(b.leg.b.size)); name += t; } } snprintf(t, sizeof t, "%.4g s", double(b.leg.s.seconds));
       const float l = std::max(a, bed.x) + 5, w = std::min(e, bed.x + bed.w) - l - 4; if (w > 22) ui_.labelFit(w > 44 ? name : std::to_string(b.k + 1), l, track + 8, w, 11, WHITE); if (w > 46) ui_.label(t, l + w, track + high - 7, 10, 0xe0ffffff, 1);
       if (eases(b.leg.s) && b.b - b.a > 34 && (on || lit)) for (bool first : {true, false}) if (const Vec2 p = knob(b, first); inside(p.x)) { const bool here = lit && what == (first ? Grab::In : Grab::Out); gfx_.circle(p * s, (here ? 6.5f : 5) * s, BED); gfx_.circle(p * s, (here ? 5.f : 3.5f) * s, here ? GOLD : WHITE); }
     }

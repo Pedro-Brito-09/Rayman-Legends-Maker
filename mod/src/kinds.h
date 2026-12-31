@@ -9,6 +9,10 @@ constexpr Kind KINDS[] = {
   {"Camera zone", "/cameramodifier.tpl", "Camera zone"}, {"Camera zone", "/cameramodifier_slowzoom.tpl", "Camera zone, slow"}, {"Camera zone", "/cameramodifier_nodelay.tpl", "Camera zone, instant"},
   {"Camera shake", "/shakecamera_rumble.tpl", "Camera shake"}, {"Camera shake", "/shakecamera_quake1.tpl", "Camera shake, small jolt"}, {"Camera shake", "/shakecamera_quake2.tpl", "Camera shake, big jolt"},
   {"Music trigger", "/music_trees/common/music_stop.tpl", "Music trigger"},
+  {"Murphy trigger", "/trigger_box_automurphyactivation.tpl", "Murphy trigger"}, {"Murphy trigger", "/raymantomurphy_trigger_box_leavezone.tpl", "Murphy trigger, he leaves"},
+  {"Duck trigger", "/raymantomurphy_trigger_box_once.tpl", "Duck trigger"},
+  {"Mosquito", "/shootercheckpoint_in.tpl", "Mosquito"}, {"Mosquito", "/shootercheckpoint_exit_box.tpl", "Mosquito, get off"},
+  {"Mosquito speed", "/shooter/trigger/shootercameramodifier.tpl", "Mosquito speed"},
   {"Hide when close", "/trigger_fade_in_out.tpl", "Hide when close"}, {"Hide when close", "/trigger_fade_out.tpl", "Hide for good"},
 };
 /** The background noises a sound zone can play: how their template ends, what they are called. */

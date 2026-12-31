@@ -1,4 +1,5 @@
 #include "gfx.h"
+#include "canvas.h"
 #include <algorithm>
 #include <cstdlib>
 #include <cmath>
@@ -17,7 +18,7 @@ constexpr float FONT_BASE = 92, FONT_CAP = 72;
 }
 
 bool Gfx::begin(IDirect3DDevice9* dev) {
-  if (dev != dev_) { release(); dev_ = dev; }
+  on(dev);
   IDirect3DSurface9* back = nullptr;
   if (FAILED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
   D3DSURFACE_DESC d; back->GetDesc(&d); w_ = float(d.Width); h_ = float(d.Height);
@@ -96,6 +97,12 @@ Texture Gfx::decode(const Bytes& b) {
   if (!b.empty() && createTexture() // -2: keep the size, even if it is no power of two
      && SUCCEEDED(createTexture()(dev_, b.data(), UINT(b.size()), UINT(-2), UINT(-2), 1, 0, D3DFMT_UNKNOWN, D3DPOOL_DEFAULT, DWORD(DEFAULT), DWORD(DEFAULT), 0, nullptr, nullptr, &t.t)) && SUCCEEDED(t.t->GetLevelDesc(0, &d))) { t.w = float(d.Width); t.h = float(d.Height); }
   return t;
+}
+bool Gfx::pixels(const Bytes& b, Canvas& out) {
+  IDirect3DTexture9* t = nullptr; D3DLOCKED_RECT r; D3DSURFACE_DESC d; if (b.empty() || !dev_ || !createTexture() || FAILED(createTexture()(dev_, b.data(), UINT(b.size()), UINT(-2), UINT(-2), 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, 1, 1, 0, nullptr, nullptr, &t))) return false;
+  t->GetLevelDesc(0, &d); const bool ok = SUCCEEDED(t->LockRect(0, &r, nullptr, D3DLOCK_READONLY));
+  if (ok) { out = Canvas(int(d.Width), int(d.Height)); for (UINT y = 0; y < d.Height; y++) for (UINT x = 0; x < d.Width; x++) { const uint8_t* p = static_cast<uint8_t*>(r.pBits) + y * UINT(r.Pitch) + x * 4; out.at(int(x), int(y)) = {float(p[2]) / 255, float(p[1]) / 255, float(p[0]) / 255, 1}; } t->UnlockRect(0); }
+  t->Release(); return ok;
 }
 void Gfx::flush() {
   if (batch_.empty()) return;

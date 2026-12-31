@@ -13,6 +13,7 @@ struct Input {
   bool ctrl = false, shift = false, alt = false, reach = false; // reach: X is held, for locked objects
   std::vector<int> keys;       // virtual keys pressed since the last frame
   std::string typed;
+  bool board = false;          // a key went down since the last frame
   uint16_t pad = 0;            // gamepad buttons held, as XInput numbers them
   bool key(int vk) const { for (int k : keys) if (k == vk) return true; return false; }
 };

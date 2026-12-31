@@ -14,6 +14,8 @@ float Motion::eased(float t, float in, float out) {
 
 Vec2 Motion::end(const Stride& s, Vec2 from) { return s.kind == Stride::Move || s.kind == Stride::Jump ? s.to : s.kind == Stride::Circle ? s.to + (from - s.to).turned(s.turn * TURN / 360) : from; }
 
+int Motion::shakes(const Stride& s) { return 2 * std::clamp(int(std::round(std::fabs(s.turn) * s.seconds / 2)), 1, 20000); }
+
 std::vector<Motion::Leg> Motion::round() const {
   std::vector<Leg> all; Pose at;
   auto add = [&](const Stride& s) { Leg l{s, at, at}; l.b.at = end(s, at.at); if (s.kind == Stride::Move) l.b.turn += s.turn, l.b.size = s.size; if (s.placed()) l.b.shape = s.shape; at = l.b; all.push_back(l); };
@@ -23,8 +25,8 @@ std::vector<Motion::Leg> Motion::round() const {
   else if (kind == Steps) {
     for (auto& s : steps) add(s);
     if (after == Back) {
-      size_t first = 0, last = all.size(); while (first < last && all[first].s.kind == Stride::Wait) first++; while (last > first && (all[last - 1].s.kind == Stride::Wait || all[last - 1].s.kind == Stride::Signal)) last--; // a rest at either end is taken once
-      for (size_t k = last; k-- > first;) { const Leg l = all[k]; if (l.s.kind == Stride::Signal) continue; Leg r{l.s, l.b, l.a}; std::swap(r.s.in, r.s.out); r.s.turn = -r.s.turn; if (l.s.kind == Stride::Move || l.s.kind == Stride::Jump) r.s.to = l.a.at, r.s.size = l.a.size; if (l.s.placed()) r.s.shape = l.a.shape; all.push_back(r); }
+      size_t first = 0, last = all.size(); while (first < last && all[first].s.kind == Stride::Wait) first++; while (last > first && (all[last - 1].s.kind == Stride::Wait || all[last - 1].s.kind == Stride::Signal || all[last - 1].s.kind == Stride::Effect)) last--; // a rest at either end is taken once
+      for (size_t k = last; k-- > first;) { const Leg l = all[k]; if (l.s.kind == Stride::Signal || l.s.kind == Stride::Effect) continue; Leg r{l.s, l.b, l.a}; std::swap(r.s.in, r.s.out); r.s.turn = -r.s.turn; if (l.s.kind == Stride::Move || l.s.kind == Stride::Jump) r.s.to = l.a.at, r.s.size = l.a.size; if (l.s.placed()) r.s.shape = l.a.shape; all.push_back(r); }
     } else if (after == Again && !all.empty() && (at.at.length() > .001f || std::fabs(std::remainder(at.turn, 360.f)) > .01f || std::fabs(at.size - 1) > .001f || !at.shape.empty())) all.push_back({{Stride::Jump, {}, 0}, at, {}});
     float t = 0; for (auto& l : all) t += l.time(); if (t < .1f) all.push_back({{Stride::Wait, {}, .1f}, all.empty() ? Pose{} : all.back().b, all.empty() ? Pose{} : all.back().b}); // a round that takes no time never ends
   }
@@ -38,7 +40,7 @@ Motion::Pose Motion::pose(float t, bool bare) const {
   if (!waits && !bare) t += offset * whole; t = !loops() ? std::min(t, whole) : std::fmod(std::max(0.f, t), whole);
   for (auto& l : all) {
     const float d = l.time(); if (t >= d) { t -= d; if (&l == &all.back()) return l.b; continue; } const float k = t / d;
-    if (l.s.kind == Stride::Wait) return l.a; const float e = eased(k, l.s.in / 2, l.s.out / 2); Pose p{l.a.at + (l.b.at - l.a.at) * e, l.a.turn + (l.b.turn - l.a.turn) * e, l.a.size + (l.b.size - l.a.size) * e, l.a.shape};
+    if (l.s.kind == Stride::Wait) return l.a; if (l.s.kind == Stride::Shake) { Pose p = l.a; p.at = p.at + l.s.to * std::sin(TURN * k * float(shakes(l.s))); return p; } const float e = eased(k, l.s.in / 2, l.s.out / 2); Pose p{l.a.at + (l.b.at - l.a.at) * e, l.a.turn + (l.b.turn - l.a.turn) * e, l.a.size + (l.b.size - l.a.size) * e, l.a.shape};
     if (l.a.shape != l.b.shape) { p.shape.resize(std::max(l.a.shape.size(), l.b.shape.size())); for (size_t n = 0; n < p.shape.size(); n++) { const Vec2 a = n < l.a.shape.size() ? l.a.shape[n] : Vec2{}, b = n < l.b.shape.size() ? l.b.shape[n] : Vec2{}; p.shape[n] = a + (b - a) * e; } }
     if (l.s.kind == Stride::Circle) p.at = l.s.to + (l.a.at - l.s.to).turned(l.s.turn * TURN / 360 * e); return p;
   }

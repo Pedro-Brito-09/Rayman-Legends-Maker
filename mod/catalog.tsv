@@ -3,6 +3,7 @@ O	Basics	Checkpoint	world/ocean_retro/level/oc_shooter_b/subscene/oc_shooter_b_l
 O	Basics	Exit door	world/jungle/level/ju_rl_1b_scooby/page/subscene/ld/ju_rl_1b_scooby_page3_ld.isc#23/1	world/common/logicactor/exitritual/exitritualmanager/components/exitritualmanager_enchanted.tpl	6	0	1
 O	Basics	Portal	world/food_retro/level/fo_b3/subscene/fo_b3_ld.isc#181/6	world/common/logicactor/teleport/components/pageportal.tpl	570	0	1.1
 O	Basics	One-way portal	world/music_retro/level/cages/subscene/mu_guitar_ld.isc#9	world/common/logicactor/teleport/components/pageportal_oneway.tpl	46	0	1
+O	Basics	Painting	world/home/paintings_and_notifications/painting_levels/painting_deadland.isc#7	enginedata/actortemplates/tpl_texturegraphiccomponent.tpl	1	0	6.2
 O	Collectibles	Lum	world/music/level/pal/subscene/ld/mu_rl_pal_am_jugglingbumper_ld.isc#5	world/common/friendly/lums/components/basiclum.tpl	216	0	1
 O	Collectibles	Lum chain	world/music_retro/level/mu_shooter_b/subscene/mu_shooter_b_ld.isc#501/0	world/common/friendly/lumschain/components/lumschain.tpl	3640	0	1
 O	Collectibles	Lum bubble	world/jungle_retro/level/cages/subscene/ju_angryrayman_ld.isc#22	world/common/friendly/bubbleprize/components/bubbleprize_lum.tpl	1833	0	1

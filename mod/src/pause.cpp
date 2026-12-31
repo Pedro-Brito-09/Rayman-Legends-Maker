@@ -11,7 +11,7 @@ void Editor::leaveEditor() {
 }
 void Editor::pausePage(Rect r) {
   struct Choice { const char *id, *text, *tip; bool can; };
-  bool ready = level_.proven() && problems_.empty();
+  bool ready = level_.shareable() && problems_.empty();
   const Choice all[] = {{"resume", "Resume", "Back to editing (Esc)", true}, {"play", "Play level", "From the start (F5)", true}, {"save", dirty_ ? "Save *" : "Save", "Ctrl+S", true},
     {"share", level_.online.empty() ? "Share online" : "Update online", ready ? "Everyone can find and play it" : "First fix what About level lists, and finish it from the start", true}, {"mine", "My levels", "Open, create and import levels", true}, {"online", "Online levels", "Play what others made", true},
     {"settings", "Settings", "Sounds, grid and snapping", true}, {"help", "Controls", "Everything the mouse and keys do (F1)", true}, {"news", "What's new", "What changed in each version", true}, {"leave", "Exit to gallery", "Back to the game. Asks about unsaved changes", true}};

@@ -74,8 +74,9 @@ void sketchItems(Gfx& g, Pictures& pictures, const std::vector<Item>& items, Rec
       Rect cell; float size = std::fabs(i.scale.y) / l.scale * u; Vec2 mid = Vec2{(i.flip ? -l.dx : l.dx) * size, -l.dy * size}.turned(-i.angle), c = at(i.pos) + mid; float half = l.half * size;
       if (have && pictures.find(i.ref, cell) && l.kind == 'o') g.image(pictures.cut(), {c.x - half, c.y - half, half * 2, half * 2}, cell.inset(1), WHITE, -i.angle, i.flip); else g.circle(at(i.pos), std::max(2.f, .45f * u), 0xb0fff0c0);
     }
-    if (i.motion.kind == Motion::Steps) { Vec2 a = at(i.centre()); int n = 0; for (auto& l : i.motion.round()) { if (n++ >= int(i.motion.steps.size())) break; Vec2 b = at(i.centre() + l.b.at); if (l.s.kind != Stride::Jump) g.line(a, b, std::max(1.f, .18f * u), 0xb070e0ff); g.circle(b, std::max(1.5f, .3f * u), 0xff70e0ff); a = b; } }
-    if (i.motion.kind == Motion::Line) { Vec2 a = at(i.centre()), b = at(i.centre() + i.motion.to); g.line(a, b, std::max(1.f, .18f * u), 0xb070e0ff); g.circle(b, std::max(1.5f, .35f * u), 0xff70e0ff); }
+    Vec2 mid = i.centre(); if (i.motion.whole && i.group) { Vec2 p{1e9f, 1e9f}, q{-1e9f, -1e9f}; auto in = [&](Vec2 v) { p = {std::min(p.x, v.x), std::min(p.y, v.y)}; q = {std::max(q.x, v.x), std::max(q.y, v.y)}; }; for (auto& o : items) if (o.group == i.group) { if (o.points.empty()) in(o.pos); for (auto& v : o.points) in(v.at); } mid = (p + q) * .5f; }
+    if (i.motion.kind == Motion::Steps) { Vec2 a = at(mid); int n = 0; for (auto& l : i.motion.round()) { if (n++ >= int(i.motion.steps.size())) break; Vec2 b = at(mid + l.b.at); if (l.s.kind != Stride::Jump) g.line(a, b, std::max(1.f, .18f * u), 0xb070e0ff); g.circle(b, std::max(1.5f, .3f * u), 0xff70e0ff); a = b; } }
+    if (i.motion.kind == Motion::Line) { Vec2 a = at(mid), b = at(mid + i.motion.to); g.line(a, b, std::max(1.f, .18f * u), 0xb070e0ff); g.circle(b, std::max(1.5f, .35f * u), 0xff70e0ff); }
   }
 }
 int sketchHit(const Pictures& pictures, const Item& i, Vec2 pos, Vec2 w, float reach, Vec2 middle, float off) {

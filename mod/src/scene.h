@@ -15,6 +15,14 @@ public:
   /** Kinds: "scene" and "actor". On failure returns false and explains in error(). */
   bool read(const Bytes& data, const char* kind, Value& out);
   bool write(const Value& v, const char* kind, Bytes& out);
+  /** A template: {"$size", "actor"}, where each object says in "$size" how much memory it takes. */
+  bool readTemplate(const Bytes& data, Value& out);
+  bool writeTemplate(const Value& v, Bytes& out);
+  /** A number in a template: where it stands in the file, and as what. Paths begin with the class of the part. */
+  struct Mark { enum As : uint8_t { Byte, Whole, Signed, Short, Float } as; size_t at; };
+  struct Parts { std::map<std::string, Value> of; std::map<std::string, Mark> marks; };
+  /** The parts of a template that can be read, also when the file as a whole cannot. The first of each class. */
+  Parts parts(const Bytes& data);
   const std::string& error() const { return error_; }
 
 private:

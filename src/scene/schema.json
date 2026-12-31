@@ -10877,8 +10877,9 @@
    {
     "op": "field",
     "name": "gen",
-    "type": "virtual",
-    "off": 4
+    "type": "object",
+    "off": 4,
+    "fn": "gen"
    },
    {
     "op": "field",
@@ -83880,116 +83881,135 @@
    {
     "op": "field",
     "name": "curveSize",
-    "type": "virtual",
-    "off": 560
+    "type": "object",
+    "off": 560,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveSizeY",
-    "type": "virtual",
-    "off": 632
+    "type": "object",
+    "off": 632,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveAlpha",
-    "type": "virtual",
-    "off": 704
+    "type": "object",
+    "off": 704,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveRGB",
-    "type": "virtual",
-    "off": 776
+    "type": "object",
+    "off": 776,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveRGB1",
-    "type": "virtual",
-    "off": 848
+    "type": "object",
+    "off": 848,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveRGB2",
-    "type": "virtual",
-    "off": 920
+    "type": "object",
+    "off": 920,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveRGB3",
-    "type": "virtual",
-    "off": 992
+    "type": "object",
+    "off": 992,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveAnim",
-    "type": "virtual",
-    "off": 1064
+    "type": "object",
+    "off": 1064,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "parEmitVelocity",
-    "type": "virtual",
-    "off": 1136
+    "type": "object",
+    "off": 1136,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "parEmitVelocityAngle",
-    "type": "virtual",
-    "off": 1208
+    "type": "object",
+    "off": 1208,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "parEmitAngle",
-    "type": "virtual",
-    "off": 1280
+    "type": "object",
+    "off": 1280,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "parEmitAngularSpeed",
-    "type": "virtual",
-    "off": 1352
+    "type": "object",
+    "off": 1352,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveFreq",
-    "type": "virtual",
-    "off": 1424
+    "type": "object",
+    "off": 1424,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveParLifeTime",
-    "type": "virtual",
-    "off": 1496
+    "type": "object",
+    "off": 1496,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveEmitAlpha",
-    "type": "virtual",
-    "off": 1568
+    "type": "object",
+    "off": 1568,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveEmitColorFactor",
-    "type": "virtual",
-    "off": 1640
+    "type": "object",
+    "off": 1640,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveEmitSizeXY",
-    "type": "virtual",
-    "off": 1712
+    "type": "object",
+    "off": 1712,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveEmitAcceleration",
-    "type": "virtual",
-    "off": 1856
+    "type": "object",
+    "off": 1856,
+    "fn": "curve"
    },
    {
     "op": "field",
     "name": "curveEmitGravity",
-    "type": "virtual",
-    "off": 1784
+    "type": "object",
+    "off": 1784,
+    "fn": "curve"
    },
    {
     "op": "field",
@@ -85981,6 +86001,114 @@
     "name": "isSmooth",
     "type": "i32",
     "off": 36
+   }
+  ],
+  "gen": [
+   {
+    "op": "field",
+    "name": "computeAABB",
+    "type": "u32",
+    "off": 0
+   },
+   {
+    "op": "field",
+    "name": "useAnim",
+    "type": "u32",
+    "off": 4
+   },
+   {
+    "op": "field",
+    "name": "loop",
+    "type": "u32",
+    "off": 8
+   },
+   {
+    "op": "field",
+    "name": "useUVRandom",
+    "type": "u32",
+    "off": 12
+   },
+   {
+    "op": "field",
+    "name": "animstart",
+    "type": "u32",
+    "off": 16
+   },
+   {
+    "op": "field",
+    "name": "animend",
+    "type": "u32",
+    "off": 20
+   },
+   {
+    "op": "field",
+    "name": "animname",
+    "type": "u32",
+    "off": 24
+   },
+   {
+    "op": "field",
+    "name": "AnimUVfreq",
+    "type": "u32",
+    "off": 28
+   },
+   {
+    "op": "field",
+    "name": "useActorAlpha",
+    "type": "u32",
+    "off": 32
+   },
+   {
+    "op": "field",
+    "name": "a9",
+    "type": "u32",
+    "off": 36
+   },
+   {
+    "op": "field",
+    "name": "a10",
+    "type": "u32",
+    "off": 40
+   },
+   {
+    "op": "field",
+    "name": "a11",
+    "type": "u32",
+    "off": 44
+   },
+   {
+    "op": "field",
+    "name": "params",
+    "type": "object",
+    "fn": "5b82d0",
+    "off": 60
+   }
+  ],
+  "curve": [
+   {
+    "op": "field",
+    "name": "baseTime",
+    "type": "f32",
+    "off": 0
+   },
+   {
+    "op": "field",
+    "name": "min",
+    "type": "vec3",
+    "off": 4
+   },
+   {
+    "op": "field",
+    "name": "max",
+    "type": "vec3",
+    "off": 16
+   },
+   {
+    "op": "field",
+    "name": "curve",
+    "type": "object",
+    "fn": "66df00",
+    "off": 28
    }
   ]
  }

@@ -7,5 +7,6 @@ const CXX = path.join(process.env.LLVM_MINGW ?? 'C:/Tools/llvm-mingw-20261215-uc
 const exe = path.join(here, '../out/cook_test.exe');
 execFileSync(CXX, ['-std=c++20', '-O2', '-static', '-municode', '-DNOMINMAX', `-DLAYOUT_FILE="${at('src/scene/schema.json')}"`, `-DCATALOG_FILE="${at('mod/catalog.tsv')}"`, `-DBOXES_FILE="${at('mod/boxes.tsv')}"`, path.join(here, 'cook_test.cpp'), ...['value', 'scene', 'archive', 'catalog', 'level', 'motion', 'cook'].map((f) => src(`${f}.cpp`)), '-o', exe], { stdio: 'inherit' });
 const run = (...a) => new Promise((ok) => spawn(exe, [GAME, ...a], { stdio: 'inherit' }).on('close', ok));
+if (process.argv[2] === "first") process.exit(await run());
 const codes = await Promise.all([run(), ...[0, 1, 2, 3].map((p) => run('all', String(p)))]);
 process.exit(codes.some(Boolean) ? 1 : 0);

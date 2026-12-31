@@ -4,7 +4,7 @@
 #include "gfx.h"
 
 /** The game's picture so far, 480 by 270, as a JPEG file. Empty if that fails. Call before the editor draws. */
-std::string takePhoto(IDirect3DDevice9* dev);
+std::string takePhoto(IDirect3DDevice9* dev, const RECT* part = nullptr); // part: this one of the screen instead of its middle
 
 /** Reads the colours of the game's picture around a point without making the game wait: they come a few frames after they were asked for. */
 class Dropper {

@@ -1,8 +1,10 @@
 // The level editor: what the mouse and keys do, and the panels around it.
 #pragma once
+#include <atomic>
 #include <memory>
 #include <optional>
 #include "doors.h"
+#include "gallery.h"
 #include "online.h"
 #include "photo.h"
 #include "presence.h"
@@ -15,7 +17,12 @@
 class Editor {
 public:
   explicit Editor(const std::wstring& gameFolder);
+  /** Presses "any button" on the title screen for the player, who has asked for the editor. */
+  bool pressing() const { return pressing_; }
   /** Before a run begins the game hears nothing but the way into its pause menu. */
+  /** The button of the suitcase, on the keyboard and on a gamepad. While somebody stands under the painting of a level it opens the page of that level instead. */
+  static constexpr int SUITCASE = 'P'; static constexpr uint16_t SUITCASE_PAD = 0x8000;
+  bool takesSuitcase() const { return atPainting_; }
   bool holding() const { return stage_ && !open() && stage_->holding(); }
   bool open() const { return open_ || watching_; } // the game hears no keys, mouse or gamepad meanwhile
   bool wantsKeys() const { return open(); }
@@ -43,9 +50,11 @@ private:
   void step(IDirect3DDevice9* dev, const Input& in, float clientW, float clientH);
   bool ready();
   void toggle();
-  void welcome();           // the ways in from the game itself
+  void welcome(float dt);           // the ways in from the game itself
   void startEditing();
   void backToGame();
+  /** Sees to it that the player's own save is in the game: before the editor opens, and again after it was left. */
+  void mindSave(float dt);
   void settle(Item& i);
   Vec2 heart(const Item& i) const;                                  // from its place to the middle of what shows, for scenery whose picture stands beside its place
   template <class F> void steady(Item& i, F change) { Vec2 was = heart(i); change(); i.pos = i.pos + was - heart(i); } // turns, mirrors or resizes it around that middle
@@ -59,6 +68,8 @@ private:
   void newLevel(int theme, const std::string& name);
   bool openLevel(const std::wstring& file);
   void save(bool copy = false);
+  void saveItself();
+  void keepSaved(float dt);
   void say(const std::string& s, bool bad = false) { message_ = s; messageBad_ = bad; messageTime_ = 4; messageAge_ = 0; ui_.noise(bad ? Sound::Bad : Sound::Toast); if (bad) logf("! %s", s.c_str()); }
   void toast(float dt);
   /** Big letters across the screen, with the time counting up, and paper flying. */
@@ -118,6 +129,10 @@ private:
   bool selected(int id) const;
   void select(int id, bool add);
   Item* only();
+  /** The one whose movement is worked on: the only chosen thing, or the one that leads the chosen group. */
+  const Item* rider() const; Item* rider() { return const_cast<Item*>(std::as_const(*this).rider()); }
+  int crowd() const; // the group that is chosen, all of it and nothing else, or 0
+  void inspectCrowd(float x, float& y, float w);
   void eraseSelected();
   void copy();
   void paste();
@@ -171,7 +186,7 @@ private:
   /** The timeline of the steps. (timeline.cpp) */
   struct Reel { enum class Grab { None, Head, Edge, In, Out, Order, Slide }; int of = 0; float at = 0, from = 0, span = 0, x = 0, was = 0; bool going = false, fit = true, moved = false, mine = false, start = true; /* the thing itself is chosen, no step */ Grab grab = Grab::None; } reel_;
   /** The thing at the end of a step takes the place of the thing itself for a moment. (posing.cpp) */
-  std::optional<Item> stand_; Item posed_; int poseOf_ = 0; Motion poseWas_; /* before the drag */ Drag poseDrag_{}; bool posing_ = true; bool poseIn(); void poseOut(bool keys = false), pickStep(int k); int poseStep() const; float stepEnd(const Item& i, int k) const; static Item standing(const Item& i, const Motion::Pose& p); const Item& atRest(const Item& i) const { return stand_ && stand_->id == i.id ? *stand_ : i; }
+  std::optional<Item> stand_; std::vector<Item> stands_; /* the others of its group */ Vec2 standAt_; Vec2 pivotOf(const Item& i) const { return stand_ && stand_->id == i.id ? standAt_ : level_.pivot(i); } Item posed_; int poseOf_ = 0; Motion poseWas_; /* before the drag */ Drag poseDrag_{}; bool posing_ = true; bool poseIn(); void poseOut(bool keys = false), pickStep(int k); int poseStep() const; float stepEnd(const Item& i, int k) const; static Item standing(const Item& i, const Motion::Pose& p, Vec2 c, bool own = true); const Item& atRest(const Item& i) const { return stand_ && stand_->id == i.id ? *stand_ : i; }
   bool timed() const, previewed(Level& out) const; float timelineHeight() const; void timeline(), playReel(), addStep(Item& i, int kind), copyStep(Item& i), dropStep(Item& i), splitStep(Item& i); // steps.cpp; which step of the movement is open, and of which object
   void inspectLinks(Item& i, float x, float& y, float w);
   // attach.cpp: things that hang on others
@@ -207,7 +222,7 @@ private:
   void follow(float dt), drawTrail();
   void drawReach(); // reach.cpp: how far players jump from the mouse
   /** For another level: nothing of the last one can be undone or shown. */
-  void forget() { undo_.clear(); redo_.clear(); steps_.clear(); ends_.clear(); dressed_.clear(); rooting_.clear(); veils_ = 0; veiled_.clear(); folded_.clear(); guest_ = false; rest_.clear(); }
+  void forget() { undo_.clear(); redo_.clear(); steps_.clear(); ends_.clear(); dressed_.clear(); rooting_.clear(); veils_ = 0; veiled_.clear(); folded_.clear(); guest_ = false; rest_.clear(); unsaved_ = 0; itself_ = false; }
 
   // chain.cpp: the curve a root grows or a lum chain flies along
   /** `at`, `way`: the path's points and how it leaves them, seen from the thing. `line`: the path in the level. `need`: how long it has to be for the space between the lums. `lums`: none for a root. */
@@ -247,7 +262,7 @@ private:
   void leaveFor(std::function<void()> go); // asks first when changes would be lost
   void connect();
   void fetchList();
-  void fetchLevel(const std::string& id, bool playNow, std::vector<Run> look = {});
+  void fetchLevel(const std::string& id, bool playNow, std::vector<Run> look = {}, bool through = false);
   bool mineOnline(const std::string& id) const;
   static bool canEdit(const Value& l) { return l["mine"].truthy() || !l.find("remix") || l["remix"].truthy(); } // an older server does not say; then the level itself does
   void endVisit();
@@ -310,6 +325,10 @@ private:
   struct Update; std::shared_ptr<Update> update_; std::string updateTold_; // outlives us while a download is on its way
   void tellUpdate(); std::string updateState() const;
   // retake.cpp
+  void readyPortraits(), fetchPortraits(const Level& l), showPortrait(const std::string& id, const std::string& key), portraitFrame(float dt), portraitRow(Item& i, float x, float& y, float w), notThrough(const std::string& why), goThrough(std::function<void()> go); bool restoreTrip(), endTrip(), portraitsReady(const Level& l) const, copyText(const std::string& t); static std::string portraitOf(const Item& i); // (portrait.cpp)
+  struct Placed { size_t at; bool sub; }; std::vector<Placed> nested() const; static std::string newHubKey(); static void ownHub(Level& l); bool noTeensies(std::vector<int>& made); // (hub.cpp)
+  void hubRow(float x, float& y, float w), sublevelRows(Item& i, float x, float& y, float w), fetchSubs(const std::string& id), subList(const Value& hub, Rect r), leaveHub(bool own); bool backToHub();
+  std::wstring wallFile(const std::string& key) const; void readWall(), remakeWall(), keepWall(std::vector<Gallery::Work> all), takeDown(const std::string& id), hangUp(const Value& l, const std::string& file), fetchWall(const Value& l), wallButton(const Value& l, Rect r), wallFrame(float dt), backToWall(), drawWallTags(); bool onWall(const std::string& id) const, wallPage(), wallTags() const;
   void retake(const std::string& id), retakeHere(), endFraming(), framePicture(), sendPicture(const std::string& photo);
   Page framing_ = Page::None; bool frameShot_ = false, framePan_ = false; Vec2 frameAt_; float flash_ = 0; // framing_: the page to go back to while a view is chosen
   // status.cpp
@@ -375,13 +394,23 @@ private:
   std::unique_ptr<Stage> stage_;
   bool open_ = false;
   Doors doors_;
+  /** What is known about a level that paintings lead to. */
+  struct Portrait { enum State { Asked, Shown, Gone, Failed } state = Asked; std::string name, by, key; int hard = 0; unsigned long again = 0; std::shared_ptr<std::atomic<int>> made; }; std::map<std::string, Portrait> portraits_; float portraitWait_ = 0;
+  std::function<void()> later_, onward_; Level laterLevel_; float laterWait_ = 0; // later_: starts a level once its paintings are ready. onward_: goes to the level behind a painting once this one is finished
+  double throughAt_ = 0; bool throughCounts_ = false; unsigned through_ = 0; // when somebody jumped into a painting whose level is on its way, and in which run
+  struct Trip { Level level, kept; std::vector<Level> undo, redo; std::wstring file; bool dirty; }; std::unique_ptr<Trip> trip_; // the level being made, while one behind its paintings is played
+  struct HubStop { Level level; int rev; bool own, guest; Vec2 at; }; std::vector<HubStop> hubs_; Vec2 throughSpot_; std::optional<Vec2> startAt_; // the hubs whose paintings led here, the last one last. throughSpot_: in front of that painting. startAt_: where the next play() begins
+  std::map<std::string, Value> subs_; std::set<std::string> spread_, shut_; int subsFor_ = 0; float hubOut_ = 0; bool newHub_ = false; std::string newUnder_, newUnderName_; // subs_: by hub, the shared levels under it; spread_: hubs that show theirs in the list; shut_: those on this PC that do not
+  Gallery gallery_; Value wallShot_; std::string fromWall_, wallSeen_; bool wallCheck_ = false; // wallShot_: the level whose page is to be photographed; fromWall_: the level that is played out of a painting
+  std::atomic<bool> atPainting_{false}; bool byPad_ = false; uint16_t padWas_ = 0;
+  bool pressing_ = false, awaiting_ = false, continued_ = false, returning_ = false; float awaited_ = 0; // the editor opens once the save is there; saving goes on once the game is back
   std::string home_;                       // where the game was before the editor took over
   LARGE_INTEGER last_{};
 
   Level level_, kept_;                     // kept_: as of the last undo step
   std::vector<Level> undo_, redo_;
   std::vector<int> chosen_, keptChosen_;
-  std::wstring file_; bool dirty_ = false; float sinceSave_ = 0;
+  std::wstring file_; bool dirty_ = false; float sinceSave_ = 0, unsaved_ = 0; /* seconds with changes that are not in the file */ bool itself_ = false; // the file was last written by saveItself
   Value settings_;
 
   bridge::Camera cam_{0, 0, 30};
@@ -403,7 +432,7 @@ private:
   std::vector<bridge::Camera> held_; size_t late_ = 1; // cameras given to the game, the newest last. Its picture is this many behind
   std::optional<bridge::Camera> glide_;    // where the view is going
   bool solid_ = false; float turnTo_ = 0, tiltTo_ = 0, grabTurn_ = 0, grabTilt_ = 0; // the view from the side, and where it turns to
-  float zoomTo_ = 0; Vec2 zoomAt_;
+  float zoomTo_ = 0; Vec2 zoomAt_; Rect wallAt_{};
   std::vector<int> marked_; float markAge_ = 9, grow_ = 0; // the selection's frame closes in on it
   Page shownPage_ = Page::None;
   std::vector<std::string> problems_; float checked_ = 0;

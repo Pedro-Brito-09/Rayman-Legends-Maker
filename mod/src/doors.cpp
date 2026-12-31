@@ -6,7 +6,7 @@
 #include <mutex>
 #include "bridge.h"
 #include <thread>
-#include "catalog.h"
+#include "shop.h"
 #include "painting.h"
 
 namespace {
@@ -15,18 +15,7 @@ constexpr const char *MENUS = "cache/itf_cooked/pc/world/common/ui/menupause/pc/
 constexpr Vec2 PLACE{8.7f, .12f}; constexpr float FLOOR = -3.47f, SIZE = .66f; constexpr uint32_t CHANNEL = 0x4c454454;
 std::wstring game; std::atomic<bool> chosen{false}; std::atomic<int> painted{0}; // 1: ready, 2: cannot be made
 
-bool write(const std::wstring& name, const void* data, size_t size) {
-  std::wstring at = game; for (const wchar_t* p : {L"\\cache", L"\\itf_cooked", L"\\pc", L"\\world", L"\\leveleditor"}) { at += p; CreateDirectoryW(at.c_str(), nullptr); }
-  FILE* f = _wfopen((at + L"\\" + name).c_str(), L"wb"); if (!f) return false; bool ok = fwrite(data, 1, size, f) == size; return (fclose(f) == 0) && ok;
-}
-/** The game's archives and scene layout. Only open while something is being made. */
-struct Shop {
-  Catalog catalog; GameFiles files; bool ok; Shop() { ok = catalog.open(game); files.open(game); }
-  bool read(const std::string& path, Value& v) { Bytes b; return ok && files.read(path + ".ckd", b) && catalog.codec().read(b, "scene", v); }
-  bool save(const Value& v, const std::string& name) { Bytes b; return catalog.codec().write(v, "scene", b) && write(std::wstring(name.begin(), name.end()), b.data(), b.size()); }
-};
-Value* called(Value& scene, const char* name) { for (auto& a : scene.at("ACTORS").items()) if (a["USERFRIENDLY"].str() == name) return &a; return nullptr; }
-Value* part(Value& actor, const char* kind) { for (auto& c : actor.at("COMPONENTS").items()) if (c["$class"].str() == kind) return &c; return nullptr; }
+bool write(const std::wstring& name, const void* data, size_t size) { return Shop::write(game, name, data, size); }
 void lower(Value& a, double by) { Value &p = a.at("POS2D").items()[1]; p = p.num() + by; if (a["parentBind"].isObject()) { Value& o = a.at("parentBind").at("offsetPos").items()[1]; o = o.num() + by; } }
 
 /** The game opens a file: which one of ours to open instead. A menu is made from the stock one when it is first asked for. */
@@ -35,7 +24,7 @@ std::string swapped(const std::string& path) {
   size_t n = strlen(MENUS); if (path.compare(0, n, MENUS)) return {};
   std::string name = path.substr(n); if (name != "menupause_home.isc.ckd" && name != "menupause_main.isc.ckd" && name != "menupause_main_checkpoint.isc.ckd") return {};
   std::lock_guard<std::mutex> hold(lock); for (auto& [d, ok] : done) if (d == name) return ok ? OURS + name : std::string();
-  static Shop shop; Value v; bool ok = shop.read(path.substr(strlen("cache/itf_cooked/pc/"), path.size() - strlen("cache/itf_cooked/pc/") - 4), v) && Doors::addButton(v) && shop.save(v, name);
+  static Shop shop(game); Value v; bool ok = shop.read(path.substr(strlen("cache/itf_cooked/pc/"), path.size() - strlen("cache/itf_cooked/pc/") - 4), v) && Doors::addButton(v) && shop.save(v, name);
   done.push_back({name, ok}); logf("%s: %s", name.c_str(), ok ? "with our button" : "left as it is"); return ok ? OURS + name : std::string();
 }
 bool take(uint32_t name) { static const uint32_t ours = stringId(Doors::BUTTON); if (name != ours) return false; chosen = true; return true; }
@@ -55,7 +44,7 @@ bool dress(Bytes& b, const std::string& dir, const std::string& file) {
 
 /** The painting: trigger, puppet and frame of the stock "Heroes" one, and the kind of door that lets players out of such a painting again, right below it. */
 bool paint() {
-  Shop shop; Value v, room; Bytes puppet; Canvas sheet; const std::string HOME = "world/home/", OURS_DIR = "world/leveleditor/";
+  Shop shop(game); Value v, room; Bytes puppet; Canvas sheet; const std::string HOME = "world/home/", OURS_DIR = "world/leveleditor/";
   if (!shop.read(HOME + "paintings_and_notifications/painting_costumes/costumes.isc", v) || !shop.read(HOME + "level/challenge/challenge.isc", room)) return false;
   Value *n = called(v, "node_h"), *p = called(v, "Painting"), *f = called(v, "FRAME"), *d = called(room, "homedoorznowalk"); if (!n || !p || !f || !d) return false;
   Value node = *n, painting = *p, frame = *f, door = *d;

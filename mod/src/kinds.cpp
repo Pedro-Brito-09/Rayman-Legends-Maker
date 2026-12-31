@@ -16,7 +16,7 @@ void Editor::turnInto(Item& i, const char* file) {
   const Entry* to = catalog_.kind(file); const Value* is = to && to->ref != i.ref ? catalog_.example(to->ref) : nullptr; if (!is) return;
   if (to->zone()) for (const char* k : {"lookAtOffset/0", "lookAtOffset/1", "lookAtOffset/2", "blendingZoneStart", "modifierPriority"}) if (std::string p = CAMERA + std::string(k); !placeOf(i, p).empty()) { float v = valueOf(i, p); i.set(p, v); if (std::string(k).rfind("lookAt", 0) == 0) i.set(CAMERA + std::string("lookAtOffsetMax/") + p.back(), v); } // the examples come from levels of their own
   if (const Entry* was = catalog_.find(i.ref); was && was->defeat() != to->defeat()) { i.scale = to->defeat() ? Vec2{std::max(10.f, std::fabs(i.scale.x) * 2), std::max(8.f, std::fabs(i.scale.y) * 2)} : i.scale * .5f; i.angle = 0; } // one counts in metres, the other from its middle
-  i.ref = to->ref; std::erase_if(i.settings, [&](auto& s) { return s.first != Cook::SONG && !Cook::peek(*is, s.first); });
+  i.ref = to->ref; std::erase_if(i.settings, [&](auto& s) { return s.first != Cook::SONG && !(s.first == Cook::DELAY && Cook::delays(*to)) && !Cook::peek(*is, s.first); });
 }
 
 /** One of a long list, under a button that opens it. Returns the row that was clicked, or -1; rows without a number are headings. */
@@ -55,6 +55,9 @@ void Editor::inspectKind(Item& i, float x, float& y, float w) {
   const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); if (!e || !e->family) return;
   const std::string family = e->family, f = e->file; const char* to = nullptr;
   auto head = [&](const char* t) { ui_.label(t, x, y + 10, 15); y += 24; }; auto note = [&](const char* t, uint32_t c = SOFT) { ui_.label(t, x, y + 6, 12, c); y += 18; };
+  if (family == "Trigger" || family == "Relay") {
+    const Value* s = i.setting(Cook::DELAY); float v = s ? s->f() : 0; const int c = amount("delay", "Delay", family == "Relay" ? "How long it waits before it does its part" : "How long it waits before it sets off what it is linked to, after a player set it off", x, y, w, v, .02f, 0, 600, "%.2f s", s); if (c == 1 && v >= .005f) i.set(Cook::DELAY, v); if (c == 2 || (c == 1 && v < .005f)) unset(i, Cook::DELAY); y += 2;
+  }
   if (family == "Trigger") {
     head("Set off by"); int by = ends(f, "_hit_once.tpl") ? 1 : ends(f, "/lastplayertrigger_box.tpl") ? 2 : ends(f, "/cameradetector.tpl") ? 3 : e->defeat() ? 4 : 0;
     int a = choose("by", x, y, w, {"A player", "A hit"}, by, "A player: goes off when a player gets in. A hit: goes off when a player hits it"), b = choose("by2", x, y, w, {"All players", "The camera"}, by - 2, "All players: waits until everyone is in it. The camera: goes off when it comes into view");
@@ -63,7 +66,7 @@ void Editor::inspectKind(Item& i, float x, float& y, float w) {
     if (a == 0 && by) to = "/trigger_box_once.tpl"; if (a == 1) to = "/trigger_box_hit_once.tpl"; if (b == 0) to = "/lastplayertrigger_box.tpl"; if (b == 1) to = "/cameradetector.tpl";
     if (!by) {
       head("What it does"); int is = ends(f, "_openclose.tpl") ? 1 : ends(f, "_openonce.tpl") ? 2 : ends(f, "_closeonce.tpl") ? 3 : 0;
-      static const char* TELL[] = {"Starts, opens or shows what it is linked to", "On while a player is in it, off again when nobody is", "Only turns things on. They stay on", "Only turns things off, such as fire. They stay off"};
+      static const char* TELL[] = {"Starts, opens or shows what it is linked to", "On while a player is in it, else off", "Only turns things on. They stay on", "Only turns things off, such as fire. They stay off"};
       int k = choose("does", x, y, w, {"Sets off", "On and off"}, is, nullptr), m = choose("does2", x, y, w, {"Turns on", "Turns off"}, is - 2, nullptr); note(TELL[is]); y += 4;
       static const char* FILE[] = {"/trigger_box_once.tpl", "/trigger_box_openclose.tpl", "/trigger_box_openonce.tpl", "/trigger_box_closeonce.tpl"}; if (m >= 0) k = m + 2; if (k >= 0 && k != is) to = FILE[k];
     }
@@ -85,6 +88,21 @@ void Editor::inspectKind(Item& i, float x, float& y, float w) {
   } else if (family == "Sound zone") {
     head("Sound in this zone"); static const auto ROWS = [] { std::vector<std::pair<int, const char*>> r; int n = 0; for (auto& q : NOISES) r.push_back({n++, q.name}); return r; }(); int now = 0, n = 0; for (auto& q : NOISES) { if (ends(f, q.file)) now = n; n++; }
     if (int k = pickRow("noise", x, y, w, ROWS, now, "A sound that goes on while the players are in the zone, and fades out around it"); k >= 0) to = NOISES[k].file;
+  } else if (family == "Murphy trigger") {
+    head("When a player gets in"); const int is = ends(f, "_leavezone.tpl"); if (int k = choose("murf", x, y, w, {"He comes", "He leaves"}, is, "Murphy helps from here on, or no longer"); k >= 0) to = k ? "/raymantomurphy_trigger_box_leavezone.tpl" : "/trigger_box_automurphyactivation.tpl"; note(is ? "He is gone until a trigger brings him back" : "He stays until a trigger sends him away");
+    if (level_.goals.murphy) { y += 4; note("This older level has Murphy from the start."); if (ui_.button("murfall", {x, y, w, 26}, "Only where triggers bring him")) { level_.goals.murphy = false; doubts_ = doubts(); } y += 32; }
+    y += 4; ui_.checkbox("critters", {x, y, w, 24}, "Plays with small creatures too", level_.goals.critters); if (ui_.hover({x, y, w, 24})) ui_.tip("In the whole level: rats, spiders, bats, owls and the like. His button makes them react. It is only for show"); y += 30;
+  } else if (family == "Duck trigger") {
+    head("When a player gets in, all of them"); const Value* s = i.setting(Cook::FORM); const bool duck = !s || s->i() == 2; if (int k = choose("form", x, y, w, {"Become ducks", "Turn back"}, !duck, "As in the duck levels: small, and weaker than the heroes"); k >= 0) i.set(Cook::FORM, k ? 0 : 2); note(duck ? "They stay ducks until a trigger turns them back" : "They are themselves again from here on");
+  } else if (family == "Mosquito") {
+    const bool off = ends(f, "_exit_box.tpl"); head("Players"); if (int k = choose("fly", x, y, w, {"Get on here", "Get off here"}, off, "On: jump onto a mosquito to fly on it. Off: whoever flies there gets off and walks on"); k >= 0) to = k ? "/shootercheckpoint_exit_box.tpl" : "/shootercheckpoint_in.tpl";
+    if (off) note("The windsock where players let go"); else {
+      auto pace = [&](const char* key, const char* name, const char* tip, float normal, float per, float lo, float hi, const char* format) { const Value* s = i.setting(key); float v = s ? s->f() : normal; const int c = amount(key, name, tip, x, y, w, v, per, lo, hi, format, s); if (c == 1) i.set(key, v); if (c == 2) unset(i, key); };
+      pace(Cook::FLY_X, "Speed to the right", "How fast the screen moves on while they fly. Less than 0: to the left", Cook::FLIGHT, .05f, -30, 30, "%.1f m/s"); pace(Cook::FLY_Y, "Speed upwards", "Less than 0: down", 0, .05f, -30, 30, "%.1f m/s"); pace(Cook::FLY_BACK, "Camera distance", "Farther away shows more of the level", Cook::FLY_FAR, .1f, 5, 60, "%.1f m");
+      note("Change it later: Mosquito speed zone");
+    }
+  } else if (family == "Mosquito speed") {
+    head("From here on, while they fly"); const char *N = "How fast the screen moves on. Less than 0: to the left. 0: it stops", *C = "476de974/camModifier/"; const std::string c = C; field(i, (c + "moveSpeed/0").c_str(), "Speed to the right", N, x, y, w, .05f, -30, 30, "%.1f m/s"); field(i, (c + "moveSpeed/1").c_str(), "Speed upwards", "Less than 0: down", x, y, w, .05f, -30, 30, "%.1f m/s"); field(i, (c + "zOffset").c_str(), "Camera distance", "Farther away shows more of the level", x, y, w, .1f, 5, 60, "%.1f m");
   } else if (family == "Hide when close") {
     head("When a player gets in"); if (int k = choose("hide", x, y, w, {"Hides", "Hides for good"}, ends(f, "/trigger_fade_out.tpl"), "Hides: it comes back when the player leaves"); k >= 0) to = k ? "/trigger_fade_out.tpl" : "/trigger_fade_in_out.tpl";
   }

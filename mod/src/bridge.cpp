@@ -22,7 +22,7 @@ constexpr uint32_t MOVE = 0x520060, SET_SCALE = 0x5214d0, SET_FLIP = 0x51e540, R
 constexpr uint32_t WORLDS = 0xee1678, SYSTEM = 0xe4616c, SPAWN = 0x430b00, SPAWN_INFO = 0x414ce0, COPY_PATH = 0x409fe0, SUB_SCENE_TABLE = 0xd99230;
 constexpr uint32_t OPEN_FILE = 0x5b9a70, OPEN_FILE_SLOT = 0xd974b4, READ_FILE = 0x5b9d70, READ_FILE_SLOT = 0xd974b8, STEAM_FILES = 0xe13b38 - 0xd97490; // the Steam version has a table of its own, this far on, and uses that one
 constexpr uint32_t JUMP_IN_SLOT = 0xdb4838, JUMP_IN = 0x7a77a0, GO_INSIDE_SLOT = 0xdb483c, GO_INSIDE = 0x7aa7b0; // of the part that makes a painting something to jump into
-constexpr uint32_t PAINTING_TABLE = 0xdb47a8, SET_CHILD = 0x7a9080, PART_COUNT = 0x21c, PART_LIST = 0x220; // child 0 is the picture
+constexpr uint32_t MURPHY_OFF = 0x5cd900, PAINTING_TABLE = 0xdb47a8, SET_CHILD = 0x7a9080, PART_COUNT = 0x21c, PART_LIST = 0x220; // child 0 is the picture
 constexpr uint32_t PAUSE_STEP = 0x4e1620, PAUSE_STEP_CALL = 0x4e4860, UNPAUSE = 0x416040; // the call sits in the code itself
 // Offsets inside what runs the pause menu, a menu and a menu's part.
 constexpr uint32_t PAUSE_MENU = 0x2c, PART_OWNER = 8, PART_FLAGS = 0x2c, OBJ_ID = 0x28, MENU_CHOSEN = 0xe8;
@@ -44,6 +44,10 @@ uint8_t* exe() { static auto b = reinterpret_cast<uint8_t*>(GetModuleHandleA(nul
 /** Where the places are in an exe that is not Steam's; empty in that one. Sorted. */
 std::vector<std::pair<uint32_t, uint32_t>> elsewhere;
 bool has(uint32_t address) { auto p = std::lower_bound(elsewhere.begin(), elsewhere.end(), std::pair{address, 0u}); return elsewhere.empty() || (p != elsewhere.end() && p->first == address); }
+// The player's save: what writes it, the title screen, and what Continue there does.
+constexpr uint32_t SAVE = 0x5d1ce0, SAVE_LOADED = 0x10f4, MAY_SAVE = 0xf0;
+constexpr uint32_t PLATFORM = 0xee16c8, READ_SAVE = 0x94, SCREEN = 0xc, TITLE_TABLE = 0xdfc3a0, CONTINUE = 0xb230f0, T_STARTING = 0x58, T_HAS_SAVE = 0x5c, T_STEP = 0x68, T_BOX = 0x6c, T_MENU = 0x70;
+constexpr bool saveful(uint32_t a) { return a == SAVE || a == PLATFORM || a == TITLE_TABLE || a == CONTINUE; }
 constexpr bool ghostly(uint32_t a) { return a == GHOST_LOAD || a == GHOST_START || a == GHOST_STOP || a == GHOST_FREE; }
 bool ghosts() { return has(GHOST_LOAD) && has(GHOST_START) && has(GHOST_STOP) && has(GHOST_FREE); }
 uint32_t place(uint32_t address) { if (elsewhere.empty()) return address; auto p = std::lower_bound(elsewhere.begin(), elsewhere.end(), std::pair{address, 0u}); if (p != elsewhere.end() && p->first == address) return p->second; logf("no place for %x", address); return address; }
@@ -129,8 +133,8 @@ void* __fastcall onOpenFile(void* m, int edx, GamePath* p, int mode) { GamePath 
 int(__fastcall* readFile)(void*, int, GamePath*, void*);
 int __fastcall onReadFile(void* m, int edx, GamePath* p, void* out) { GamePath room; return readFile(m, edx, instead(p, room), out); }
 
-void (*wentIn)(const char* name, bool inside);
-void tellIn(void* me, bool inside) { void* o = field<void*>(me, PART_OWNER); const char* name = o ? field<const char*>(o, OBJ_NAME) : nullptr; if (name && wentIn) wentIn(name, inside); }
+std::vector<void (*)(const char* name, bool inside)> wentIn;
+void tellIn(void* me, bool inside) { void* o = field<void*>(me, PART_OWNER); const char* name = o ? field<const char*>(o, OBJ_NAME) : nullptr; if (name) for (auto f : wentIn) f(name, inside); }
 void(__fastcall* jumpIn)(void*); // takes nothing else, unlike the next one
 void __fastcall onJumpIn(void* me) { tellIn(me, false); jumpIn(me); }
 void(__fastcall* goInside)(void*, int, void*);
@@ -158,6 +162,13 @@ bool divert(uint32_t call, uint32_t expected, void*& before, void* ours) {
   if (!VirtualProtect(c, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
   to = int32_t(static_cast<uint8_t*>(ours) - (c + 5)); memcpy(c + 1, &to, 4); FlushInstructionCache(GetCurrentProcess(), c, 5); return VirtualProtect(c, 5, old, &old);
 }
+/** Every call of one of the game's functions goes to ours instead. The calls are looked for, so that other builds of the game need no more than the function. */
+int divertAll(uint32_t expected, void*& before, void* ours) {
+  auto nt = reinterpret_cast<IMAGE_NT_HEADERS*>(exe() + reinterpret_cast<IMAGE_DOS_HEADER*>(exe())->e_lfanew); auto part = IMAGE_FIRST_SECTION(nt); uint8_t *from = exe() + part->VirtualAddress, *to = at<uint8_t*>(expected); const uint32_t size = part->Misc.VirtualSize; int n = 0; DWORD old;
+  before = to; if (size < 5 || !VirtualProtect(from, size, PAGE_EXECUTE_READWRITE, &old)) return 0;
+  for (uint8_t *c = from, *end = from + size - 5; c <= end; c++) if (*c == 0xe8) { int32_t by; memcpy(&by, c + 1, 4); if (c + 5 + by != to) continue; by = int32_t(static_cast<uint8_t*>(ours) - (c + 5)); memcpy(c + 1, &by, 4); n++; }
+  FlushInstructionCache(GetCurrentProcess(), from, size); VirtualProtect(from, size, old, &old); return n;
+}
 unsigned loadCount; std::string current, stay; bool left, ours;
 
 // The score screen has four marks at a quarter, a half, three quarters and all of one number: bronze, silver, lucky ticket, gold.
@@ -166,6 +177,8 @@ constexpr uint32_t TEENSY_ROOM = 0x5c1f90, TEENSY_ROOM_CALLS[] = {0x77dcda, 0x77
 constexpr uint32_t TICKET = 0x684930, TICKET_CALLS[] = {0x93552b, 0x93567a, 0x935c3c, 0x941727}; // asked by the score screen: 0 leaves the ticket out
 struct { int cups[3], teensies = -1; } goal; bool pausedCount; DWORD countFrom, countTo;
 bool ownCount() { return !stay.empty() && goal.teensies >= 0 && goal.teensies != 3 && goal.teensies != 10; }
+int(__fastcall* save)(void*, int, int, int); bool saves = true, diverted = false, worth = false; // worth: there was progress to go back to when saving went off
+int __fastcall onSave(void* game, int edx, int slot, int quiet) { return saves ? save(game, edx, slot, quiet) : 1; }
 int(__fastcall* ticket)(void*, int, const uint32_t*);
 int __fastcall onTicket(void* saved, int edx, const uint32_t* level) { return stay.empty() ? ticket(saved, edx, level) : 0; }
 void(__fastcall* setMarks)(void*, int, uint32_t);
@@ -249,7 +262,7 @@ bool bridge::supported() {
     constexpr bool pretend = false;
 #endif
     if (l.same() && !pretend) return true;
-    known::Found f = known::find(exe()); std::string gone; bool all = true; for (uint32_t a : f.lost) { char b[12]; snprintf(b, 12, " %x", a); gone += b; all = all && (a == OPEN_FILE_SLOT + STEAM_FILES || a == READ_FILE_SLOT + STEAM_FILES || ghostly(a)); } // only Steam has those two, and without the ghosts the rest still works
+    known::Found f = known::find(exe()); std::string gone; bool all = true; for (uint32_t a : f.lost) { char b[12]; snprintf(b, 12, " %x", a); gone += b; all = all && (a == OPEN_FILE_SLOT + STEAM_FILES || a == READ_FILE_SLOT + STEAM_FILES || ghostly(a) || saveful(a)); } // only Steam has those two, and without the ghosts the rest still works
     logf("another build of the game: found %u places, not these:%s", unsigned(f.places.size()), gone.empty() ? " none" : gone.c_str()); for (auto& [a, b] : f.places) if (a == GAME) logf("the game is at %x here, %x in the Steam version", b, a);
     if (!f.votes.empty()) logf("clues:%s", f.votes.c_str()); for (auto& l : f.look) logf("%s", l.c_str()); std::string where; for (auto& [a, b] : f.places) { char w[24]; snprintf(w, sizeof w, " %x>%x", a, b); where += w; } logf("places:%s", where.c_str()); if (all) elsewhere = std::move(f.places); if (all && !ghosts()) logf("replay ghosts stay off");
     return all;
@@ -313,12 +326,37 @@ void bridge::runClock(double s, bool runs) { run.at = std::max(0., s); run.runs 
 void bridge::endRunClock() { if (run.on && run.game) field<Beat>(run.game, 2 * BEAT_SIZE).on = 0; run.on = run.runs = false; if (caughtUp) logf("%d moves caught up with the clock in %d steps", caughtUp, caughtSteps); caughtUp = caughtSteps = 0; moved.clear(); }
 double bridge::runClock() { return run.at; }
 
+// A level's own header lists the forms (mosquito, duck) whose bodies it needs. The game's paintings hand that list over; a level that is loaded by its path gets none, so it is taken from the loaded scene.
+constexpr uint32_t SCENE_READY = 0x41a8f0, SCENE_READY_SLOT = 0xd98bac, LEVEL_CONFIG_TABLE = 0xdfbc84, CONFIG_FORMS = 0x9c, SCENE_CONFIGS = 0x160;
+static bool playLoads = false; static void(__thiscall* sceneReady)(void*, void*, int*) = nullptr;
+static void* configWithForms() {
+  void* m = *at<void**>(WORLDS); void** list = m ? field<void**>(m, 4) : nullptr;
+  for (uint32_t i = list ? field<uint32_t>(m, 8) : 0; i-- > 0;) if (void* w = list[i]) for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) if (void* s = field<void**>(w, WORLD_SCENES)[k])
+    for (uint32_t n = field<uint32_t>(s, SCENE_CONFIGS), j = 0; n <= 16 && j < n; j++) if (void* c = field<void**>(s, SCENE_CONFIGS + 4)[j]; c && *static_cast<void**>(c) == at<void*>(LEVEL_CONFIG_TABLE) && field<uint32_t>(c, CONFIG_FORMS) - 1 < 8) return c;
+  return nullptr;
+}
+static void __fastcall onSceneReady(void* g, int, void* c, int* p) { if (!c && playLoads) if (c = configWithForms(); c) logf("the level needs %u other forms", field<uint32_t>(c, CONFIG_FORMS)); sceneReady(g, c, p); }
+
+// After every restart the game turns all players into ducks if a level has ducks at all, as its own duck levels are for ducks only. Here they get back what they were at the checkpoint.
+constexpr uint32_t DUCKS_AGAIN = 0x927440, DUCKS_AGAIN_SLOT = 0xddd170, TURN_INTO = 0x4176e0, CHECKPOINT = 0xf8, FORM_NOW = 0x48; constexpr int DUCK = 2;
+static uint32_t lastCheckpoint = 0; static bool ducksThere = false; static void(__thiscall* ducksAgain)(void*, uint32_t) = nullptr; static void* playerAt(uint32_t n);
+static void __fastcall onDucksAgain(void* m, int, uint32_t checkpoint) {
+  char* g = *at<char**>(GAME); if (!playLoads || !g || ducksThere) return ducksAgain(m, checkpoint);
+  for (uint32_t k = 0; k < 8; k++) if (void* p = playerAt(k); p && field<int>(p, FORM_NOW) == DUCK) at<void(__thiscall*)(void*, void*, int, int)>(TURN_INTO)(g, p, 0, 1);
+}
+void bridge::minds() {
+  char* g = *at<char**>(GAME); if (!g) return; const uint32_t c = field<uint32_t>(g, CHECKPOINT); if (c == lastCheckpoint) return; lastCheckpoint = c; ducksThere = false;
+  for (uint32_t k = 0; k < 8; k++) if (void* p = playerAt(k); p && field<int>(p, P_JOINED) && field<int>(p, FORM_NOW) == DUCK) ducksThere = true;
+}
+
 bool bridge::install() {
   letLevelsRun();
   hook(TWEEN_SLOT, TWEEN, tween, reinterpret_cast<decltype(tween)>(onTween));
   for (uint32_t c : BEAT_STEP_CALLS) divert(c, BEAT_STEP, reinterpret_cast<void*&>(beatStep), reinterpret_cast<void*>(onBeatStep));
   for (uint32_t c : SET_MARKS_CALLS) divert(c, SET_MARKS, reinterpret_cast<void*&>(setMarks), reinterpret_cast<void*>(onSetMarks));
+  if (has(SAVE)) { const int n = divertAll(SAVE, reinterpret_cast<void*&>(save), reinterpret_cast<void*>(onSave)); logf("%d places save", n); diverted = n >= 8; } if (!diverted) logf("saving is switched off the other way");
   for (uint32_t c : TICKET_CALLS) divert(c, TICKET, reinterpret_cast<void*&>(ticket), reinterpret_cast<void*>(onTicket));
+  hook(SCENE_READY_SLOT, SCENE_READY, sceneReady, reinterpret_cast<decltype(sceneReady)>(onSceneReady)); hook(DUCKS_AGAIN_SLOT, DUCKS_AGAIN, ducksAgain, reinterpret_cast<decltype(ducksAgain)>(onDucksAgain));
   hook(TEENSY_NEWS_SLOT, TEENSY_NEWS, teensyNews, onTeensyNews); divert(COPY_FREED_CALL, COPY_FREED, reinterpret_cast<void*&>(copyFreed), reinterpret_cast<void*>(onCopyFreed));
   divert(ENTER_LEVEL_CALL, ENTER_LEVEL, reinterpret_cast<void*&>(enterLevel), reinterpret_cast<void*>(onEnterLevel));
   for (uint32_t c : TEENSY_ROOM_CALLS) divert(c, TEENSY_ROOM, reinterpret_cast<void*&>(teensyRoom), reinterpret_cast<void*>(onTeensyRoom));
@@ -328,7 +366,7 @@ bool bridge::install() {
 
 void bridge::swapFiles(std::string (*other)(const std::string&)) { swapFile = other; for (uint32_t more : {0u, STEAM_FILES}) if (!more || has(OPEN_FILE_SLOT + more)) if (!hook(OPEN_FILE_SLOT + more, OPEN_FILE, openFile, onOpenFile) || !hook(READ_FILE_SLOT + more, READ_FILE, readFile, onReadFile)) logf("files stay as they are"); }
 void bridge::onPause(bool (*ours)(uint32_t)) { if (divert(PAUSE_STEP_CALL, PAUSE_STEP, reinterpret_cast<void*&>(pauseStep), reinterpret_cast<void*>(onPauseStep))) pauseChoice = ours; }
-void bridge::onPainting(void (*f)(const char*, bool)) { wentIn = f; hook(JUMP_IN_SLOT, JUMP_IN, jumpIn, onJumpIn); hook(GO_INSIDE_SLOT, GO_INSIDE, goInside, onGoInside); }
+void bridge::onPainting(void (*f)(const char*, bool)) { wentIn.push_back(f); if (wentIn.size() > 1) return; hook(JUMP_IN_SLOT, JUMP_IN, jumpIn, onJumpIn); hook(GO_INSIDE_SLOT, GO_INSIDE, goInside, onGoInside); }
 bool bridge::givePicture(const char* trigger, const char* picture) {
   void *node = nullptr, *shown = nullptr; for (auto& o : objects()) { if (o.name == trigger) node = o.at; if (o.name == picture) shown = o.at; } if (!node || !shown) return false;
   uint32_t n = field<uint32_t>(node, PART_COUNT); void** parts = field<void**>(node, PART_LIST); if (!parts || n > 64) return false;
@@ -373,7 +411,7 @@ namespace { GamePath* instead(GamePath* p, GamePath& room) {
   memset(&room, 0, sizeof room); room.id = 0xffffffff; setPath(room, other); return &room;
 } }
 void bridge::loadLevel(const std::string& path) {
-  ours = true;
+  ours = true; playLoads = path.find("/le_play") != std::string::npos; lastCheckpoint = 0; ducksThere = false;
   if (void* game = *at<void**>(GAME)) (*reinterpret_cast<void(__thiscall***)(void*, GamePath*)>(game))[0x3c / 4](game, gamePath(path));
   ours = false;
 }
@@ -408,9 +446,20 @@ bool bridge::leftLevel() { bool l = left; left = false; return l; }
 bool bridge::musicMuted() { char* sound = *at<char**>(0xee16a0); return sound && field<float>(sound, 0xe4) <= 0; }
 float bridge::effectsVolume() { char* sound = *at<char**>(0xee16a0); float v = sound ? field<float>(sound, 0xe8) : 1.f; return v >= 0 && v <= 1 ? v : 1.f; }
 void bridge::allowSaving(bool on) {
-  static int before = -1; void* s = *at<void**>(SYSTEM); if (!s) return;
-  uint8_t& flag = field<uint8_t>(s, 0x3c); if (before < 0) before = flag; flag = on ? uint8_t(before) : 0;
+  if (saves && !on) worth = saveLoaded(); if (saves != on) logf("saving %s", on ? "on" : "off"); saves = on; if (diverted) return;
+  static int before = -1; void* s = *at<void**>(SYSTEM); if (!s) return; int& flag = field<int>(s, MAY_SAVE); if (before < 0) before = flag; flag = on ? before : 0; // the game's own switch, which also keeps it from reading
 }
+bool bridge::saveLoaded() { void* g = *at<void**>(GAME); return g && field<int>(g, SAVE_LOADED); }
+bool bridge::reloadSave() {
+  if (saves || !diverted || !worth || !has(PLATFORM)) return false; void* p = *at<void**>(PLATFORM); if (!p) return false;
+  const int ok = field<int(__fastcall*)(void*, int, int)>(field<void*>(p, 0), READ_SAVE)(p, 0, 0); logf("the save was read again: %d", ok); return ok & 0xff; // the game takes it over by itself, at the end of this frame
+}
+bridge::Title bridge::title() {
+  void* g = *at<void**>(GAME); if (!g || !has(TITLE_TABLE) || !has(CONTINUE)) return Title::No; void* t = field<void*>(g, SCREEN); if (!t || field<void*>(t, 0) != at<void*>(TITLE_TABLE)) return Title::No;
+  static int step = -1; if (field<int>(t, T_STEP) != step) logf("title screen: step %d", step = field<int>(t, T_STEP));
+  if (saveLoaded()) return Title::Busy; if (!step) return Title::Press; if (field<int>(t, T_STARTING) || field<void*>(t, T_BOX) || field<int>(t, T_STEP) != 3 || !field<void*>(t, T_MENU)) return Title::Busy; return field<int>(t, T_HAS_SAVE) ? Title::Choice : Title::NoSave;
+}
+void bridge::pressContinue() { if (title() != Title::Choice) return; logf("continuing from the save"); at<void(__fastcall*)(void*, int)>(CONTINUE)(field<void*>(*at<void**>(GAME), SCREEN), 0); }
 
 /** The live thing behind one of the game's handles, or null. */
 static void* behind(uint32_t handle) {
@@ -516,7 +565,8 @@ static void collect(void* scene, void* piece, std::vector<bridge::Object>& out) 
     out.push_back({o, bridge::Kind(kind), name ? name : "", field<Vec2>(o, OBJ_POS), field<float>(o, OBJ_POS + 8), field<float>(o, OBJ_ANGLE), field<Vec2>(o, OBJ_SCALE), field<int>(o, OBJ_FLIP) != 0, field<Vec2>(o, OBJ_LO), field<Vec2>(o, OBJ_HI), piece, (field<uint32_t>(o, OBJ_STATE) & 0x100) != 0});
   }
 }
-std::vector<bridge::Object> bridge::objects() {
+static std::vector<bridge::Object> gather(bool menus) {
+  using namespace bridge;
   std::vector<Object> out; void* m = *at<void**>(WORLDS); if (!m) return out;
   void** list = field<void**>(m, 4);
   for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) {
@@ -525,7 +575,7 @@ std::vector<bridge::Object> bridge::objects() {
     for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) if (void* s = field<void**>(w, WORLD_SCENES)[k]) collect(s, s, out);
     // Menus and the HUD live in worlds of their own. Players sit in one marked with the second bit, levels in one that holds things of ours.
     bool level = flags & 2; for (size_t k = before; k < out.size() && !level; k++) level = out[k].name.rfind("le_", 0) == 0 || out[k].name.rfind("level_", 0) == 0;
-    if (!level) out.resize(before);
+    if (!level && !menus) out.resize(before);
   }
   if (auto not_here = phantoms(); !not_here.empty()) std::erase_if(out, [&](const Object& o) { return not_here.count(o.at) != 0; });
   // A sub-level's contents sit in a scene of its own: name the thing that holds that scene.
@@ -534,6 +584,8 @@ std::vector<bridge::Object> bridge::objects() {
   for (auto& o : out) { auto h = holder.find(o.piece); o.piece = h == holder.end() ? nullptr : h->second; }
   return out;
 }
+std::vector<bridge::Object> bridge::objects() { return gather(false); }
+std::vector<bridge::Object> bridge::everything() { return gather(true); }
 std::vector<std::pair<std::string, Vec2>> bridge::cast() {
   const auto ghosts = phantoms();
   static const std::set<std::string> OTHERS{"camera", "drcplayer", "scorelum", "prisonermedal", "trail_tiny", "dialogballoon_character"};
@@ -544,6 +596,28 @@ std::vector<std::pair<std::string, Vec2>> bridge::cast() {
     for (auto& o : in) if (o.kind == Kind::Actor && !ghosts.count(o.at) && !OTHERS.count(o.name) && o.name.rfind("le_", 0) && o.name.rfind("scorehud_", 0) && field<void*>(o.at, 0) != at<void*>(SUB_SCENE_TABLE)) out.push_back({o.name, o.pos});
   }
   return out;
+}
+int bridge::rankZone(void* object, unsigned rank) {
+  constexpr uint32_t MURPHY_ZONE = 0xa38389f8, ZONE_RANK = 0x50, ZONE_DONE = 0x190; void** parts = field<void**>(object, PART_LIST); const uint32_t n = field<uint32_t>(object, PART_COUNT); if (!parts || n > 64) return -1;
+  for (uint32_t k = 0; k < n; k++) if (parts[k] && (*reinterpret_cast<bool(__thiscall***)(void*, uint32_t)>(parts[k]))[1](parts[k], MURPHY_ZONE)) { field<uint32_t>(parts[k], ZONE_RANK) = rank; return field<int>(parts[k], ZONE_DONE); }
+  return -1;
+}
+#ifdef EDITOR_TEST
+static void(__thiscall* gameEvent)(void*, void*) = nullptr; static void __fastcall onGameEvent(void* g, int, void* e) { for (uint32_t c : {0xac63a7a3u, 0xf9ad72c0u}) if ((*reinterpret_cast<bool(__thiscall***)(void*, uint32_t)>(e))[1](e, c)) logf("the game hears %x: %d", c, field<int>(e, 12)); gameEvent(g, e); }
+void bridge::tryForm(int n) { static bool set = false; if (!set) { set = true; hook(0xd98b48, 0x5d26b0, gameEvent, reinterpret_cast<decltype(gameEvent)>(onGameEvent)); } if (n >= 0) at<void(__thiscall*)(void*, int)>(0x5c4940)(*at<void**>(GAME), n); }
+void bridge::tellForms() {
+  char* g = *at<char**>(GAME); if (!g) return; const uint32_t n = field<uint32_t>(g, 0x170); void** list = field<void**>(g, 0x16c); logf("%u forms", n);
+  for (uint32_t k = 0; k < n && k < 8; k++) if (list[k]) logf("  form %d: on %d, waiting %d, vt %x", field<int>(list[k], 4), field<int>(list[k], 8), field<int>(list[k], 0x18), field<uint32_t>(list[k], 0));
+  { void* m = *at<void**>(WORLDS); void** wl = field<void**>(m, 4); for (uint32_t i = 0; i < field<uint32_t>(m, 8); i++) if (void* w = wl[i]) for (uint32_t j = 0; j < field<uint32_t>(w, WORLD_SCENE_COUNT); j++) if (void* s = field<void**>(w, WORLD_SCENES)[j]) { uint32_t* q = &field<uint32_t>(s, 0x150); logf("  world %u scene %u: %x %x | %x %x %x %x %x %x", i, j, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]); if (q[4] && q[4] < 9 && q[5] > 0x10000) if (uint32_t* c = reinterpret_cast<uint32_t**>(q[5])[0]) logf("    config %x, forms %u", uint32_t(c[0] - uint32_t(uintptr_t(at<void*>(0xdfbc84))) + 0xdfbc84), c[0x9c / 4]); } }
+  if (void* p = playerAt(0)) { logf("  player 1 is in %d", field<int>(p, 0x48)); char* b = field<char*>(p, P_BODY_LIST); for (uint32_t k = 0; k < field<uint32_t>(p, P_BODIES) && k < 40; k++) { char* e = b + k * BODY_SIZE; const uint32_t m = field<uint32_t>(e, 4); logf("  body %u: %u modes, first %d, handle %x, playable %d, 24 %x, 28 %d, 0c %x 10 %x 18 %x 20 %x", k, m, m ? field<int*>(e, 8)[0] : -9, field<uint32_t>(e, 0x14), field<int>(e, 0x1c), field<uint32_t>(e, 0x24), field<int>(e, 0x28), field<uint32_t>(e, 0xc), field<uint32_t>(e, 0x10), field<uint32_t>(e, 0x18), field<uint32_t>(e, 0x20)); } }
+}
+#endif
+void bridge::murphyLeaves() {
+  constexpr uint32_t HELPER = 0xe44, NEEDED = 0xe50, DROPS_OUT = 0xe68; static int needed = 0; char* game = *at<char**>(GAME); if (!game) return;
+  const int now = field<int>(game, NEEDED); const bool go = needed && !now && field<int>(game, HELPER) != -1; needed = now; if (go && has(MURPHY_OFF)) { field<int>(game, DROPS_OUT) = 1; at<void(__thiscall*)(void*)>(MURPHY_OFF)(game); logf("Murphy leaves"); } // as when the player who is Murphy stops: he says goodbye
+}
+std::vector<Vec2> bridge::joined() {
+  std::vector<Vec2> out; for (uint32_t k = 0; k < 8; k++) if (void* p = playerAt(k); p && field<int>(p, P_JOINED) && field<uint32_t>(p, P_BODIES) && field<int>(p, P_KIND) != 2) if (void* o = bodyOf(p); o && (field<uint32_t>(o, OBJ_STATE) & 0x80)) { const char* name = field<const char*>(o, OBJ_NAME); if (!name || strcmp(name, "drcplayer")) out.push_back(field<Vec2>(o, OBJ_POS)); } return out; // drcplayer: Murphy
 }
 std::vector<Vec2> bridge::players() { std::vector<Vec2> out; for (auto& [name, at] : cast()) if (name.rfind("death_fx", 0)) out.push_back(at); return out; }
 // The game's music player knows one set of tunes per slot, the one that came last.
@@ -572,7 +646,7 @@ static void __fastcall onMusicNews(void* man, int e, int* v) {
   auto all = bridge::objects(); auto named = [&](const std::string& n) -> const bridge::Object* { if (!n.empty()) for (auto& o : all) if (o.name == n) return &o; return nullptr; };
   bool here = false; for (auto& s : spots) here = here || named(s.set); if (!here) { musicNews(man, e, v); return; } // some other level by now
   if (int slot = v[4]; play && slot >= 0 && slot < 3) if (void* now = field<void*>(man, MUSIC_SETS + uint32_t(slot) * 4)) {
-    auto who = bridge::players(); float best = 1e30f; void* to = nullptr; const SongSpot* by = nullptr; // several sets can have a tune of this name: the smallest place with a player in it counts
+    auto who = bridge::joined(); float best = 1e30f; void* to = nullptr; const SongSpot* by = nullptr; // several sets can have a tune of this name: the smallest place with a player in it counts
     for (auto& s : spots) {
       auto *o = named(s.name), *t = named(s.set); void* set = o && t ? setOf(t->at) : nullptr; if (!set || field<int>(set, SET_SLOT) != slot || (s.tune && unsigned(v[5]) != SONG_CARRIER) || !reinterpret_cast<int(__fastcall*)(void*, int, int)>(at<void*>(HAS_TUNE))(set, 0, s.tune ? int(s.tune) : v[5])) continue;
       float away = 1e9f; for (Vec2 p : who) away = std::min(away, std::max(std::fabs(p.x - o->pos.x) / std::max(.1f, s.half.x), std::fabs(p.y - o->pos.y) / std::max(.1f, s.half.y)));

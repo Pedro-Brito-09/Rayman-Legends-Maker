@@ -33,6 +33,12 @@ public:
   /** Call every frame. `extra` are shown as well, like the things about to be placed. `busy` puts off changes that need an object to be made anew, as while dragging. */
   void frame(const Level& l, const std::vector<const Item*>& extra, bool busy);
   /** True once after the player walked out of the level through the exit. */
+  /** Ends the run as an exit does, that many seconds after its start. */
+  void complete(double at) { reached_ = finished_ = true; reachedAt_ = std::max(at, .001); }
+  /** Another number for each time the level begins anew. */
+  unsigned run() const { return turn_ * 1000 + runs_; }
+  /** Makes a thing anew although nothing about it changed, except for what it shows. */
+  void renew(int id) { if (auto v = live_.find(id); v != live_.end()) { v->second.stale = true; v->second.since = 0; } }
   bool finished() { bool f = finished_; finished_ = false; return f; }
   /** Whether a player got to an exit, rather than leaving through the menu. */
   bool reachedExit() const { return reached_; }
@@ -58,7 +64,7 @@ public:
   Race race;            // records what is played, and shows ghosts
 
 private:
-  struct Live { Item shown; std::string name, coming; bool failed = false, stale = false; Item comingItem; Vec2 drift; DWORD since = 0, born = 0; void* at = nullptr; void* piece = nullptr; std::vector<void*> parts; };
+  struct Live { Item shown; std::string name, coming; bool failed = false, stale = false; Item comingItem; Vec2 drift; DWORD since = 0, born = 0; void* at = nullptr; void* piece = nullptr; std::vector<void*> parts; void* met = nullptr; Vec2 came; bool cameFlip = false; }; // met: which one `came` like this, its size and side then
   /** Removes everything that was added while editing and is no longer wanted. The game would keep it, even in the next level. */
   void sweep();
   /** Ghosts have to go before their level does. */
@@ -69,7 +75,7 @@ private:
   void drop(const std::string& name, void* at, void* piece, const std::vector<void*>& parts);
   void moved(Live& v, const Item& i);
   Cook& cook_;
-  std::wstring folder_;
+  std::wstring game_, folder_; std::set<std::string> templates_; // written already
   State state_ = Off;
   std::map<int, Live> live_;
   /** What a thing takes up when it is not turned, stretched or flipped. The game only tells the upright box around it as it stands. `sure`: seen while it stood straight. */
@@ -79,13 +85,14 @@ private:
   Mood mood_, moodComing_; std::string moodName_ = "level", moodNext_; DWORD moodSince_ = 0;
   std::map<void*, int> partOf_;
   std::set<std::string> gone_;             // names already removed
-  unsigned loads_ = 0, serial_ = 0, turn_ = 0;
-  std::string file_, error_;
+  unsigned runs_ = 0, loads_ = 0, serial_ = 0, turn_ = 0;
+  std::string file_, error_, before1_, before2_; // before..: the names of the last two level files
   DWORD ready_ = 0, began_ = 0, last_ = 0;
   int frames_ = 0;          // since `ready_`
   bool sawLoading_ = false; // the loading screen has been up since `began_`
   bool placed_ = false; // things were put back where they belong since the level opened
   struct Bent { Item own; std::vector<Vec2> base, now; std::vector<Motion::Spot> on; float sign = 1; void* at = nullptr; }; std::vector<Bent> bent_; void bend(const std::vector<bridge::Object>& all); // ground whose points move while playing. (bends.cpp)
+  struct Job { Cook::Job what; int done = 0; }; std::vector<Job> jobs_; std::string helped_; void help(const std::vector<bridge::Object>& all); // Murphy goes to what is closest
   std::vector<std::pair<std::string, int>> ties_; void untie(const std::vector<bridge::Object>& all); // what disappears with what
   bool finished_ = false, reached_ = false, there_ = false, sure_ = false, again_ = false; // `again_`: the game restarts the level. `sure_`: the exits say themselves whether somebody went in
   std::vector<std::string> exits_;

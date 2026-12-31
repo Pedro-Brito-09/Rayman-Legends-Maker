@@ -17,18 +17,18 @@ void Editor::fetchList() {
   online_.ask("GET", "/levels?sort=" + std::string(SORTS[sort_]) + "&page=" + std::to_string(listPage_) + (only_ && !mineShown() ? "&hard=" + std::to_string(only_) : "") + "&q=" + Online::escape(mineShown() ? "" : find_), "", [this, mine](int status, const Value& v, const std::string&) {
     if (mine != listAsk_) return; // an older question
     if (status != 200) { listed_ = Value(); listNote_ = v["error"].str(); return; }
-    ui_.replay("online"); listed_ = v; accounts_ = v["accounts"].truthy(); skullsOn_ = v["skulls"].truthy(); ghosts_ = v["ghosts"].truthy(); listRuns_ = v["listRuns"].truthy(); categories_ = v["categories"].truthy(); if (accounts_) syncTimes(); profiles_ = v["profiles"].truthy(); me_ = v["who"].str().substr(0, 10); if (v["code"].isString()) maker_ = v["code"].str(); moderator_ = v["moderator"].truthy(); if (sort_ == 4 && !moderator_) { sort_ = 0; return fetchList(); }
+    ui_.replay("online"); listed_ = v; subs_.clear(); for (auto& id : std::set<std::string>(spread_)) if (auto& now = v["levels"].items(); std::any_of(now.begin(), now.end(), [&](const Value& l) { return l["id"].str() == id; })) fetchSubs(id); else spread_.erase(id); accounts_ = v["accounts"].truthy(); skullsOn_ = v["skulls"].truthy(); ghosts_ = v["ghosts"].truthy(); listRuns_ = v["listRuns"].truthy(); categories_ = v["categories"].truthy(); if (accounts_) syncTimes(); profiles_ = v["profiles"].truthy(); me_ = v["who"].str().substr(0, 10); if (v["code"].isString()) maker_ = v["code"].str(); moderator_ = v["moderator"].truthy(); if (sort_ == 4 && !moderator_) { sort_ = 0; return fetchList(); }
     size_t shown = 0; for (auto& l : v["levels"].items()) shown += sort_ == 4 || !hiddenHere(l);
     listNote_ = shown ? "" : v["levels"].size() ? "You hid all of these" : sort_ == 4 ? "Nothing to look at. All good!" : (find_.empty() && !only_) || mineShown() ? mineShown() ? accounts_ && who_.empty() ? "Link Discord to share levels, like them and keep your best times" : "You have not shared a level yet" : "No levels here yet. Share the first one!" : "Nothing found"; ui_.scrollTo("online", 0);
   });
 }
 void Editor::share() {
   remember(); auto wrong = problems(); if (!wrong.empty()) return say("Fix this first: " + wrong[0], true);
-  if (!level_.proven()) return say("Finish it from the start first, so everyone knows it can be done", true);
+  if (!level_.shareable()) return say("Finish it from the start first, so everyone knows it can be done", true);
   sharing_ = true; // with the next frame
 }
 void Editor::send(const std::string& photo) {
-  connect(); std::string id = level_.online; Level l = level_; l.author = who_; l.lums = -1; // the server puts the name of the linked account there anyway
+  connect(); std::string id = level_.online; Level l = level_; l.author = who_; l.lums = -1; if (!l.hub.empty()) l.time = 0, l.cleared.clear(); subs_.clear(); spread_.clear(); // the server puts the name of the linked account there anyway
   std::string text = l.save(); if (text.size() > Level::MOST) return say("The level is too big to share", true); // the server checks its compressed size
   say("Sharing \"" + level_.name + "\"..."); std::wstring file = file_;
   online_.ask("POST", "/levels?" + (id.empty() ? "" : "id=" + id + "&") + "teensies=" + std::to_string(teensiesToFree()) + (l.hard ? "&hard=" + std::to_string(l.hard) : ""), text, [this, id, file, photo, proof = l.cleared, haul = Stage::Haul{level_.lums, level_.all}, l_time = std::llround(double(l.time) * 1000) / 1000.](int status, const Value& v, const std::string&) {
@@ -45,18 +45,27 @@ void Editor::send(const std::string& photo) {
 bool Editor::mineOnline(const std::string& id) const {
   if (detail_["id"].str() == id) return detail_["mine"].truthy();
   for (auto& l : listed_["levels"].items()) if (l["id"].str() == id) return l["mine"].truthy();
+  for (auto& [hub, list] : subs_) for (auto& l : list.items()) if (l["id"].str() == id) return l["mine"].truthy();
   return false;
 }
-void Editor::fetchLevel(const std::string& id, bool playNow, std::vector<Run> look) {
+void Editor::fetchLevel(const std::string& id, bool playNow, std::vector<Run> look, bool through) {
   say("Getting the level..."); connect();
-  online_.ask("GET", "/levels/" + id, "", [this, id, playNow, look](int status, const Value& v, const std::string& text) {
-    if (status != 200) return say(v["error"].str(), true);
-    Level l; std::string why; if (!l.load(text, why)) return say("Cannot open it: " + why, true);
-    if (stage_->state() != Stage::Editing && stage_->state() != Stage::Off) return;
+  online_.ask("GET", "/levels/" + id, "", [this, id, playNow, look, through](int status, const Value& v, const std::string& text) {
+    if (through && status != 200) return notThrough(status == 404 ? "The level behind this painting is no longer online" : v["error"].str());
+    if (status == 404 && fromWall_ == id) { fromWall_.clear(); takeDown(id); return say("This level is no longer online. Its painting is gone from your gallery", true); }
+    if (status != 200) { fromWall_.clear(); return say(v["error"].str(), true); } if (open_) fromWall_.clear();
+    Level l; std::string why; if (!l.load(text, why)) return through ? notThrough("Cannot open it: " + why) : say("Cannot open it: " + why, true);
+    if (!through && stage_->state() != Stage::Editing && stage_->state() != Stage::Off) return;
     const bool ours = mineOnline(id) || l.remix; if (!ours && !playNow) return say("Its maker does not let others remix this level", true);
-    visitRev_ = v["rev"].i(); l.online = id; l.cleared.clear(); l.time = 0; l.lums = -1; l.all = false; cancel(); level_ = kept_ = l; forget(); guest_ = !ours; chosen_.clear(); file_.clear(); dirty_ = false; page_ = Page::None; findStart();
+    if (!playNow && !mineOnline(id)) ownHub(l);
+    auto go = [this, id, playNow, look, l, through, ours, rev = v["rev"].i()]() mutable {
+    if (!through && stage_->state() != Stage::Editing && stage_->state() != Stage::Off) return;
+    if (!through) hubs_.clear(); visitRev_ = rev; l.online = id; l.cleared.clear(); l.time = 0; l.lums = -1; l.all = false; cancel(); level_ = kept_ = l; forget(); guest_ = !ours; chosen_.clear(); file_.clear(); dirty_ = false; page_ = Page::None; findStart();
     if (!playNow) { dirty_ = true; startEditing(); return say("Yours to change. Save it to keep it"); }
     visiting_ = true; if (!look.empty()) return startWatching(look); chooseRival(id); play(false); if (!open_) sayRival(); if (!open_) online_.ask("POST", "/levels/" + id + "/play", "", [](int, const Value&, const std::string&) {});
+    };
+    // The pictures of paintings in it have to be there before the game loads it. Whatever takes too long stays blank.
+    std::function<void()> all = go; if (through) all = [this, go] { goThrough(go); }; if (!playNow || portraitsReady(l)) return all(); fetchPortraits(l); laterLevel_ = l; laterWait_ = 6; later_ = all;
   });
 }
 bool Editor::hiddenHere(const Value& l) const { return !l["mine"].truthy() && (settings_["hiddenLevels"].find(l["id"].str()) || settings_["hiddenMakers"].find(l["maker"].str())); }
@@ -81,7 +90,8 @@ void Editor::picture(const Value& l, Rect r, Rect inside) {
 void Editor::detailsPage(Rect r) {
   const Value l = detail_; std::string id = l["id"].str(), name = l["name"].str(), author = l["author"].str(); float x = r.x + 40, w = r.w - 80, y = r.y + 40; bool mine = l["mine"].truthy();
   ui_.labelFit(name, r.x + r.w / 2, y, w, 24, INK, .5f); y += 32; nameLink("maker", l["who"].str(), "by " + author, r.x + r.w / 2, y, w, 16, BROWN, .5f); if (page_ != Page::Details) return; y += 24;
-  picture(l, {x, y, 240, 135}, {0, 0, ui_.w(), 720}); const Rect shot{x + 112, y + 105, 124, 26}; float under = y + 135 + 12, tx = x + 256, tw = w - 256; y += 10;
+  if (const Rect c{r.x + r.w - 116, r.y + 66, 76, 26}; ui_.button("copyid", c, "Copy id")) { copyText(id); say("Copied the id of \"" + name.substr(0, 30) + "\". Paste it into a Painting to lead there"); } else if (ui_.hover(c)) ui_.tip("The id of this level, for a Painting in one of yours that leads here");
+  picture(l, {x, y, 240, 135}, {0, 0, ui_.w(), 720}); wallAt_ = {x, y, 240, 135}; const Rect shot{x + 112, y + 105, 124, 26}; float under = y + 135 + 12, tx = x + 256, tw = w - 256; y += 10;
   std::string line, rest = l["about"].str() + " "; int lines = 0; // the words of the maker, broken into lines
   for (size_t k = 0; k < rest.size() && lines < 4;) { size_t e = rest.find(' ', k); std::string more = line.empty() ? rest.substr(k, e - k) : line + " " + rest.substr(k, e - k); if (!line.empty() && gfx_.textWidth(more, 16 * .78f) > tw) { ui_.labelFit(line, tx, y, tw, 16, INK); y += 22; lines++; line.clear(); } else { line = more; k = e + 1; } }
   if (!line.empty() && lines < 4) { ui_.labelFit(line, tx, y, tw, 16, INK); y += 22; }
@@ -89,17 +99,18 @@ void Editor::detailsPage(Rect r) {
     at = fact(Mark::Plays, std::to_string(plays), at, y + 4, 15, BROWN, "Played " + amount(plays, "time", "times")); at = fact(Mark::Likes, std::to_string(likes), at, y + 4, 15, BROWN, amount(likes, "like", "likes"));
     if (t) at = fact(Mark::Teensies, std::to_string(t->i()), at, y + 4, 15, BROWN, t->i() ? amount(t->i(), "Teensy", "Teensies") + " to free" : "No Teensies to free"); at = fact(Mark::Objects, std::to_string(n), at, y + 4, 15, BROWN, "Built from " + amount(n, "object", "objects"));
     ui_.label("v" + std::to_string(rev), at, y + 4, 15, BROWN); if (ui_.hover({at, y - 7, 40, 22})) ui_.tip("Version " + std::to_string(rev) + ". It goes up when its maker changes how it plays"); } y += 26;
-  { float at = fact(Mark::Time, clock(l["time"].num()), tx, y + 4, 15, BROWN, "Its maker finished it in this time");
-    if (Best best = bestOf(id); best.time > 0) fact(Mark::Best, clock(best.time), at, y + 4, 15, 0xff287a30, "Your best time, on version " + std::to_string(best.rev + 1)); } y += 26;
-  if (const auto& cups = l["cups"].items(); cups.size() == 3) { static const char* const CUPS[] = {"bronze", "silver", "gold"}; float at = tx; for (int k = 0; k < 3; k++) at = fact(Mark(int(Mark::Bronze) + k), std::to_string(cups[size_t(k)].i()), at, y + 4, 15, BROWN, "The " + std::string(CUPS[k]) + " cup takes " + amount(cups[size_t(k)].i(), "lum", "lums")); y += 26; }
-  if (skullsOn_) y += difficulty(l, tx, y - 4, tw);
+  if (l["inHub"].isString()) { const std::string in = "In the hub \"" + l["inHub"].str() + "\""; ui_.labelFit(in, tx, y + 4, tw, 14, BROWN); y += 24; }
+  const bool hub = l["hub"].truthy(); if (!hub) { float at = fact(Mark::Time, clock(l["time"].num()), tx, y + 4, 15, BROWN, "Its maker finished it in this time");
+    if (Best best = bestOf(id); best.time > 0) fact(Mark::Best, clock(best.time), at, y + 4, 15, 0xff287a30, "Your best time, on version " + std::to_string(best.rev + 1)); y += 26; }
+  if (const auto& cups = l["cups"].items(); cups.size() == 3 && !hub) { static const char* const CUPS[] = {"bronze", "silver", "gold"}; float at = tx; for (int k = 0; k < 3; k++) at = fact(Mark(int(Mark::Bronze) + k), std::to_string(cups[size_t(k)].i()), at, y + 4, 15, BROWN, "The " + std::string(CUPS[k]) + " cup takes " + amount(cups[size_t(k)].i(), "lum", "lums")); y += 26; }
+  if (skullsOn_ && !hub) y += difficulty(l, tx, y - 4, tw);
   if (l["hidden"].truthy()) { ui_.label(mine ? "Hidden from others until a moderator looks at it" : l["banned"].truthy() ? "Hidden: its maker is blocked" : "Hidden from everyone but its maker", tx, y + 4, 14, 0xffb03020); y += 24; } y = std::max(y, under);
   if (mine && !l["pic"].isNull()) { if (ui_.button("retake", shot, "Retake picture", false, !online_.busy())) { leaveFor([this, id] { page_ = Page::Details; retake(id); }); return; } if (ui_.hover(shot)) ui_.tip("Choose another view of the level for its picture. Nothing else about it changes"); }
   if (ui_.button("dplay", {x, y, 110, 34}, "Play", true)) { leaveFor([this, id] { fetchLevel(id, true); }); return; }
   if (ui_.button("dget", {x + 120, y, 110, 34}, mine ? "Edit" : "Edit a copy", false, canEdit(l))) { leaveFor([this, id] { fetchLevel(id, false); }); return; } if (!canEdit(l) && ui_.hover({x + 120, y, 110, 34})) ui_.tip("Its maker does not let others remix it");
-  if (!mine && ui_.button("tools", {x + 240, y, 150, 34}, tools_ ? "Best times" : "Report or hide", tools_)) tools_ = !tools_; if (ghosts_ && page_ == Page::Details) raceButton({x + (mine ? 240 : 400), y, 180, 34}); y += accounts_ && !tools_ ? 46 : 56;
-  if (accounts_ && !tools_) leaderboard({x, y, w, r.y + r.h - 64 - y});
-  if (!mine && (tools_ || !accounts_)) {
+  if (!mine && ui_.button("tools", {x + 240, y, 150, 34}, tools_ ? hub ? "Its levels" : "Best times" : "Report or hide", tools_)) tools_ = !tools_; if (ghosts_ && !hub && page_ == Page::Details) raceButton({x + (mine ? 240 : 400), y, 180, 34}); y += accounts_ && !tools_ ? 46 : 56;
+  if (hub && (!tools_ || mine)) subList(l, {x, y, w, r.y + r.h - 64 - y}); else if (accounts_ && !tools_) leaderboard({x, y, w, r.y + r.h - 64 - y});
+  if (!mine && (tools_ || (!accounts_ && !hub))) {
     ui_.label("Something wrong with it? Report it to the moderators:", x, y, 15, INK); y += 16; float at = x;
     for (auto& q : WHY) { std::string why = q[0]; if (ui_.button("why" + why, {at, y, 160, 32}, q[1])) online_.ask("POST", "/levels/" + id + "/report?why=" + why, "", [this, id, name](int status, const Value& v, const std::string&) {
         if (needsAccount(status)) return; if (status != 200) return say(v["error"].str(), true);
@@ -121,6 +132,7 @@ void Editor::detailsPage(Rect r) {
     if (l["banned"].truthy()) { if (ui_.button("munban", {x + 340, y, 160, 32}, "Unblock maker")) judge("unban"); } else if (ui_.button("mban", {x + 340, y, 160, 32}, "Block maker")) sure("Block \"" + author.substr(0, 24) + "\"? All their levels disappear, and they cannot share", "ban");
     if (ui_.button("mgone", {x + 510, y, 160, 32}, "Remove for ever")) sure("Remove \"" + name.substr(0, 30) + "\" for everyone? This cannot be undone", "remove");
   }
+  if (page_ == Page::Details) wallButton(l, {x + w - 160, r.y + r.h - 54, 160, 34});
   if (page_ == Page::Details && ui_.button("back", {r.x + r.w / 2 - 70, r.y + r.h - 54, 140, 34}, "Back")) goBack();
 }
 void Editor::hiddenPage(Rect r) {
@@ -156,19 +168,22 @@ void Editor::onlineList(Rect r, float y) {
   if (listWait_ > 0 && (listWait_ -= ui_.dt) <= 0) { listPage_ = 0; fetchList(); }
   if (!listNote_.empty()) ui_.note(listNote_, r.x + r.w / 2, y + 90, 17, INK);
   else ui_.scroll("online", {x, y, w, bottom - y}, [&](float t) {
-    float t0 = t; const auto& all = listed_["levels"].items(); bool changed = false;
+    float t0 = t; bool changed = false; std::vector<std::pair<Value, float>> all; for (auto& l : listed_["levels"].items()) { all.push_back({l, 0.f}); if (const std::string id = l["id"].str().substr(0, 40); spread_.count(id)) if (auto s = subs_.find(id); s != subs_.end()) for (auto& u : s->second.items()) all.push_back({u, 26.f}); }
+    auto renewed = [this](const std::string& id, const Value& v) { for (auto& e : listed_.at("levels").items()) if (e["id"].str() == id) e = v; for (auto& [h, list] : subs_) if (list.isArray()) for (auto& e : list.items()) if (e["id"].str() == id) e = v; };
     for (size_t k = 0; k < all.size() && !changed; k++, t += 62) {
-      const Value& l = all[k]; if (sort_ != 4 && hiddenHere(l)) { t -= 62; continue; } if (t < y - 62 || t > bottom) continue; std::string n = std::to_string(k), id = l["id"].str().substr(0, 40);
-      auto row = ui_.row("online", t); float lit = ui_.glow("row" + id, ui_.hover({x, t, w - 14, 56})), more = 3 * lit; gfx_.fill({x * ui_.s, t * ui_.s, (w - 14) * ui_.s, 56 * ui_.s}, fade(0xff406fb4, .1f + .18f * lit)); picture(l, {x + 3 - more, t + 3 - more * .56f, 88.9f + 2 * more, 50 + 1.12f * more}, {x, y, w, bottom - y});
-      ui_.labelFit(l["name"].str(), x + 102, t + 17, 202, 17, INK); { std::string by = "by " + l["author"].str(), about = l["about"].str(); float n0 = std::min(202.f, gfx_.textWidth(by, 13 * .78f)); nameLink("by" + n, l["who"].str(), by, x + 102, t + 40, 202, 13, BROWN); if (!about.empty() && n0 < 170) ui_.labelFit(": " + about, x + 102 + n0, t + 40, 202 - n0, 13, BROWN); if (page_ != here) { changed = true; continue; } }
+      const Value& l = all[k].first; const float in = all[k].second; const bool hub = l["hub"].truthy(); if (sort_ != 4 && hiddenHere(l)) { t -= 62; continue; } if (t < y - 62 || t > bottom) continue; std::string n = std::to_string(k), id = l["id"].str().substr(0, 40);
+      auto row = ui_.row("online", t); float lit = ui_.glow("row" + id, ui_.hover({x, t, w - 14, 56})), more = 3 * lit; gfx_.fill({(x + in) * ui_.s, t * ui_.s, (w - 14 - in) * ui_.s, 56 * ui_.s}, fade(0xff406fb4, .1f + .18f * lit)); picture(l, {x + in + 3 - more, t + 3 - more * .56f, 88.9f + 2 * more, 50 + 1.12f * more}, {x, y, w, bottom - y});
+      ui_.labelFit(l["name"].str(), x + in + 102, t + 17, 202 - in, 17, INK); { std::string by = "by " + l["author"].str(), about = l["about"].str(); float n0 = std::min(202.f - in, gfx_.textWidth(by, 13 * .78f)); nameLink("by" + n, l["who"].str(), by, x + in + 102, t + 40, 202 - in, 13, BROWN); if (!about.empty() && n0 < 170 - in) ui_.labelFit(": " + about, x + in + 102 + n0, t + 40, 202 - in - n0, 13, BROWN); if (page_ != here) { changed = true; continue; } }
       float y1 = skullsOn_ ? 11 : 17, y2 = skullsOn_ ? 46 : 40; int reports = 0; for (auto& [why, count] : l["reports"].members()) reports += count.i();
-      if (sort_ == 4) ui_.label(std::to_string(reports) + (reports == 1 ? " report" : " reports"), x + 312, t + 17, 13, 0xffb03020); else { const int plays = l["plays"].i(); float at = fact(Mark::Plays, std::to_string(plays), x + 312, t + y1, 13, BROWN, "Played " + amount(plays, "time", "times")); if (const Value* c = l.find("teensies"); c && plays < 10000) fact(Mark::Teensies, std::to_string(c->i()), at, t + y1, 13, BROWN, c->i() ? amount(c->i(), "Teensy", "Teensies") + " to free" : "No Teensies to free"); } if (skullsOn_ && sort_ != 4) { if (int n = l["hard"].i()) skulls("", x + 312, t + 28, 15, std::min(n, 5)); else ui_.label("not rated", x + 312, t + 28, 12, 0xffa08060); } if (l["hidden"].truthy()) ui_.label("hidden", x + 312, t + y2, 13, 0xffb03020); else if (Best best = bestOf(id); best.time > 0) fact(Mark::Best, clock(best.time), x + 312, t + y2, 13, 0xff287a30, "Your best time"); else ui_.labelFit("v" + std::to_string(l["rev"].i() + 1), x + 312, t + y2, 94, 13, BROWN);
+      if (hub && sort_ != 4) { const Rect b{x + 312, t + 13, 88, 30}; const bool on = spread_.count(id); const int subs = l["subs"].i(); if (ui_.button("subs" + n, b, amount(subs, "level", "levels"), on, subs > 0)) { if (on) spread_.erase(id); else { spread_.insert(id); fetchSubs(id); } changed = true; } if (ui_.hover(b)) ui_.tip(on ? "A hub. Click to put its levels away" : subs ? "A hub. Click to see the levels in it" : "A hub without levels yet"); if (l["hidden"].truthy()) ui_.label("hidden", x + 312, t + 49, 11, 0xffb03020); }
+      else {
+      if (sort_ == 4) ui_.label(std::to_string(reports) + (reports == 1 ? " report" : " reports"), x + 312, t + 17, 13, 0xffb03020); else { const int plays = l["plays"].i(); float at = fact(Mark::Plays, std::to_string(plays), x + 312, t + y1, 13, BROWN, "Played " + amount(plays, "time", "times")); if (const Value* c = l.find("teensies"); c && plays < 10000) fact(Mark::Teensies, std::to_string(c->i()), at, t + y1, 13, BROWN, c->i() ? amount(c->i(), "Teensy", "Teensies") + " to free" : "No Teensies to free"); } if (skullsOn_ && sort_ != 4) { if (int n = l["hard"].i()) skulls("", x + 312, t + 28, 15, std::min(n, 5)); else ui_.label("not rated", x + 312, t + 28, 12, 0xffa08060); } if (l["hidden"].truthy()) ui_.label("hidden", x + 312, t + y2, 13, 0xffb03020); else if (Best best = bestOf(id); best.time > 0) fact(Mark::Best, clock(best.time), x + 312, t + y2, 13, 0xff287a30, "Your best time"); else ui_.labelFit("v" + std::to_string(l["rev"].i() + 1), x + 312, t + y2, 94, 13, BROWN); }
       if (ui_.button("play" + n, {x + 408, t + 13, 58, 30}, "Play", true)) { leaveFor([this, id, l] { detail_ = l; tools_ = false; fetchLevel(id, true); }); changed = true; }
       if (ui_.button("get" + n, {x + 472, t + 13, 48, 30}, "Edit", false, canEdit(l))) { leaveFor([this, id] { fetchLevel(id, false); }); changed = true; }
       if (!canEdit(l) && ui_.hover({x + 472, t + 13, 48, 30})) ui_.tip("Its maker does not let others remix it");
       if (ui_.button("more" + n, {x + 606, t + 13, 54, 30}, "More", reports > 0)) { openDetails(l); changed = true; }
       if (l["mine"].truthy()) { if (ui_.button("gone" + n, {x + 526, t + 13, 74, 30}, "Remove")) { confirmText_ = "Remove \"" + l["name"].str() + "\" for everyone? This cannot be undone"; confirm_ = [this, id] { page_ = mineShown() ? Page::Levels : Page::Browse; online_.ask("DELETE", "/levels/" + id, "", [this](int s, const Value& v, const std::string&) { if (s != 200) say(v["error"].str(), true); fetchList(); }); }; page_ = Page::Confirm; changed = true; } }
-      else if (ui_.button("like" + n, {x + 526, t + 13, 74, 30}, "", l["liked"].truthy())) { if (!l["liked"].truthy() && !who_.empty()) { ui_.burst(ui_.in.x, ui_.in.y, 18, .55f); ui_.noise(Sound::Like); } online_.ask("POST", "/levels/" + id + "/like", "", [this, k, id](int s, const Value& v, const std::string&) { if (needsAccount(s)) return; if (s != 200) return say(v["error"].str(), true); auto& now = listed_.at("levels").items(); if (k < now.size() && now[k]["id"].str() == id) now[k] = v; }); }
+      else if (ui_.button("like" + n, {x + 526, t + 13, 74, 30}, "", l["liked"].truthy())) { if (!l["liked"].truthy() && !who_.empty()) { ui_.burst(ui_.in.x, ui_.in.y, 18, .55f); ui_.noise(Sound::Like); } online_.ask("POST", "/levels/" + id + "/like", "", [this, id, renewed](int s, const Value& v, const std::string&) { if (needsAccount(s)) return; if (s != 200) return say(v["error"].str(), true); renewed(id, v); }); }
       if (!changed && !l["mine"].truthy()) { const std::string likes = std::to_string(l["likes"].i()); const float w0 = 24 + gfx_.textWidth(likes, 14 * .78f), at = x + 563 - w0 / 2; mark(Mark::Likes, {at, t + 18, 20, 20}); ui_.label(likes, at + 24, t + 28, 14, WHITE); if (ui_.hover({x + 526, t + 13, 74, 30})) ui_.tip(l["liked"].truthy() ? "You like it. Click to take that back" : "Like it"); }
     }
     return t - t0;
