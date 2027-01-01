@@ -1,20 +1,21 @@
 name: Share an asset
-description: Put an object, ground or scenery you made into the asset marketplace of Rayman Legends Maker.
+description: Put an object, ground, scenery, music or sound you made into the asset marketplace of Rayman Legends Maker.
 title: "[Asset] "
 labels: ["assets"]
 body:
   - type: markdown
     attributes:
       value: |
-        Share one object, ground or piece of scenery, or many at once: every object in the zip becomes an entry of its own in the marketplace. The upload is checked by a program right away, and by a person before anyone can download it. How to make one: [assets/README.md](../blob/main/assets/README.md).
+        Share one object, ground, piece of scenery, song or sound, or many at once: every object and every sound in the zip becomes an entry of its own in the marketplace. The upload is checked by a program right away, and by a person before anyone can download it. How to make one: [assets/README.md](../blob/main/assets/README.md).
+        Only share what you made, or what its makers let you share. Music and sounds need version 2.1.0 of the mod or newer.
         To update an asset of yours, open a new issue with the same short name.
   - type: input
     id: name
-    attributes: { label: Name, description: "What players see, up to 40 characters. With several objects in the zip, each is called what it is called in your scene.", placeholder: Haunted Lamp }
+    attributes: { label: Name, description: "What players see, up to 40 characters. With several in the zip, objects are called what they are called in your scene, and sounds what their files are called.", placeholder: Haunted Lamp }
     validations: { required: true }
   - type: input
     id: id
-    attributes: { label: Short name, description: "Small letters, numbers and dashes, 3 to 32 of them. It never changes. With several objects it is the first part of each short name.", placeholder: haunted-lamp }
+    attributes: { label: Short name, description: "Small letters, numbers and dashes, 3 to 32 of them. It never changes. With several in the zip it is the first part of each short name.", placeholder: haunted-lamp }
     validations: { required: true }
   - type: textarea
     id: about
@@ -22,12 +23,5 @@ body:
     validations: { required: true }
   - type: textarea
     id: files
-    attributes: { label: Files, description: "Drop one .zip here. It holds your cooked files, or one or more .ipk files with them." }
+    attributes: { label: Files, description: "Drop one .zip here. It holds your cooked files, or one or more .ipk files with them. For music and sounds: .mp3, .ogg, .flac or .wav files." }
     validations: { required: true }
-  - type: checkboxes
-    id: rules
-    attributes:
-      label: Before you send it
-      options:
-        - { label: "I made these files, or their makers let me share them here.", required: true }
-        - { label: "There are no files copied from a game in it.", required: true }

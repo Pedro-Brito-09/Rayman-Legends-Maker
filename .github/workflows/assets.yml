@@ -1,13 +1,13 @@
 # Checks assets that come in as issues, and puts them into the marketplace once a maintainer adds the label "approved".
 name: Assets
 on:
-  issues: { types: [opened, edited, labeled] }
-  workflow_dispatch: { inputs: { remove: { description: Short name of an asset to take out, required: true } } }
+  issues: { types: [opened, edited, labeled, closed] }
+  workflow_dispatch: { inputs: { check: { description: Number of an issue to check again }, announce: { description: Also announce it as a new submission on Discord, type: boolean, default: false }, remove: { description: Short name of an asset to take out } } }
 permissions: {}
-concurrency: { group: "assets-${{ github.event.label.name == 'approved' && 'publish' || github.event.issue.number || 'publish' }}", cancel-in-progress: false }
+concurrency: { group: "assets-${{ github.event.label.name == 'approved' && 'publish' || github.event.issue.number || inputs.check || 'publish' }}", cancel-in-progress: false }
 jobs:
   check:
-    if: github.event_name == 'issues' && github.event.action != 'labeled' && contains(github.event.issue.labels.*.name, 'assets')
+    if: (github.event_name == 'workflow_dispatch' && inputs.check != '') || (github.event_name == 'issues' && github.event.action != 'labeled' && github.event.action != 'closed' && contains(github.event.issue.labels.*.name, 'assets'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: { contents: read, issues: write }
@@ -17,9 +17,35 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node assets/tool/issue.mjs check
-        env: { GH_TOKEN: "${{ github.token }}", PICTURES: pictures }
+        env: { GH_TOKEN: "${{ github.token }}", PICTURES: pictures, ISSUE: "${{ inputs.check }}" }
       - uses: actions/upload-artifact@v4
-        with: { name: pictures, path: pictures, if-no-files-found: ignore, retention-days: 30 }
+        with: { name: previews, path: pictures, if-no-files-found: ignore, retention-days: 30 }
+  show: # puts the pictures and sounds into the report. Apart from the check, which reads files of strangers and so may not write to the repository
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write, issues: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { pattern: previews, path: pictures, merge-multiple: true }
+      - run: node assets/tool/issue.mjs show
+        env: { GH_TOKEN: "${{ github.token }}", PICTURES: pictures, ISSUE: "${{ inputs.check }}", WEBHOOK: "${{ (github.event.action == 'opened' || inputs.announce) && secrets.ASSET_SUBMISSION_WEBHOOK || '' }}" }
+  tidy:
+    if: github.event_name == 'issues' && github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'assets')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node assets/tool/issue.mjs tidy
+        env: { GH_TOKEN: "${{ github.token }}" }
   publish: # only people who may manage issues here can add a label
     if: github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved' && contains(github.event.issue.labels.*.name, 'assets')
     runs-on: ubuntu-latest
@@ -31,9 +57,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node assets/tool/issue.mjs publish
-        env: { GH_TOKEN: "${{ github.token }}" }
+        env: { GH_TOKEN: "${{ github.token }}", WEBHOOK: "${{ secrets.APPROVED_ASSET_WEBHOOK }}", PING: "1588376381870448650" } # PING: the role on Discord that is told
   remove:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.remove != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { contents: write }

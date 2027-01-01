@@ -8,7 +8,7 @@ export const COOKED = 'cache/itf_cooked/pc/', LIMITS = { zip: 100 << 20, files: 
 const KINDS = new Set('tga png tpl wav isc tsc act anm skl pbk fcg a3d gmt msh m3d s3d asc isg sgs tfn'.split(' ')), PACKED = new Set(['tga', 'png', 'isc', 'asc', 'isg', 'm3d']); // the game never packs the others
 export const goodId = (s) => /^[a-z0-9][a-z0-9-]{2,31}$/.test(s) && !s.startsWith('my-');
 export function goodFile(n) { // the same as in mod/src/pack.cpp
-  if (n.length < 8 || n.length > 200 || !/^(world|sound)\/[a-z0-9_\-./ ]+$/.test(n) || n.includes('..') || n.includes('//') || n.startsWith('world/leveleditor/') || /\/(painting_deadland|dlcadventure)\.isc$/.test(n)) return false;
+  if (n.length < 8 || n.length > 200 || !/^(world|sound)\/[a-z0-9_\-./ ]+$/.test(n) || n.includes('..') || n.includes('//') || n.startsWith('world/leveleditor/') || n.startsWith('world/sounds/') || /\/(painting_deadland|dlcadventure)\.isc$/.test(n)) return false;
   const kind = n.slice(n.lastIndexOf('.') + 1); return KINDS.has(kind) && !((kind === 'isc' || kind === 'tsc') && n.includes(' '));
 }
 /** The files of the game itself, by the hashes of their names. */
@@ -54,13 +54,13 @@ export function things(scene, at, mine, game, seen = new Set(), out = [], depth 
   (scene.ACTORS ?? []).forEach((a, k) => { add(a, at + k, file(a.LUA), 'O'); if (a.SCENE && typeof a.SCENE === 'object' && depth < 4) things(a.SCENE, `${at}${k}/`, mine, game, seen, out, depth + 1); });
   (scene.FRISE ?? []).forEach((f, k) => { const l = f.PointsList, n = l?.LocalPoints?.length ?? 0; if (n < 2) return; const c = Object.values(f).find((x) => x && typeof x.file === 'string' && x.file.endsWith('.fcg')); add(f, `${at}f${k}`, file(c), l.Loop ? 'G' : n > 2 ? 'L' : 'S'); }); return out;
 }
-const sha = (b) => crypto.createHash('sha256').update(b).digest('hex'), full = (v) => (v?.dir ?? '') + (v?.file ?? ''), sceneOf = (ref) => ref.slice(0, ref.indexOf('#'));
+export const sha = (b) => crypto.createHash('sha256').update(b).digest('hex'), full = (v) => (v?.dir ?? '') + (v?.file ?? ''), sceneOf = (ref) => ref.slice(0, ref.indexOf('#'));
 /** What an upload brings: its own files, their outlines and every object in its scenes. */
 function gather(zip, game) {
   if (zip.length > LIMITS.zip) no(`The zip is larger than ${LIMITS.zip >> 20} MB.`); const top = readZip(zip), ipks = [...top.keys()].filter((n) => /\.ipk$/i.test(n)); if (ipks.length > LIMITS.bulk) no(`The zip holds more than ${LIMITS.bulk} .ipk files.`);
   const mine = new Map(), scenes = new Map(), notes = { replaced: [], left: [], broken: [], missing: [], unused: [] }, outlines = []; let bytes = 0;
   for (const files of ipks.length ? ipks.map((n) => readIpk(top.get(n)())) : [top]) for (const [path, get] of files) {
-    if (path === 'pack.json') continue; const at = path.indexOf(COOKED), name = at >= 0 ? path.slice(at) : /^(world|sound)\//.test(path) ? COOKED + path : path;
+    if (path === 'pack.json' || (/\.(mp3|ogg|flac|wav)$/i.test(path) && files === top)) continue; const at = path.indexOf(COOKED), name = at >= 0 ? path.slice(at) : /^(world|sound)\//.test(path) ? COOKED + path : path;
     if (name === COOKED + 'atlascontainer.ckd') { outlines.push(get); continue; } const short = name.startsWith(COOKED) && name.endsWith('.ckd') ? name.slice(COOKED.length, -4) : ''; if (!goodFile(short)) { notes.left.push(path); continue; } if (game.has(stringId(name))) { notes.replaced.push(short); continue; }
     const b = get(); if (!b.length) no(`${short} is empty.`); if (mine.has(short)) { if (ipks.length > 1 && mine.get(short).equals(b)) continue; no(ipks.length > 1 ? `Two of the .ipk files hold ${short}, and it is not the same file.` : `${short} is in the zip twice.`); } if ((bytes += b.length) > LIMITS.bytes) no(`The upload is larger than ${LIMITS.bytes >> 20} MB unpacked.`); mine.set(short, b);
   }
@@ -86,9 +86,10 @@ const namedIn = (v, out = [], deep = 0) => { if (!v || typeof v !== 'object' || 
 /** The scene a single object of a larger one gets, so that every asset has one of its own. */
 export const ownScene = (folder, id) => `${folder}asset_${id}.isc`;
 const itemAt = (scene, ref) => { let s = scene, item; for (const [n, w] of ref.slice(ref.indexOf('#') + 1).split('/').entries()) { if (n) s = item.SCENE; item = w[0] === 'f' ? s.FRISE[+w.slice(1)] : s.ACTORS[+w]; } return item; };
+/** `among`: the zip has sounds too, so nothing is called just like the upload. */
 /** From the uploaded zip to a list of assets, one for each object. With one object it is `info.id` and `info.name`; with several each has its own name, and an id that begins with `info.id`. refOf(id) says where levels look for an asset that is in the marketplace already. */
-export function buildAll(zip, info, game = gameFiles(), refOf = () => undefined) {
-  const { mine, scenes, notes, outlines, all } = gather(zip, game), many = all.length > 1, taken = new Set(), used = new Set(), out = []; if (all.length > LIMITS.bulk) no(`There are ${all.length} objects in it. Up to ${LIMITS.bulk} can come in one zip.`); let work = 0;
+export function buildAll(zip, info, game = gameFiles(), refOf = () => undefined, among = false) {
+  const { mine, scenes, notes, outlines, all } = gather(zip, game), many = among || all.length > 1, taken = new Set(), used = new Set(), out = []; if (all.length > LIMITS.bulk) no(`There are ${all.length} objects in it. Up to ${LIMITS.bulk} can come in one zip.`); let work = 0;
   for (const t of all) {
     let id = info.id, name = info.name ?? t.name; if (many) { name = t.name.replace(/[^\x20-\x7e]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Object'; const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'object', make = (end) => `${info.id.slice(0, 15)}-${slug.slice(0, 32 - 16 - end.length).replace(/-+$/, '')}${end}`; id = make(''); for (let n = 2; taken.has(id); n++) id = make(`-${n}`); taken.add(id); }
     const from = sceneOf(t.ref), own = ownScene(from.slice(0, from.lastIndexOf('/') + 1), id), last = t.ref.slice(t.ref.lastIndexOf('/', t.ref.length) + 1).split('#').pop(), ground = last[0] === 'f', ownRef = `${own}#${ground ? 'f0' : '0'}`, files = new Map(); let thing = { ...t, name };

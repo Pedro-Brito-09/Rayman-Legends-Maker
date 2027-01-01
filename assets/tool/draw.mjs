@@ -19,7 +19,7 @@ export function readBank(b) {
 }
 export function readBones(b) { const r = new Reader(b); r.u(); r.keys(); r.keys(); r.keys(); return { bones: r.n(r.u(), () => bone(r)), rest: r.n(r.u(), () => rest(r)) }; }
 export function readMoves(b) {
-  const r = new Reader(b); r.u(); const o = { length: r.f() }; o.shown = r.n(r.u(), () => ({ from: r.f(), sets: r.n(r.u(), () => [r.u(), r.u()]) })); o.moves = r.n(r.u(), () => [r.h(), r.s(), r.s(), r.s(), r.s(), r.s()]); o.depths = r.n(r.u(), () => r.n(4, () => r.s())); o.most = [r.f(), r.f(), r.f()]; r.u(); o.bones = r.n(r.u(), () => r.n(4, () => r.h())); return o;
+  const r = new Reader(b); r.u(); const o = { length: r.f() }; o.shown = r.n(r.u(), () => ({ from: r.f(), sets: r.n(r.u(), () => [r.u(), r.u()]) })); o.moves = r.n(r.u(), () => [r.h(), r.s(), r.s(), r.s(), r.s(), r.s()]); o.depths = r.n(r.u(), () => r.n(4, () => r.s())); o.most = [r.f(), r.f(), r.f()]; r.n(r.u(), () => { r.f(); r.n(r.u(), () => r.u()); }); o.bones = r.n(r.u(), () => r.n(4, () => r.h())); return o;
 }
 /** Every path a cooked file names, with the number before it. */
 export function paths(d) {

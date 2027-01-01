@@ -1,8 +1,17 @@
 # Assets
 
-New objects, ground and scenery for the level editor, made by players. This needs version 2.0.0 of the mod or newer. In the game: open the level browser, then **Assets**. Every asset is an entry of its own: one object, one kind of ground or one piece of scenery. A level that uses some asks players to download just those before it starts.
+New objects, ground, scenery, music and sound effects for the level editor, made by players. This needs version 2.0.0 of the mod or newer, and 2.1.0 for music and sounds. In the game: open the level browser, then **Assets**. Every asset is an entry of its own: one object, one kind of ground, one piece of scenery, one song or one sound. A level that uses some asks players to download just those before it starts.
 
-## Make one
+## Music and sounds
+
+These need no cooking. Put `.mp3`, `.ogg`, `.flac` or `.wav` files straight into a `.zip`, not into a folder inside it, and share it as below. Each file becomes an asset of its own. With one file, it has the name from the form; with several, each is called what its file is called, so give them good names.
+
+- 10 seconds or more is **music**: in stereo, up to 6 minutes, and it plays over and over. Shorter is a **sound**.
+- All are made equally loud, so nobody gets a fright.
+- To try one in the editor first, put an `.mp3`, `.wav` or `.flac` into `my assets` as described under **Try it**.
+- Sounds and objects can be in the same `.zip`.
+
+## Make an object, ground or scenery
 
 1. Cook your files for the PC version of Rayman Legends, for example with Ubi-Canvas. You need the cooked files (`.ckd`), not the pictures you started from.
 2. Give them a folder of their own: `world/<short name>/`. Small letters, numbers, `_` and `-` only, and no spaces in the names of scenes. An asset can only **add** files. Files with the name of a game file are left out, so it cannot change the game or other levels.
@@ -16,23 +25,27 @@ Several assets of yours may share files, such as pictures, as long as those file
 
 ## Try it
 
-Put the `.ipk` into `LevelEditor\my assets` in the game's folder (**Assets**, **On this PC**, **Open folder**), press **Look again** and then **Add**. It is in the palette under **Modded**, under the name of the file. Levels with it cannot be shared until it is in the marketplace. When you download it from there, it takes the place of your own copy.
+Put the `.ipk`, or the sound file, into `LevelEditor\my assets` in the game's folder (**Assets**, **On this PC**, **Open folder**), press **Look again** and then **Add**. Objects are in the palette under **Modded**, under the name of the file. Music is in the list of songs, and sounds are where sounds are chosen. Levels with it cannot be shared until it is in the marketplace. When you download it from there, it takes the place of your own copy.
 
 ## Share it
 
-1. Put the `.ipk` or the folders into a `.zip`, up to 25 MB (GitHub's limit). For many at once, put several `.ipk` files into it, or scenes with several objects, up to 50 objects.
+1. Put the `.ipk`, the folders or the sound files into a `.zip`, up to 25 MB (GitHub's limit). For many at once, put several `.ipk` files into it, or scenes with several objects, up to 50 objects.
 2. [Open an issue](../../../issues/new?template=assets.yml) and drop the zip into it. With several objects in the zip, each gets an entry of its own, with its own picture and only the files it needs. The short name you choose is then the first part of theirs: `harbour` makes `harbour-lamp` and `harbour-crate`.
-3. A program checks it within a few minutes and answers with what it found and what is wrong. Edit the issue to try again.
+3. A program checks it within a few minutes and answers with pictures, sounds to listen to, a list of all files and what is wrong. Every file must really be what its name says. Edit the issue to try again.
 4. A maintainer looks at it. Once it is approved it is in the marketplace, and the issue is closed.
 
-Only share what you made, or what its makers let you share. Files copied from a game are not taken.
+Only share what you made, or what its makers let you share. Files copied from a game are not taken, and neither is music you have no right to share.
 
 To **update** assets, open a new issue with the same short name, from the same GitHub account. A single asset out of many can be updated alone, with its full short name. An object in a scene of its own must stay in that scene at the same place, because levels look for it there. To have an asset taken out, ask in an issue.
 
 ## For maintainers
 
-- Look at the report, the files and the picture, and try the asset in the game. Then add the label `approved`. That publishes the upload that was checked last. If it changed since, nothing is published.
+- Look at the report: it shows the pictures, lists every file, and has a link to listen to each sound. If you can, try the asset in the game. Then add the label `approved`. That publishes the upload that was checked last. If it changed since, nothing is published.
+- If an upload was changed within the last day, the first approval is held back, in case it was meant for what was there before. Look again, then add the label again.
+- For messages on Discord, make two webhooks there and save their addresses under **Settings**, **Secrets and variables**, **Actions**, as `ASSET_SUBMISSION_WEBHOOK` (somebody opened a submission) and `APPROVED_ASSET_WEBHOOK` (it is in the marketplace now). Without them nothing is sent. They can be for the same channel.
+- The pictures and sounds of an issue are in a branch called `preview-` and its number, which goes away when the issue is closed.
 - Approve one issue, wait until it is closed, then the next: GitHub lets only one wait in line. If an approved issue stays open, take the label off and add it again.
+- To have an issue checked again: **Actions**, **Assets**, **Run workflow**, with its number.
 - To take an asset out: **Actions**, **Assets**, **Run workflow**, with its short name. Players who have it keep it.
 - The labels `assets` and `approved` must exist, and only people you trust may set labels (GitHub's "Triage" role and above).
 - `index.json` and `packs/` are written by the workflow. The assets themselves are files of the release `assets`. That release must stay a pre-release: the mod updates itself from the latest release.
