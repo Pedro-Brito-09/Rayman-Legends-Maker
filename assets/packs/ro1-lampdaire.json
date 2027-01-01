@@ -1,0 +1,21 @@
+{
+ "id": "ro1-lampdaire",
+ "name": "Lampdaire",
+ "author": "Lapislalipek",
+ "by": 85320806,
+ "about": "LOTLD lamp, the one from origins yes. Works under texturegraphiccomponents power lol.",
+ "version": 1,
+ "issue": 4,
+ "size": 24234,
+ "bytes": 176041,
+ "sha256": "c967c8cb4770a15614d1c8f501d2befc6b91dd6f1dc2dc3ff380a1b41dd2409e",
+ "url": "https://github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/download/assets/ro1-lampdaire-c967c8cb4770.ipk",
+ "kind": "O",
+ "ref": "world/landofthedead/deadland/playground/decoprop/lampdaire.isc#0",
+ "files": {
+  "world/landofthedead/deadland/playground/decoprop/lampdaire.isc": "9862de2798dd2988",
+  "world/landofthedead/deadland/playground/decoprop/lampdaire.tga": "541079e5c0f51a22",
+  "world/landofthedead/deadland/playground/decoprop/lampdaire.tpl": "fefb15fe25bea289"
+ },
+ "picture": "https://github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/download/assets/ro1-lampdaire-88619d222646.png"
+}
