@@ -15,7 +15,7 @@ const bone = (r) => ({ link: r.u(), tag: r.u(), flag: r.c(), pts: r.n(r.u(), () 
 /** The parts of a picture sheet: which points hang on which bone. */
 export function readBank(b) {
   const r = new Reader(b); r.u(); const o = { id: r.u() }; r.f(); o.keys = r.keys();
-  o.sets = r.n(r.u(), () => { r.keys(); const t = { bones: r.n(r.u(), () => bone(r)) }; t.rest = r.n(r.u(), () => rest(r)); t.pts = r.n(r.u(), () => { const p = { link: r.u(), k: r.u(), uv: [r.f(), r.f()], n: [r.f(), r.f()], bone: r.u(), at: [r.f(), r.f()] }; r.f(); r.f(); return p; }); t.parts = r.n(r.u(), () => { r.u(); r.u(); return r.n(r.c(), () => r.u()); }); return t; }); return o;
+  o.sets = r.n(r.u(), () => { r.keys(); const t = { bones: r.n(r.u(), () => bone(r)) }; t.rest = r.n(r.u(), () => rest(r)); t.pts = r.n(r.u(), () => { const p = { link: r.u(), k: r.u(), uv: [r.f(), r.f()], n: [r.f(), r.f()], bone: r.u(), at: [r.f(), r.f()], out: [r.f(), r.f()] }; return p; }); t.parts = r.n(r.u(), () => { r.u(); r.u(); return r.n(r.c(), () => r.u()); }); return t; }); return o;
 }
 export function readBones(b) { const r = new Reader(b); r.u(); r.keys(); r.keys(); r.keys(); return { bones: r.n(r.u(), () => bone(r)), rest: r.n(r.u(), () => rest(r)) }; }
 export function readMoves(b) {
@@ -61,16 +61,24 @@ class Canvas {
   }
 }
 const depth = (s) => { const b = Buffer.alloc(4); b.writeInt16BE(s); return b.readFloatBE(0); }; // the upper half of a number
+/** A piece between four points, as the game bends it: its two long sides are curves that leave each point at a right angle to the direction the point looks in, on the object and on the sheet. */
+function bent(q, put) {
+  const STEPS = 8, curve = (p, s, m, n) => { // from p to s, with the directions m and n at the ends
+    const d = [s[0] - p[0], s[1] - p[1]], third = Math.hypot(...d) / 3, turn = (x) => { const l = Math.hypot(...x); return l > 1e-6 ? [-x[1] / l, x[0] / l] : [0, 0]; }, a = turn(m), b = turn(n), way = (a[0] + b[0]) * d[0] + (a[1] + b[1]) * d[1] < 0 ? -third : third;
+    const c = [0, 1].map((h) => [p[h], p[h] + (a[h] ? a[h] * way : a[1 - h] ? 0 : d[h] / 3), s[h] - (b[h] ? b[h] * way : b[1 - h] ? 0 : d[h] / 3), s[h]]); return (t) => { const i = 1 - t, w = [i * i * i, 3 * i * i * t, 3 * i * t * t, t * t * t]; return c.map((k) => k[0] * w[0] + k[1] * w[1] + k[2] * w[2] + k[3] * w[3]); };
+  }, side = (a, b) => { const at = curve([a.x, a.y], [b.x, b.y], a.out, b.out), uv = curve([a.u, a.v], [b.u, b.v], a.n, b.n); return (t) => { const [x, y] = at(t), [u, v] = uv(t); return { x, y, u, v }; }; };
+  const l = side(q[0], q[2]), r = side(q[1], q[3]); let was = [l(0), r(0)]; for (let k = 1; k <= STEPS; k++) { const now = [l(k / STEPS), r(k / STEPS)]; put([was[0], was[1], now[0]]); put([was[1], now[0], now[1]]); was = now; }
+}
 /** The parts of an animated object as they stand in the first frame. */
 function posed(get, banks, moves, skeleton) {
   const a = readMoves(get(moves)), k = readBones(get(skeleton)), [turn, shift, grow] = a.most, link = new Map(k.bones.map((b, i) => [b.link, i])), tag = new Map(k.bones.map((b, i) => [b.tag, i])), done = [], out = [];
   const place = (i, deep = 0) => {
-    if (done[i]) return done[i]; if (deep > 200) bad('bones in a ring'); const q = k.rest[i], [m, mn, z, zn] = a.bones[i] ?? [0, 0, 0, 0], f = mn ? a.moves[m] : null, d = zn ? a.depths[z] : null, v = (j, most) => (f ? f[j] / 32767 * most : 0), sx = f ? v(4, grow) : q[8], sy = f ? v(5, grow) : q[9], up = link.get(k.bones[i].parent), P = up === undefined ? { x: 0, y: 0, turn: 0, long: 1 } : place(up, deep + 1);
-    const C = Math.cos(P.turn), S = Math.sin(P.turn), X = (q[3] + v(2, shift)) * P.long, Y = q[4] + v(3, shift); return done[i] = { x: P.x + X * C - Y * S, y: P.y + X * S + Y * C, turn: P.turn + q[5] + v(1, turn), long: q[7] * sx, length: q[7], sy, z: d ? depth(d[1]) : q[6], seen: d ? 1 + Math.max(-255, Math.min(0, d[3])) / 255 : 1 };
+    if (done[i]) return done[i]; if (deep > 200) bad('bones in a ring'); const q = k.rest[i], [m, mn, z, zn] = a.bones[i] ?? [0, 0, 0, 0], f = mn ? a.moves[m] : null, d = zn ? a.depths[z] : null, v = (j, most) => (f ? f[j] / 32767 * most : 0), sx = f ? v(4, grow) : q[8], sy = f ? v(5, grow) : q[9], up = link.get(k.bones[i].parent), P = up === undefined ? { x: 0, y: 0, turn: 0, long: 1, sy: 1 } : place(up, deep + 1);
+    const C = Math.cos(P.turn), S = Math.sin(P.turn), X = (q[3] + v(2, shift)) * P.long, Y = -(q[4] + v(3, shift)) * P.sy; return done[i] = { x: P.x + X * C - Y * S, y: P.y + X * S + Y * C, turn: P.turn + q[5] + v(1, turn), long: q[7] * sx, length: q[7], sy, z: d ? depth(d[1]) : q[6], seen: d ? 1 + Math.max(-255, Math.min(0, d[3])) / 255 : 1 };
   };
   for (const [id, set] of a.shown[0]?.sets ?? []) {
     const B = banks.get(id); if (!B) continue; B.read ??= readBank(get(B.bank)); const t = B.read.sets[B.read.keys.get(set)]; if (!t) continue; const at = new Map(t.bones.map((b, i) => [b.link, i])), pt = new Map(t.pts.map((p) => [p.link, p]));
-    for (const part of t.parts) { let z = 0, seen = 1; const v = part.map((l, n) => { const p = pt.get(l), i = at.get(p?.bone), own = tag.get(t.bones[i]?.tag); if (own === undefined) bad('part without a bone'); const b = place(own), K = b.length / t.rest[i][7], x = p.at[0] * b.long, y = p.at[1] * K * b.sy; if (!n) { z = b.z; seen = b.seen; } return { x: b.x + x * Math.cos(b.turn) - y * Math.sin(b.turn), y: b.y + x * Math.sin(b.turn) + y * Math.cos(b.turn), u: p.uv[0], v: p.uv[1] }; }); if (seen > .02) for (let n = 0; n + 2 < v.length; n++) out.push({ v: [v[n], v[n + 1], v[n + 2]], z, file: B.sheet, tint: [1, 1, 1, seen], square: true }); }
+    for (const part of t.parts) { let z = 0, seen = 1; const v = part.map((l, n) => { const p = pt.get(l), i = at.get(p?.bone), own = tag.get(t.bones[i]?.tag); if (own === undefined) bad('part without a bone'); const b = place(own), K = b.length / t.rest[i][7], x = p.at[0] * b.long, y = p.at[1] * K * b.sy; if (!n) { z = b.z; seen = b.seen; } return { x: b.x + x * Math.cos(b.turn) - y * Math.sin(b.turn), y: b.y + x * Math.sin(b.turn) + y * Math.cos(b.turn), u: p.uv[0], v: p.uv[1], n: p.n, out: [p.out[0] * Math.cos(b.turn) - p.out[1] * Math.sin(b.turn), p.out[0] * Math.sin(b.turn) + p.out[1] * Math.cos(b.turn)] }; }); if (seen > .02) if (v.length === 4) bent(v, (c) => out.push({ v: c, z, file: B.sheet, tint: [1, 1, 1, seen], square: true })); else for (let n = 0; n + 2 < v.length; n++) out.push({ v: [v[n], v[n + 1], v[n + 2]], z, file: B.sheet, tint: [1, 1, 1, seen], square: true }); }
   } return out;
 }
 const full = (v) => (v?.dir ?? '') + (v?.file ?? ''), PIC = /\.(tga|png)$/;
@@ -100,7 +108,8 @@ export function draw(get, ref) {
       const banks = new Map(), skeletons = inside.filter((p) => p.path.endsWith('.skl')).map((p) => p.path); inside.forEach((p, k) => { if (p.path.endsWith('.pbk') && !banks.has(p.id)) banks.set(p.id, { bank: p.path, sheet: inside[k + 1]?.path ?? '' }); });
       for (const m of calm(inside.filter((p) => p.path.endsWith('.anm')).map((p) => p.path))) tries.push(() => { const own = paths(get(m)).find((p) => p.path.endsWith('.skl'))?.path; return paint(get, posed(get, banks, m, skeletons.includes(own) || !skeletons.length ? own : skeletons[0]), false); });
     }
-    for (const f of new Set([...named(item), ...inside.map((p) => p.path)])) if (PIC.test(f) && !/\/fx\//.test(f)) tries.push(() => flat(get, f));
+    const pieces = !ground && inside.some((p) => /\.(pbk|m3d)$/.test(p.path)); // its picture is a sheet of loose pieces, which shows nothing
+    if (!pieces) for (const f of new Set([...named(item), ...inside.map((p) => p.path)])) if (PIC.test(f) && !/\/fx\//.test(f)) tries.push(() => flat(get, f));
     const end = Date.now() + 60000; for (const t of tries.slice(0, 40)) { if (Date.now() > end) break; let c = null; try { c = t(); } catch { /* the next way */ } if (good(c)) return c.png(); }
   } catch { /* nothing that can be drawn */ } return null;
 }

@@ -19,7 +19,7 @@ These need no cooking. Put `.mp3`, `.ogg`, `.flac` or `.wav` files straight into
 4. If your pictures are used for ground or scenery, also add the `atlascontainer.ckd` that your tool made. Only the entries of your own pictures are taken.
 5. Put everything into an `.ipk`, or keep the folders as they are: `cache/itf_cooked/pc/world/...`.
 
-The picture in the marketplace is drawn from the asset's own files: ground and scenery as they are in your scene, animated objects in their `stand` animation. You don't need to make one. An asset that only uses pictures of the game gets a plain icon.
+The picture in the marketplace is drawn from the asset's own files: ground and scenery as they are in your scene, animated objects in their `stand` animation. You don't need to make one. An asset that only uses pictures of the game gets a plain icon, and so does one with a 3D model.
 
 Several assets of yours may share files, such as pictures, as long as those files are exactly the same in each. The scenes have to be different ones.
 
