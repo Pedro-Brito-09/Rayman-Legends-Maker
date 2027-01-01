@@ -1,6 +1,6 @@
 // Checks files somebody uploaded, and makes an asset pack of them. Everything that comes in here is from strangers: nothing in it is trusted, run or unpacked to the disk.
 import crypto from 'node:crypto'; import fs from 'node:fs'; import zlib from 'node:zlib';
-import { readScene, writeScene } from '../../src/scene/index.mjs'; import { stringId } from '../../src/scene/stringid.mjs'; import { paths } from './draw.mjs';
+import { readScene, writeScene } from '../../src/scene/index.mjs'; import { stringId } from '../../src/scene/stringid.mjs'; import { paths } from './draw.mjs'; import { goodName, makeScenes, plainName, renamed } from './fix.mjs';
 
 export class Refused extends Error {}
 const no = (text) => { throw new Refused(text); };
@@ -58,16 +58,17 @@ export const sha = (b) => crypto.createHash('sha256').update(b).digest('hex'), f
 /** What an upload brings: its own files, their outlines and every object in its scenes. */
 function gather(zip, game) {
   if (zip.length > LIMITS.zip) no(`The zip is larger than ${LIMITS.zip >> 20} MB.`); const top = readZip(zip), ipks = [...top.keys()].filter((n) => /\.ipk$/i.test(n)); if (ipks.length > LIMITS.bulk) no(`The zip holds more than ${LIMITS.bulk} .ipk files.`);
-  const mine = new Map(), scenes = new Map(), notes = { replaced: [], left: [], broken: [], missing: [], unused: [] }, outlines = []; let bytes = 0;
+  const mine = new Map(), scenes = new Map(), notes = { replaced: [], left: [], broken: [], missing: [], unused: [], fixed: [], made: [], failed: [] }, outlines = [], names = new Map(); let bytes = 0, odd = false;
   for (const files of ipks.length ? ipks.map((n) => readIpk(top.get(n)())) : [top]) for (const [path, get] of files) {
-    if (path === 'pack.json' || (/\.(mp3|ogg|flac|wav)$/i.test(path) && files === top)) continue; const at = path.indexOf(COOKED), name = at >= 0 ? path.slice(at) : /^(world|sound)\//.test(path) ? COOKED + path : path;
-    if (name === COOKED + 'atlascontainer.ckd') { outlines.push(get); continue; } const short = name.startsWith(COOKED) && name.endsWith('.ckd') ? name.slice(COOKED.length, -4) : ''; if (!goodFile(short)) { notes.left.push(path); continue; } if (game.has(stringId(name))) { notes.replaced.push(short); continue; }
-    const b = get(); if (!b.length) no(`${short} is empty.`); if (mine.has(short)) { if (ipks.length > 1 && mine.get(short).equals(b)) continue; no(ipks.length > 1 ? `Two of the .ipk files hold ${short}, and it is not the same file.` : `${short} is in the zip twice.`); } if ((bytes += b.length) > LIMITS.bytes) no(`The upload is larger than ${LIMITS.bytes >> 20} MB unpacked.`); mine.set(short, b);
+    if (path === 'pack.json' || (/\.(mp3|ogg|flac|wav)$/i.test(path) && files === top)) continue; if (/(^|\/)atlascontainer\.ckd$/i.test(path)) { outlines.push(get); continue; } const short = goodName(path), name = `${COOKED}${short}.ckd`, was = plainName(path); if (!goodFile(short)) { notes.left.push(path); continue; } if (game.has(stringId(name))) { notes.replaced.push(short); continue; }
+    const b = get(); if (!b.length) no(`${short} is empty.`); if (mine.has(short)) { if (mine.get(short).equals(b)) continue; no(ipks.length > 1 ? `Two of the .ipk files hold ${short}, and it is not the same file.` : `${short} is in the zip twice.`); } if ((bytes += b.length) > LIMITS.bytes) no(`The upload is larger than ${LIMITS.bytes >> 20} MB unpacked.`); mine.set(short, b); if (was !== short) { odd = true; if (was.toLowerCase() !== short) names.set(was.toLowerCase(), short); notes.fixed.push(`${was} is now ${short}`); }
   }
   if (!mine.size) no(notes.replaced.length ? 'Everything in it replaces files of the game. An asset can only add new files, under names the game does not use.' : 'There are no files in it that an asset can bring. They have to be cooked for PC, under `cache/itf_cooked/pc/world/…`.');
+  if (odd || names.size) for (const [f, b] of mine) if (!/\.(tga|png|wav)$/.test(f)) mine.set(f, renamed(b, names, mine));
   const set = new Set(mine.keys()), all = [], seen = new Set(), missing = new Set();
-  for (const f of [...set].sort()) if (/\.(isc|tsc)$/.test(f)) { let v; try { v = readScene(mine.get(f)); } catch (e) { notes.broken.push(`${f}: ${e.message}`); continue; } scenes.set(f, v); things(v, `${f}#`, set, game, seen, all); const look = (x, d = 0) => { if (!x || typeof x !== 'object' || d > 60) return; if (typeof x.dir === 'string' && typeof x.file === 'string' && x.file) { const p = x.dir + x.file; if (!set.has(p) && !game.has(stringId(`${COOKED}${p}.ckd`))) missing.add(p); return; } for (const y of Object.values(x)) look(y, d + 1); }; look(v); }
-  if (!all.length) no(`There is no object in it to place. Put it into a scene (.isc) of the asset.${notes.broken.length ? ` These scenes cannot be read: ${notes.broken.slice(0, 5).join('; ')}` : ''}`); notes.missing = [...missing]; return { mine, scenes, notes, outlines, all };
+  const scan = (f) => { let v; try { v = readScene(mine.get(f)); } catch (e) { notes.broken.push(`${f}: ${e.message}`); return; } scenes.set(f, v); things(v, `${f}#`, set, game, seen, all); const look = (x, d = 0) => { if (!x || typeof x !== 'object' || d > 60) return; if (typeof x.dir === 'string' && typeof x.file === 'string' && x.file) { const p = x.dir + x.file; if (!set.has(p) && !game.has(stringId(`${COOKED}${p}.ckd`))) missing.add(p); return; } for (const y of Object.values(x)) look(y, d + 1); }; look(v); }; for (const f of [...set].sort()) if (/\.(isc|tsc)$/.test(f)) scan(f);
+  if (!all.length) for (const [f, b, from] of makeScenes(mine, notes.failed)) { mine.set(f, b); set.add(f); scan(f); notes.made.push(`${f}, from ${from.slice(from.lastIndexOf('/') + 1)}`); }
+  if (!all.length) no(`There is no object in it to place, and no scene could be made from its files. Put the object into a scene (.isc) of the asset.${notes.failed.length ? ` No scene can be made from ${notes.failed.slice(0, 5).join(', ')}.` : ''}${notes.broken.length ? ` These scenes cannot be read: ${notes.broken.slice(0, 5).join('; ')}` : ''}`); notes.missing = [...missing]; return { mine, scenes, notes, outlines, all };
 }
 /** One pack of these files. */
 function finish(files, outlines, info, list, notes) {

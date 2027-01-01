@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Share one object, ground, piece of scenery, song or sound, or many at once: every object and every sound in the zip becomes an entry of its own in the marketplace. The upload is checked by a program right away, and by a person before anyone can download it. How to make one: [assets/README.md](../blob/main/assets/README.md).
+        Share one object, ground, piece of scenery, song or sound, or many at once: every object and every sound in the zip becomes an entry of its own in the marketplace. Wrong names and missing scenes are put right for you. The upload is checked by a program right away, and by a person before anyone can download it. How to make one: [assets/README.md](../blob/main/assets/README.md).
         Music and sounds need version 2.1.0 of the mod or newer.
         To update an asset of yours, open a new issue with the same short name.
   - type: input

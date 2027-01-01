@@ -14,8 +14,8 @@ These need no cooking. Put `.mp3`, `.ogg`, `.flac` or `.wav` files straight into
 ## Make an object, ground or scenery
 
 1. Cook your files for the PC version of Rayman Legends, for example with Ubi-Canvas. You need the cooked files (`.ckd`), not the pictures you started from.
-2. Give them a folder of their own: `world/<short name>/`. Small letters, numbers, `_` and `-` only, and no spaces in the names of scenes. An asset can only **add** files. Files with the name of a game file are left out, so it cannot change the game or other levels.
-3. Make a scene (`.isc`) in that folder and place your object in it once, set up the way it should be when somebody takes it. It can hold several objects: each becomes an asset of its own when you share it, under its name in the scene. To try them in the editor first, give each a scene and an `.ipk`.
+2. Give them a folder of their own: `world/<short name>/`. Capital letters, spaces and accents in names are put right when you upload, so you don't need to care about them. An asset can only **add** files. Files with the name of a game file are left out, so it cannot change the game or other levels.
+3. If you can, make a scene (`.isc`) in that folder and place your object in it once, set up the way it should be when somebody takes it. **Without a scene, one is made for you** from the object's `.act` or `.tpl`, or the `.fcg` of ground and scenery, with the usual settings. This works for nearly everything; the report says what was made. It can hold several objects: each becomes an asset of its own when you share it, under its name in the scene. To try them in the editor first, give each a scene and an `.ipk`; there, names must be in small letters already, without spaces in the name of the scene.
 4. If your pictures are used for ground or scenery, also add the `atlascontainer.ckd` that your tool made. Only the entries of your own pictures are taken.
 5. Put everything into an `.ipk`, or keep the folders as they are: `cache/itf_cooked/pc/world/...`.
 
