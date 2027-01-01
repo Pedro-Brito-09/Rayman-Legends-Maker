@@ -1,27 +1,42 @@
 name: Share an asset
-description: Put an object, ground, scenery, music or sound you made into the asset marketplace of Rayman Legends Maker.
+description: Put an object, ground, scenery, music or sound into the asset marketplace of Rayman Legends Maker.
 title: "[Asset] "
 labels: ["assets"]
 body:
   - type: markdown
     attributes:
       value: |
-        Share one object, ground, piece of scenery, song or sound, or many at once: every object, picture and sound in the zip becomes an entry of its own in the marketplace. Wrong names and missing scenes are put right for you. The upload is checked by a program right away, and by a person before anyone can download it. How to make one: [assets/README.md](../blob/main/assets/README.md).
-        Music and sounds need version 2.1.0 of the mod or newer.
-        To update an asset of yours, open a new issue with the same short name.
-  - type: input
-    id: name
-    attributes: { label: Name, description: "What players see, up to 40 characters. With several in the zip, objects are called what they are called in your scene, and pictures and sounds what their files are called.", placeholder: Haunted Lamp }
-    validations: { required: true }
-  - type: input
-    id: id
-    attributes: { label: Short name, description: "Small letters, numbers and dashes, 3 to 32 of them. It never changes. With several in the zip it is the first part of each short name.", placeholder: haunted-lamp }
-    validations: { required: true }
-  - type: textarea
-    id: about
-    attributes: { label: What it is, description: "Up to 200 characters." }
-    validations: { required: true }
+        Drop your file into **Files**, give it a name, and press **Create**. That is all. A program checks it within a few minutes and answers here, and a person looks at it before others can get it.
+        To update an asset of yours, use its short name again. More help: [assets/README.md](../blob/main/assets/README.md).
   - type: textarea
     id: files
-    attributes: { label: Files, description: "Drop one .zip here. It holds your cooked files, or one or more .ipk files with them. For scenery from plain pictures: .png files. For music and sounds: .mp3, .ogg, .flac or .wav files." }
+    attributes: { label: Files, description: "A picture (.png) or a sound (.mp3 or .wav) goes in as it is, also several at once. Anything else goes in as one .zip: .ipk files, cooked files, .ogg or .flac.", placeholder: Drop your files here }
     validations: { required: true }
+  - type: input
+    id: name
+    attributes: { label: Name, description: "Up to 40 characters. With several files, each is called what its file is called.", placeholder: Haunted Lamp }
+    validations: { required: true }
+  - type: input
+    id: about
+    attributes: { label: What it is, description: "Optional. Up to 200 characters.", placeholder: A lamp that swings and glows }
+  - type: input
+    id: picture
+    attributes: { label: What a picture becomes, description: "Only for pictures, and optional: scenery, ground, solid, platform, deadly or bouncy. Empty means scenery.", placeholder: scenery }
+  - type: input
+    id: hitbox
+    attributes: { label: Hitbox, description: "The game fills this in if you changed the hitbox there. Empty means the shape of the picture." }
+  - type: input
+    id: animation
+    attributes: { label: Animation, description: "The game fills this in if the picture is a sheet with several pictures on it." }
+  - type: input
+    id: movement
+    attributes: { label: Movement, description: "The game fills this in if you chose how it moves." }
+  - type: input
+    id: behaviour
+    attributes: { label: Behaviour, description: "The game fills this in if players can break it, collect it or hit it." }
+  - type: input
+    id: edges
+    attributes: { label: Edges, description: "The game fills this in if ground has other pictures for its top, sides or bottom." }
+  - type: input
+    id: id
+    attributes: { label: Short name, description: "Optional: made from the name if you leave it empty. Small letters, numbers and dashes, 3 to 32 of them.", placeholder: haunted-lamp }

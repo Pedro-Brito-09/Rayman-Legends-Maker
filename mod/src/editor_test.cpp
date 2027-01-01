@@ -32,6 +32,9 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     if (FILE* f = _wfopen(file.c_str(), L"rb")) { std::string all; char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f))) all.append(b, n); fclose(f); DeleteFileW(file.c_str()); std::istringstream lines(all); std::string line; while (std::getline(lines, line)) { if (!line.empty() && line.back() == '\r') line.pop_back(); queue.push_back(line); } }
   }
   if (benchFrame(dev) || measureFrame(dev) || monkeyFrame()) return;
+  static DWORD runs, seen, hops; static float runTo, stood; static std::string path; // runs to an x, jumps when something is in the way, and tells every place it was at
+  if (runs) { auto p = bridge::joined(); testPlays = true; for (bool& k : testKeys) k = false; if (now - seen > 90) { seen = now; char b[40]; snprintf(b, sizeof b, p.empty() ? " gone" : " %.2f/%.2f", p.empty() ? 0 : p[0].x, p.empty() ? 0 : p[0].y); path += b; if (!p.empty()) { if (std::fabs(p[0].x - stood) < .1f && now - hops > 900) hops = now; stood = p[0].x; } if (path.size() > 110) { logf("path%s", path.c_str()); path.clear(); } }
+    testKeys[0x44] = true; testKeys[0x4c] = now - hops < 450; if (now > runs || (!p.empty() && p[0].x > runTo)) { testKeys[0x44] = testKeys[0x4c] = false; runs = 0; until = now + 300; logf("path%s", path.c_str()); path.clear(); } else return; }
   static bool going; static float goal; static DWORD late;
   if (going) { // walks the first player to an x
     auto p = bridge::joined(); const float d = p.empty() ? 0 : goal - p[0].x; for (bool& k : testKeys) k = false;
@@ -175,12 +178,13 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "free") { testPlays = faking_ = false; testPad = -1; } // gives the keyboard and the mouse back
     else if (c == "forms") bridge::tellForms();
     else if (c == "form") { int n; w >> n; bridge::tryForm(n); }
-    else if (c == "me") { auto p = bridge::joined(); logf("player at %.2f, camera at %.2f", p.empty() ? 0 : p[0].x, bridge::camera().x); }
+    else if (c == "me") { auto p = bridge::joined(); logf("player at %.2f %.2f, camera at %.2f", p.empty() ? 0 : p[0].x, p.empty() ? 0 : p[0].y, bridge::camera().x); }
     else if (c == "goto") { std::string id; w >> id; gallery_.comeBackTo(id); }
     else if (c == "unhang") { std::string id; w >> id; takeDown(id); }
     else if (c == "failnext") { Stage::failNext = true; }
     else if (c == "slowpc") { w >> Stage::slowPc; }
     else if (c == "comeback") { w >> x >> y; hubs_.push_back({level_, 0, false, false, {x, y}}); backToHub(); } // as after a level under a hub
+    else if (c == "run") { w >> runTo >> x; runs = now + DWORD(x * 1000); hops = 0; return; }
     else if (c == "warp") { w >> x >> y; bridge::park({x, y}); }
     else if (c == "wide") { std::string f; w >> f; for (auto& o : bridge::everything()) if (f.empty() || o.name.find(f) != std::string::npos) { std::string in; for (auto& p : bridge::everything()) if (p.at == o.piece) in = p.name; logf("wide %d '%s' in '%s' at %.2f %.2f z %.2f angle %.2f flip %d on %d box %.1f %.1f %.1f %.1f", int(o.kind), o.name.c_str(), in.c_str(), o.pos.x, o.pos.y, o.z, o.angle, o.flip, o.on, o.lo.x, o.lo.y, o.hi.x, o.hi.y); } }
     else if (c == "load") { std::string p; w >> p; bridge::loadLevel(p); }

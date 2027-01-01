@@ -26,6 +26,10 @@ struct Friendly {
 #define DARK "44c66e5e/"
 #define CAM "6c8dd66e/CM/"
 inline const Friendly FRIENDLY[] = {
+  // Dark Rayman, whose zone sends these along with its call.
+  {.path = "~ed9d88d/onEnterEvent/activateDelaySec", .name = "Comes after", .tip = "How long after you came in here he appears. He then does what you did that long ago, so less is harder", .kind = Friendly::Amount, .per = .01f, .lo = .3f, .hi = 10, .format = "%.2f s", .only = "Dark Rayman"},
+  {.path = "~ed9d88d/onEnterEvent/attackOwner", .name = "Hurts who he copies", .tip = "Off: he goes through the player he follows", .only = "Dark Rayman"},
+  {.path = "~ed9d88d/onEnterEvent/attackOthers", .name = "Hurts the others", .tip = "Off: he goes through the other players", .only = "Dark Rayman"},
   // Enemies. The red fish has the same settings under another number, see Editor::placeOf.
   {.path = FOE "useTrigger", .name = "Hidden until triggered", .tip = "It is not there until a trigger linked to it goes off"},
   {.path = FOE "appearType", .name = "Arrives", .tip = "", .kind = Friendly::Choice, .only = "Lividstone|Toad|Shooting toad|Toad in armour|Toad with shield|Big red toad|Ogre|Ogre with weapon|Skeleton|Skeleton with guitar|Skeleton with trumpet", .options = {

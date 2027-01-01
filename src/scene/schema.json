@@ -36130,8 +36130,9 @@
    {
     "op": "field",
     "name": "particleGenerator",
-    "type": "virtual",
-    "off": 3168
+    "type": "object",
+    "off": 3168,
+    "fn": "481950"
    }
   ],
   "75be80": [
@@ -43908,8 +43909,9 @@
    {
     "op": "field",
     "name": "basicBullet",
-    "type": "virtual",
-    "off": 16
+    "type": "object",
+    "off": 16,
+    "fn": "bc7f90"
    }
   ],
   "8244a0": [
@@ -44245,8 +44247,9 @@
    {
     "op": "field",
     "name": "forceModifier",
-    "type": "virtual",
-    "off": 3452
+    "type": "object",
+    "off": 3452,
+    "fn": "95e8f0"
    },
    {
     "op": "field",
@@ -45866,8 +45869,9 @@
    {
     "op": "field",
     "name": "renderer",
-    "type": "virtual",
-    "off": 8
+    "type": "object",
+    "off": 8,
+    "fn": "b711e0"
    }
   ],
   "b1d4d0": [
@@ -53904,8 +53908,9 @@
    {
     "op": "field",
     "name": "tree",
-    "type": "virtual",
-    "off": 2136
+    "type": "object",
+    "off": 2136,
+    "fn": "bba210"
    }
   ],
   "bba250": [
@@ -54212,8 +54217,9 @@
    {
     "op": "field",
     "name": "animationTree",
-    "type": "virtual",
-    "off": 2196
+    "type": "object",
+    "off": 2196,
+    "fn": "bbaa70"
    },
    {
     "op": "field",
@@ -54573,8 +54579,9 @@
    {
     "op": "field",
     "name": "ParticleGeneratorParams",
-    "type": "virtual",
-    "off": 1628
+    "type": "object",
+    "off": 1628,
+    "fn": "481950"
    },
    {
     "op": "field",
@@ -54692,8 +54699,9 @@
    {
     "op": "field",
     "name": "musicTree",
-    "type": "virtual",
-    "off": 56
+    "type": "object",
+    "off": 56,
+    "fn": "91a460"
    },
    {
     "op": "field",
@@ -63956,8 +63964,9 @@
    {
     "op": "field",
     "name": "basicBullet",
-    "type": "virtual",
-    "off": 32
+    "type": "object",
+    "off": 32,
+    "fn": "bc7f90"
    },
    {
     "op": "field",
@@ -65029,8 +65038,9 @@
    {
     "op": "field",
     "name": "detectionShape",
-    "type": "virtual",
-    "off": 1696
+    "type": "object",
+    "off": 1696,
+    "fn": "657cb0"
    },
    {
     "op": "field",
@@ -72516,8 +72526,9 @@
    {
     "op": "field",
     "name": "basicBullet",
-    "type": "virtual",
-    "off": 16
+    "type": "object",
+    "off": 16,
+    "fn": "bc7f90"
    },
    {
     "op": "field",
@@ -72961,8 +72972,9 @@
    {
     "op": "field",
     "name": "basicBullet",
-    "type": "virtual",
-    "off": 32
+    "type": "object",
+    "off": 32,
+    "fn": "bc7f90"
    },
    {
     "op": "field",
@@ -73548,8 +73560,9 @@
    {
     "op": "field",
     "name": "basicBullet",
-    "type": "virtual",
-    "off": 52
+    "type": "object",
+    "off": 52,
+    "fn": "bc7f90"
    },
    {
     "op": "field",

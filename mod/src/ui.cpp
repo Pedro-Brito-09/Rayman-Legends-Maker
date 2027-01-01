@@ -9,6 +9,7 @@ namespace {
 constexpr const char* PARCHMENT = UIDIR "common/renderbox/parchmenthome.tga";
 constexpr const char* TILE = UIDIR "menustart/pc/inputconfiguration/checkbox/animation/checkbox_pack_1_001_0.tga";
 constexpr const char* RESET = UIDIR "menustart/pc/inputconfiguration/reset/animation/reset_pack_1_001_0.tga";
+constexpr const char* PLAY = UIDIR "menustart/pc/inputconfiguration/arrow/animation/arrow_pack_p130620085114_001_0.tga"; constexpr Rect PLAY_SRC{51, 0, 30, 38}; // the same as Mark::Plays
 constexpr const char* ARROW = UIDIR "common/arrowback/animation/arrowback_a1.tga";
 constexpr Rect PARCHMENT_SRC{0, 40, 512, 170}, TILE_SRC{18, 29, 50, 55}, TICK_SRC{86, 29, 66, 62}, ARROW_SRC{1, 1, 122, 120};
 uint32_t mix(uint32_t a, uint32_t b, float t) { uint32_t o = 0; for (int k = 0; k < 32; k += 8) { float x = float(a >> k & 255), y = float(b >> k & 255); o |= uint32_t(x + (y - x) * t + .5f) << k; } return o; }
@@ -106,6 +107,7 @@ bool Ui::iconButton(const std::string& id, Rect r, Icon icon, bool repeat, bool 
   float come = arrived(r); if (come <= 0) return fire; grow(r, a.x * (.6f + .4f * outBack(come)), std::min(1.f, come * 2), -a.turn);
   uint32_t c = enabled ? WHITE : 0x60ffffff;
   if (icon == Icon::Reset) g.image(g.texture(RESET), px(r), {0, 0, 64, 64}, c);
+  else if (icon == Icon::Play) { const float high = r.h * .8f, wide = high * PLAY_SRC.w / PLAY_SRC.h; g.image(g.texture(PLAY), px({r.x + (r.w - wide) / 2, r.y + (r.h - high) / 2, wide, high}), PLAY_SRC, enabled ? 0xffe8681c : 0x60e8681c); }
   else { static const float A[] = {0, 3.14159265f, 1.57079633f, -1.57079633f}; g.image(g.texture(ARROW), px(r), ARROW_SRC, c, A[int(icon)]); }
   g.pop(); return fire;
 }

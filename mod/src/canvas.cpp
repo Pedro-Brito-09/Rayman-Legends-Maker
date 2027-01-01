@@ -47,9 +47,10 @@ Canvas Canvas::sized(int w, int h) const {
   auto add = [](Colour& to, const Colour& c, float v) { to.r += c.r * v; to.g += c.g * v; to.b += c.b * v; to.a += c.a * v; }; const auto across = weigh(w_, w), down = weigh(h_, h); Canvas mid(w, h_), out(w, h);
   for (int y = 0; y < h_; y++) for (int x = 0; x < w; x++) for (auto& [q, v] : across[size_t(x)]) add(mid.at(x, y), at(q, y), v); for (int y = 0; y < h; y++) for (auto& [q, v] : down[size_t(y)]) for (int x = 0; x < w; x++) add(out.at(x, y), mid.at(x, q), v); return out;
 }
-Bytes Canvas::cook() const {
+Bytes Canvas::cook(bool alone) const {
   Canvas now = *this; Bytes data(128); int levels = 0;
   for (;; levels++) {
+    if (alone && now.w_ >= 8 && now.h_ >= 8) { auto part = [](Colour& p, Colour& q) { if (std::min(p.a, q.a) < .5f) p = q = {0, 0, 0, 0}; }; for (int y = 0; y < now.h_; y++) part(now.at(0, y), now.at(now.w_ - 1, y)); for (int x = 0; x < now.w_; x++) part(now.at(x, 0), now.at(x, now.h_ - 1)); }
     // see-through places take the colour next to them, or edges get a dark rim when the game smooths them
     std::vector<Colour> flat(now.px_.size()); std::vector<char> known(flat.size());
     for (size_t i = 0; i < flat.size(); i++) if (float a = now.px_[i].a; a > .02f) { flat[i] = times(now.px_[i], 1 / a); flat[i].a = a; known[i] = 1; } else flat[i] = {0, 0, 0, a};

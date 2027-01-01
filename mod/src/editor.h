@@ -12,9 +12,11 @@
 #include "stage.h"
 #include "import.h"
 #include "market.h"
+#include "share.h"
 #include "store.h"
 #include "ui.h"
 
+Motion motionOf(const Moving& w);
 class Editor {
 public:
   explicit Editor(const std::wstring& gameFolder);
@@ -34,7 +36,7 @@ public:
 private:
   enum class Tool { Select, Draw, Place, Link, Attach };
   struct Run { std::string name; Replay run; };
-  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, Recap, Assets, Needs, COUNT };
+  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, Recap, Assets, Needs, Share, Pick, COUNT };
   enum class Drag { None, Pan, Move, Box, Point, Turn, Size, Path, Chain, Rect, Resize, Orbit, Depth, Whole };
   /** Which handles the selection has. Usual: the small ones for turning and resizing on its frame. The others: big ones for one job, also for several objects at once and for ground. */
   enum class Grips { Usual, Move, Turn, Size };
@@ -210,8 +212,9 @@ private:
   // chest.cpp: the route of a treasure chest
   static int wayOf(const Item& i); bool isStop(const Item& i) const, isChest(const Item& i) const, inspectRoute(Item& i, float x, float& y, float w); std::vector<int> stopsFrom(const Item& i) const; const Item* chestOf(int stop) const; void addStop(int after), mendRoutes(const std::vector<int>& gone);
   bool inspectRescue(Item& i, float x, float& y, float w); void addEntrance(int door), rescueDoubts(std::vector<Doubt>& out) const; // rescue.cpp
+  bool inspectBumper(Item& i, float x, float& y, float w); // kinds.cpp; true when something came or went, and `i` is no longer there
   void inspectKind(Item& i, float x, float& y, float w), turnInto(Item& i, const char* file), settleTrigger(Item& i); // kinds.cpp
-  int pickRow(const char* id, float x, float& y, float w, const std::vector<std::pair<int, const char*>>& rows, int now, const char* tip); std::string opened_, songGroup_; std::vector<const Pack*> tones(bool songs) const; bool pickTone(const char* id, float x, float& y, float w, std::string& now, const char* none, const char* tip), pickSong(const char* id, float x, float& y, float w, std::string& song, const char* none, const char* tip);
+  int pickRow(const char* id, float x, float& y, float w, const std::vector<std::pair<int, const char*>>& rows, int now, const char* tip, const std::function<void(int)>& play = {}, int first = 1); std::string opened_, songGroup_; std::vector<const Pack*> tones(bool songs) const; bool pickTone(const char* id, float x, float& y, float w, std::string& now, const char* none, const char* tip), pickSong(const char* id, float x, float& y, float w, std::string& song, const char* none, const char* tip);
   void allSettings(Item& i, float x, float& y, float w);
   void effects(const Item& i);
 
@@ -251,7 +254,7 @@ private:
   bool importReport(Rect r);
   void importPage(Rect r), openImport(), levelsPage(Rect r);
   // assets.cpp
-  std::vector<std::string> missing(const Level& l); void askPacks(const std::vector<std::string>& scenes, std::function<void()> go, bool optional), mindPacks(), openAssets(), assetsPage(Rect r), needsPage(Rect r), packPicture(const std::string& url, Rect r, Rect inside, char kind); std::string ownAssets(); bool hasOffer(const Offer& o) const, packProgress(float x, float y, float w);
+  std::vector<std::string> missing(const Level& l); void askPacks(const std::vector<std::string>& scenes, std::function<void()> go, bool optional), mindPacks(), openAssets(), assetsPage(Rect r), needsPage(Rect r), sharePage(Rect r), shareAsset(const std::wstring& file, const std::string& name, bool add = false), packPicture(const std::string& url, Rect r, Rect inside, char kind); std::string ownAssets(); bool hasOffer(const Offer& o) const, packProgress(float x, float y, float w);
   // pause.cpp
   void pauseMenu(), leaveEditor(), pausePage(Rect r), settingsPage(Rect r), changesPage(Rect r);
   int pauseAt_ = 0; float pauseX_ = 0, pauseY_ = 0;
@@ -286,7 +289,7 @@ private:
   void startLink();
   bool offered_ = false; void helloPage(Rect r); // once per start, for somebody who has not linked Discord
   void openNews(); Page newsFrom_ = Page::Pause; // where Back on the What's new page leads
-  void openLink(), openWeb(const std::string& url), discordButton(Rect page);
+  void openLink(), openWeb(const std::string& url), openPath(const std::wstring& what, const std::wstring& with = L""), discordButton(Rect page);
   void watchLink();
   void learnTimes(const Value& v), forgetTime(const std::string& id, const Value& off);
   void syncTimes();
@@ -452,7 +455,14 @@ private:
   std::string server_, find_, listNote_; Value listed_, detail_, times_; std::string timesOf_, timesNote_; int timesAsk_ = 0; bool tools_ = false, talk_ = false; int visitRev_ = 0; Photos photos_; Dropper dropper_; bool sharing_ = false; bool moderator_ = false; int sort_ = 0, sortWas_ = 0, listPage_ = 0, listAsk_ = 0; float listWait_ = -1;
   std::string who_, accountOf_, maker_; bool accounts_ = false, synced_ = false; // the linked Discord name, for the server in `accountOf_`; whether that server has accounts
   Value profile_; std::string profileNote_, me_; float profileAt_ = -9; int profileAsk_ = 0; bool profiles_ = false, backwards_ = false; std::vector<Step> trail_; // me_: what others know this player by; profiles_: whether the server has them; trail_: pages to go back to
-  Market market_{folder_}; std::vector<Offer> getting_; bool packsOpen_ = false, again_ = false; int assetTab_ = 0, assetKind_ = 0; std::string assetFind_, dropAsk_; std::vector<std::wstring> mine_;
+  Market market_{folder_}; std::vector<Offer> getting_; bool packsOpen_ = false, again_ = false, anew_ = false; /* the game has to read its files again */ int assetTab_ = 0, assetKind_ = 0; std::string assetFind_, dropAsk_; std::vector<std::wstring> mine_; std::wstring shareFrom_; std::string shareName_, shareAbout_; std::shared_ptr<share::Job> shareJob_; struct Folder; std::shared_ptr<Folder> pickList_; std::shared_ptr<share::Job> pickJob_; void pickFolder(); std::wstring pickIn_; bool pickShare_ = false; /* the chosen file goes to the marketplace, not only into the editor */ std::string pickFind_; std::vector<std::pair<std::string, std::wstring>> pickPlaces_; void openPick(const std::wstring& to = L""); void pickFile(const std::wstring& name); void pickPage(Rect r); bool shareAdd_ = false; char shareKind_ = 'S'; struct Drawn; std::shared_ptr<Drawn> shareLook_; std::string shareLookKey_; std::vector<std::pair<int, int>> shareBox_; bool shareOwn_ = false, shareHits_ = false; int sharePull_ = -1; void hitboxArea(Rect area, bool busy); // shareOwn_: the hitbox is drawn by hand; shareHits_: its page is open; sharePull_: the corner that is dragged; shareAdd_: only asks what a picture should become, and puts it in
+  /** Shows effects and plays sounds in a small box beside the page or panel (preview.cpp). The editor behind it stays as it was. */
+  struct Demo { std::vector<int> effects; std::string tone, name; float left = 0; int seen = 0, tail = 0; bool asked = false, going = false, looks = false; bridge::Camera was; } demo_;
+  void preview(int effect, int sound = 0), previewTone(const std::string& tone, const std::string& name), ask(Demo d), demoStep(float dt), demoBox();
+  void inspectDeed(Item& i, float x, float& y, float w), deedRows(const std::string& id, float x, float& y, float w, Deed& d), deedArea(Rect area, bool stopped); Deed shareDeed_; bool shareDeeds_ = false; // what happens when players hit or touch it
+  struct Sheet; std::shared_ptr<Sheet> shareSheet_; bool shareEdges_ = false, edgeWait_ = false; int pickEdge_ = -1; Edge shareEdge_; uint64_t sheetSeen_ = 0, sheetTime_ = 0; std::wstring sheetOf_; const Value& edgesSaid(); void keepEdges(const Value& v), pickEdge(const std::wstring& file), leaveEdgePick(), edgesArea(Rect area, bool stopped); std::wstring edgeSheet() const; bool hasEdges(), readEdges(Edge& edge, std::string& bad); // the edges of ground (edges.cpp). pickEdge_: the one a picture is chosen for
+  bool shareMoves_ = false; bool shareWait_ = false; Strip shareFilm_; Moving shareWay_; void filmArea(Rect area, bool stopped), readShared(), keepShared(); std::shared_ptr<Strip> pickFilm_; bool pickMany_ = false; std::set<std::wstring> picked_; void pickSheet(std::vector<std::wstring> names); // how the picture that is shared is animated and moves; the files chosen for one sheet
+  bool shareShown_ = false; // shareShown_: its folder and the form on GitHub were opened
   std::vector<std::string> needs_; std::function<void()> needGo_; bool needOptional_ = false, needShut_ = false, needBusy_ = false; Page needFrom_ = Page::Browse; // what a level needs, and what goes on once it is there
   ImportJob import_; std::string importFind_; bool importing_ = false; // importing_: one scene was chosen, and its report is shown
   std::string link_, linkCode_; DWORD linkNext_ = 0; int linkAsk_ = 0; Page linkFrom_ = Page::Browse;

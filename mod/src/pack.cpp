@@ -5,6 +5,8 @@
 #include <map>
 #include <set>
 #include "catalog.h"
+#include "film.h"
+#include "mend.h"
 
 namespace {
 const std::string COOKED = "cache/itf_cooked/pc/", LIST = "rl_maker/packs.json";
@@ -12,11 +14,11 @@ std::wstring beside(const std::wstring& game, const wchar_t* end) { return game 
 void put(Bytes& b, uint32_t v) { for (int k = 24; k >= 0; k -= 8) b.push_back(uint8_t(v >> k)); }
 void put(Bytes& b, const std::string& s) { put(b, uint32_t(s.size())); b.insert(b.end(), s.begin(), s.end()); }
 Value toValue(const Pack& p) {
-  Value v = Value::object({{"id", p.id}, {"name", p.name}, {"author", p.author}, {"about", p.about}, {"sha256", p.sha256}, {"own", p.own}, {"bytes", p.bytes}}); Value &t = v.at("things") = Value::array(), &f = v.at("files") = Value::array();
+  Value v = Value::object({{"id", p.id}, {"name", p.name}, {"author", p.author}, {"about", p.about}, {"sha256", p.sha256}, {"own", p.own}, {"bytes", p.bytes}}); if (!p.film.empty()) v.at("film") = p.film; if (!p.moves.empty()) v.at("moves") = p.moves; if (!p.does.empty()) v.at("does") = p.does; Value &t = v.at("things") = Value::array(), &f = v.at("files") = Value::array();
   for (auto& x : p.things) t.items().push_back(Value::object({{"ref", x.ref}, {"name", x.name}, {"file", x.file}, {"kind", std::string(1, x.kind)}, {"pictures", x.pictures}, {"size", x.size}})); for (auto& x : p.files) f.items().push_back(x); return v;
 }
 Pack fromValue(const Value& v) {
-  Pack p; p.id = v["id"].str(); p.name = v["name"].str(); p.author = v["author"].str(); p.about = v["about"].str(); p.sha256 = v["sha256"].str(); p.own = v["own"].truthy(); p.bytes = v["bytes"].num();
+  Pack p; p.id = v["id"].str(); p.name = v["name"].str(); p.author = v["author"].str(); p.about = v["about"].str(); p.sha256 = v["sha256"].str(); p.own = v["own"].truthy(); p.bytes = v["bytes"].num(); p.film = Strip::of(v["film"].str()).text(); p.moves = Moving::of(v["moves"].str()).text(); p.does = Deed::of(v["does"].str()).text();
   for (auto& x : v["things"].items()) { const std::string& k = x["kind"].str(); p.things.push_back({x["ref"].str(), x["name"].str(), x["file"].str(), k.empty() ? 'O' : k[0], x["pictures"].i(), x["size"].f(1)}); } for (auto& x : v["files"].items()) p.files.push_back(x.str()); return p;
 }
 std::vector<Pack> listOf(Archive& a) { Bytes b; Value v; std::vector<Pack> all; if (a.read(LIST, b) && Value::parse(std::string(b.begin(), b.end()), v)) for (auto& p : v["packs"].items()) all.push_back(fromValue(p)); return all; }
@@ -89,7 +91,7 @@ std::string pack::make(const std::wstring& game, std::vector<PackSource> add, co
   }
   for (size_t k = 0; k < add.size(); k++) {
     Archive& from = in[k]; Pack& info = add[k].info; if (!goodId(info.id)) return "The asset has no proper name"; if (from.entries().size() > MOST_FILES) return "It holds more than " + std::to_string(MOST_FILES) + " files";
-    std::set<std::string> mine; uint64_t size = 0; Bytes outline, b, other; info.files.clear(); info.things.clear();
+    std::set<std::string> mine; uint64_t size = 0; Bytes outline, b, other; info.files.clear(); info.things.clear(); { Value said; Bytes t; if (from.read("pack.json", t) && t.size() < 65536 && Value::parse(std::string(t.begin(), t.end()), said)) { info.film = Strip::of(said["film"].str()).text(); info.moves = Moving::of(said["moves"].str()).text(); info.does = Deed::of(said["does"].str()).text(); } }
     for (auto& [path, e] : from.entries()) {
       if (path == "pack.json") continue; if (path == COOKED + "atlascontainer.ckd") { if (!from.read(path, outline)) return "A file in it is damaged: atlascontainer"; continue; }
       const std::string name = path.starts_with(COOKED) && path.ends_with(".ckd") ? path.substr(COOKED.size(), path.size() - COOKED.size() - 4) : ""; const bool tone = name == soundFile("@" + info.id); if (!tone && !goodFile(name)) { report.left++; continue; } if (stock.has(name)) { report.replaced++; continue; }
@@ -101,7 +103,10 @@ std::string pack::make(const std::wstring& game, std::vector<PackSource> add, co
     if (mine.empty()) return report.replaced ? "Everything in it replaces files of the game. An asset can only add new ones" : "There is nothing in it that an asset can bring"; report.files += int(mine.size()); info.files.assign(mine.begin(), mine.end()); info.bytes = double(size);
     if (Bytes o = someOutlines(outline, info.files); !o.empty()) all.push_back({COOKED + outlines(info.id) + ".ckd", uint32_t(o.size()), 0, nullptr, {}, o}); std::set<std::string> seen;
     for (auto& f : info.files) if (f.ends_with(".isc") || f.ends_with(".tsc")) { Value scene; if (from.read(COOKED + f + ".ckd", b) && stock.codec().read(b, "scene", scene)) things(scene, f + "#", mine, stock, seen, info, 0); }
-    if (info.things.empty()) return "There is no object in it to place. Put it into a scene (.isc) of the asset"; if (info.things.size() > mostEach) return "It holds " + std::to_string(info.things.size()) + " objects. An asset is one object: make an .ipk for each"; if (mostEach == 1) info.things[0].name = info.name; packs.push_back(info);
+    if (info.things.empty()) { // no scene, or none with an object: make one, as the check on GitHub does
+      std::vector<std::string> failed; for (auto& s : mend::scenes(stock.codec(), mine, [&](const std::string& f, Bytes& d) { return from.read(COOKED + f + ".ckd", d); }, [&](const std::string& f) { return stock.has(f); }, failed)) { Value scene; if (!stock.codec().read(s.data, "scene", scene)) continue; if (auto t = taken.find(s.name); t != taken.end()) return "\"" + t->second.first + "\" already has a file by the same name: " + s.name; taken[s.name] = {info.name, all.size()}; mine.insert(s.name); info.bytes += double(s.data.size()); things(scene, s.name + "#", mine, stock, seen, info, 0); const uint32_t n = uint32_t(s.data.size()); all.push_back({COOKED + s.name + ".ckd", n, 0, nullptr, {}, std::move(s.data)}); }
+      if (info.things.empty()) return "There is no object in it to place, and none can be made from its files" + (failed.empty() ? "" : ": " + failed[0]) + ". Put the object into a scene (.isc) of the asset"; info.files.assign(mine.begin(), mine.end());
+    } if (info.things.size() > mostEach) return "It holds " + std::to_string(info.things.size()) + " objects. An asset is one object: make an .ipk for each"; if (mostEach == 1) info.things[0].name = info.name; packs.push_back(info);
   }
   Value list = Value::object({{"packs", Value::array()}}); for (auto& p : packs) list.at("packs").items().push_back(toValue(p)); const std::string text = list.dump(); all.push_back({LIST, uint32_t(text.size()), 0, nullptr, {}, Bytes(text.begin(), text.end())});
   if (!write(beside(game, L".new"), all)) return "Cannot write into the game's folder. Is the disk full?"; Bytes back; if (!load(beside(game, L".new"), LIST.c_str(), back) || back.size() != text.size()) { DeleteFileW(beside(game, L".new").c_str()); return "Cannot write into the game's folder. Is the disk full?"; } return "";

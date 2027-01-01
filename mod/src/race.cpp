@@ -14,7 +14,7 @@ void Race::ready() { if (!waiting_) { waiting_ = true; added_ = -1; } show(0, tr
 void Race::frame(double s) {
   if (!running_) { running_ = true; lines_.clear(); poses_ = 0; lost_ = false; clock_.begin(s); if (!waiting_) added_ = -1; waiting_ = false; } else clock_.next(s); // with even steps those of a recording are even too
   record(clock_.even); show(clock_.even + clock_.pace, false); // what is set now shows with the next picture
-  bridge::hush(true, false);
+  bridge::hush(!bridge::Phantoms::shadowed(), false);
 }
 void Race::look(double s) { if (!running_) { running_ = true; lines_.clear(); lost_ = true; added_ = -1; } show(s, true); bridge::hush(false, true); }
 /** One pose for every 60th of a second, however often the game draws: what lies between two pictures is worked out. */
@@ -38,6 +38,7 @@ void Race::record(double s) {
 }
 void Race::show(double s, bool stay) {
   if (rivals_.empty()) return;
+  if (bridge::Phantoms::shadowed()) { if (added_ >= 0) logf("the ghosts make way for Dark Rayman at %.2f s", s); added_ = -1; ran_ = false; number_.clear(); return; } // the game has them for one of both
   if (added_ > 0) { if (bridge::Phantoms::playing()) ran_ = true; else if (ran_) { logf("the game stopped the ghosts at %.2f s, they start again", s); added_ = -1; } } // none are added again whose run is over
   if (added_ < 0) { if (!bridge::Phantoms::begin()) return; added_ = 0; ran_ = false; number_.clear(); }
   size_t k = 0; for (auto& r : rivals_) for (auto& t : r.tracks) {

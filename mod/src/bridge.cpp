@@ -202,7 +202,8 @@ void(__fastcall* stillPicture)(void*, int, void*, int);
 /** The menu shows one picture of the level behind itself. */
 void __fastcall onStillPicture(void* me, int edx, void* view, int on) { stillPicture(me, edx, view, on && !onlyMenu); }
 void __fastcall onThaw(void* game) { if (onlyMenu) { field<int>(game, STANDS_STILL) = 0; onlyMenu = false; } thaw(game); }
-void __fastcall onPauseGame(void* game, int edx, int on) { if (on && !stay.empty()) openMenu(game, on); else pauseGame(game, edx, on); }
+bool neverPause;
+void __fastcall onPauseGame(void* game, int edx, int on) { if (on && neverPause) return; if (on && !stay.empty()) openMenu(game, on); else pauseGame(game, edx, on); }
 void letLevelsRun() { // all of it or nothing
   void** table = at<void**>(FREEZE_SLOT); if (!code(table[1]) || !code(table[2])) return; // freeze, thaw, pause
   uint8_t* c = static_cast<uint8_t*>(table[2]) + OPEN_MENU_CALL; int32_t to; memcpy(&to, c + 1, 4); if (*c != 0xe8 || !code(c + 5 + to)) { logf("the game pauses in another way, so levels still stop behind the menu"); return; } openMenu = reinterpret_cast<void(__thiscall*)(void*, int)>(c + 5 + to);
@@ -367,6 +368,35 @@ static void cheerAsAsked() {
   uint8_t* c = has(CHEER_GIVES) && has(CHEER_CALL) ? at<uint8_t*>(CHEER_GIVES) : nullptr; static const uint8_t IS[] = {0xc7, 0x85, 0x58, 0xff, 0xff, 0xff, 25, 0, 0, 0}; if (!c || !code(c) || memcmp(c, IS, sizeof IS)) { logf("the chest cutscene always gives 25 lums"); return; }
   cheerLums = c + 6; if (!divert(CHEER_CALL, CHEER, reinterpret_cast<void*&>(freeOne), reinterpret_cast<void*>(onCheer))) cheerLums = nullptr;
 }
+// Dark Rayman never leaves by himself as long as the player he copies lives. A call for him with a time below zero sends him away. If he is not there yet, he comes at once and leaves, as the game only tidies up after one who is there.
+constexpr uint32_t DARK_HEARS = 0xa7db50, DARK_HEARS_SLOT = 0xdeee18, DARK_STEP = 0xa7dab0, DARK_STEP_SLOT = 0xdeee4c, DARK_TURNS = 0xa7d110, CALLS_DARK = 0x6f598f25, GHOST_TOUCHES = 0x824dc666, D_TRACK = 0x24, D_STATE = 0x58, D_SINCE = 0x5c, D_AFTER = 0x1c; enum { GONE, DUE, CHASES = 4, GOES = 5, MOVES_ON = 6 }; static void(__thiscall* darkHears)(void*, void*) = nullptr; static void(__thiscall* darkStep)(void*, float) = nullptr; static void* sentAway = nullptr;
+static void __fastcall onDarkHears(void* ear, int, void* event) {
+  if (event && (*static_cast<bool(__thiscall***)(void*, uint32_t)>(event))[1](event, CALLS_DARK) && field<float>(event, 0x10) < 0) { void* dark = static_cast<char*>(ear) - 4; if (const int s = field<int>(dark, D_STATE); s != GONE && s != GOES) sentAway = dark; return; }
+  // Any ghost that touches a player is told to him, also one of a race. He takes it for himself and looks himself up, which crashes the game while he is not there.
+  if (event && (*static_cast<bool(__thiscall***)(void*, uint32_t)>(event))[1](event, GHOST_TOUCHES)) { char* g = *at<char**>(GHOSTS); if (!g || !field<int>(g, 0x138) || field<int>(static_cast<char*>(ear) - 4, D_TRACK) < 0) return; }
+  darkHears(ear, event);
+}
+static void __fastcall onDarkStep(void* dark, int, float dt) {
+  if (dark == sentAway) { const int s = field<int>(dark, D_STATE); if (s == DUE) field<float>(dark, D_SINCE) = field<float>(dark, D_AFTER); if (s == CHASES || s == MOVES_ON) at<void(__thiscall*)(void*, int)>(DARK_TURNS)(dark, GOES); if (s == GONE || s == GOES || s == CHASES || s == MOVES_ON) sentAway = nullptr; }
+  darkStep(dark, dt);
+}
+// The game has several looks for its ghosts, and picks the solid one only in its own kind of level for Dark Rayman. Elsewhere he would be as see-through as a racing ghost.
+constexpr uint32_t DARK_LEVEL = 0x4c9b70, LOOK_ASKS = 0x698bbb; static int(__cdecl* darkLevel)() = nullptr;
+static int __cdecl onLookAsks() { if (darkLevel()) return 1; char* g = playLoads ? *at<char**>(GHOSTS) : nullptr; return g && field<int>(g, 0x138); }
+// A chest is as fast as the players are close, and how far ahead of them it is counts in the direction of the level: to the right, unless a camera zone there says otherwise. One that runs left would be behind them all the time, and always in a hurry. So for a chest that faces left, left counts.
+constexpr uint32_t ONWARD = 0x50bad0, ONWARD_CALL = 0x513525, CLOSEST = 0x5133b0, CHEST_ASKS = 0xac8ede; static Vec2*(__cdecl* onward)(Vec2*, void*) = nullptr; static void*(__cdecl* closest)(void*, float*, int, int) = nullptr; static bool leftCounts = false;
+static Vec2* __cdecl onOnward(Vec2* out, void* who) { if (!leftCounts) return onward(out, who); *out = {-1, 0}; return out; }
+static void* __cdecl onChestAsks(void* chest, float* away, int all, int from) { leftCounts = playLoads && chest && field<int>(chest, OBJ_FLIP); void* who = closest(chest, away, all, from); leftCounts = false; return who; }
+// A step of a movement can send the call with which the game gives lums, but that does not say where they come from or who gets them. Here it does: from the thing that moves, to the nearest player.
+constexpr uint32_t SIGNAL = 0x95d920, SIGNAL_SLOT = 0xd9ac9c, LUM_BANK = 0xeeb768, GIVES = 0x3179ccfc; static void(__thiscall* signalStep)(void*, void*) = nullptr; static void *playerAt(uint32_t n), *bodyOf(void* player);
+static std::set<std::string> paid; // those that gave their lums in this run: after a death the game sets off again what was collected
+static void __fastcall onSignal(void* step, int, void* with) {
+  char *e = field<char*>(step, 0x14), *from = field<char*>(step, 8); if (!playLoads || !e || !from || !(*reinterpret_cast<bool(__thiscall***)(void*, uint32_t)>(e))[1](e, GIVES)) return signalStep(step, with);
+  char* bank = *at<char**>(LUM_BANK); if (!bank) return; if (const char* name = field<const char*>(from, OBJ_NAME); name && !paid.insert(name).second) return; struct Spot { float x, y, z; }; const Spot here = field<Spot>(from, OBJ_POS); float least = 0; uint32_t who = 0;
+  for (uint32_t k = 0; k < 8; k++) if (void* p = playerAt(k); p && field<int>(p, P_JOINED) && field<int>(p, P_KIND) != 2) if (void* body = bodyOf(p)) { const Spot there = field<Spot>(body, OBJ_POS); const float d = (there.x - here.x) * (there.x - here.x) + (there.y - here.y) * (there.y - here.y); if (!who || d < least) { least = d; who = field<uint32_t>(body, 4); } }
+  field<uint32_t>(e, 4) = field<uint32_t>(from, 4); field<void*>(e, 0x14) = field<void*>(from, 0x1b0); field<Spot>(e, 0x18) = here; field<uint32_t>(e, 0x24) = who; logf("%u lums from %.1f %.1f", field<uint32_t>(e, 12), double(here.x), double(here.y)); (**reinterpret_cast<void(__thiscall***)(void*, void*)>(bank + 12))(bank + 12, e);
+}
+bool bridge::gifts() { return signalStep != nullptr; }
 bool bridge::cheers() { return cheerLums != nullptr; }
 // Whoever dies in flight goes on flying only from the checkpoints made for flights. A plain one counts as such when it was reached in flight.
 constexpr uint32_t FLY_AGAIN = 0x926f50, FLY_AGAIN_SLOT = 0xddd118, F_SPOTS = 0x30, F_SPOT_COUNT = 0x34; constexpr int FLYING = 1; static void(__thiscall* flyAgain)(void*, uint32_t) = nullptr;
@@ -394,7 +424,7 @@ void bridge::minds() {
 constexpr uint32_t GO_BACK_CALL = 0x5c6bf8, DO_NEXT = 0x5c3390, RESTART_LEVEL = 0x5c36b0; static uint32_t startPoint = 0; static void(__thiscall* doNext)(void*, void*) = nullptr;
 static bool backHere = false, isLost = false; void bridge::mayBeLost(bool may) { backHere = may; if (!may) isLost = false; } bool bridge::lost() { const bool l = isLost; isLost = false; return l; }
 static void __fastcall onGoBack(char* g, int, void* what) { if (playLoads && (!startPoint || field<uint32_t>(g, CHECKPOINT) == startPoint) && backHere) { isLost = true; return; } if (playLoads && startPoint && field<uint32_t>(g, CHECKPOINT) == startPoint) { logf("no checkpoint yet: the level restarts"); at<void(__thiscall*)(void*)>(RESTART_LEVEL)(g); } else doNext(g, what); }
-void bridge::startsHere() { char* g = *at<char**>(GAME); startPoint = g ? field<uint32_t>(g, CHECKPOINT) : 0; }
+void bridge::startsHere() { paid.clear(); char* g = *at<char**>(GAME); startPoint = g ? field<uint32_t>(g, CHECKPOINT) : 0; }
 
 bool bridge::install() {
   letLevelsRun(); rescueAnyone(); divert(GO_BACK_CALL, DO_NEXT, reinterpret_cast<void*&>(doNext), reinterpret_cast<void*>(onGoBack));
@@ -403,7 +433,9 @@ bool bridge::install() {
   for (uint32_t c : SET_MARKS_CALLS) divert(c, SET_MARKS, reinterpret_cast<void*&>(setMarks), reinterpret_cast<void*>(onSetMarks));
   if (has(SAVE)) { const int n = divertAll(SAVE, reinterpret_cast<void*&>(save), reinterpret_cast<void*>(onSave)); logf("%d places save", n); diverted = n >= 8; } if (!diverted) logf("saving is switched off the other way");
   for (uint32_t c : TICKET_CALLS) divert(c, TICKET, reinterpret_cast<void*&>(ticket), reinterpret_cast<void*>(onTicket));
-  cheerAsAsked(); hook(CHEST_HEARS_SLOT, CHEST_HEARS, chestHears, reinterpret_cast<decltype(chestHears)>(onChestHears)); hook(SCENE_READY_SLOT, SCENE_READY, sceneReady, reinterpret_cast<decltype(sceneReady)>(onSceneReady)); hook(DUCKS_AGAIN_SLOT, DUCKS_AGAIN, ducksAgain, reinterpret_cast<decltype(ducksAgain)>(onDucksAgain)); hook(FLY_AGAIN_SLOT, FLY_AGAIN, flyAgain, reinterpret_cast<decltype(flyAgain)>(onFlyAgain)); hook(CAM_BACK_SLOT, CAM_BACK, camBack, reinterpret_cast<decltype(camBack)>(onCamBack)); hook(CAM_TURN_SLOT, CAM_TURN, camTurn, reinterpret_cast<decltype(camTurn)>(onCamTurn));
+  if (has(DARK_TURNS) && has(DARK_STEP_SLOT) && has(DARK_HEARS_SLOT) && hook(DARK_STEP_SLOT, DARK_STEP, darkStep, reinterpret_cast<decltype(darkStep)>(onDarkStep))) hook(DARK_HEARS_SLOT, DARK_HEARS, darkHears, reinterpret_cast<decltype(darkHears)>(onDarkHears));
+  if (has(DARK_LEVEL) && has(LOOK_ASKS)) divert(LOOK_ASKS, DARK_LEVEL, reinterpret_cast<void*&>(darkLevel), reinterpret_cast<void*>(onLookAsks));
+  cheerAsAsked(); if (has(ONWARD_CALL) && has(ONWARD) && has(CLOSEST) && has(CHEST_ASKS) && divert(ONWARD_CALL, ONWARD, reinterpret_cast<void*&>(onward), reinterpret_cast<void*>(onOnward))) divert(CHEST_ASKS, CLOSEST, reinterpret_cast<void*&>(closest), reinterpret_cast<void*>(onChestAsks)); if (has(LUM_BANK)) hook(SIGNAL_SLOT, SIGNAL, signalStep, reinterpret_cast<decltype(signalStep)>(onSignal)); hook(CHEST_HEARS_SLOT, CHEST_HEARS, chestHears, reinterpret_cast<decltype(chestHears)>(onChestHears)); hook(SCENE_READY_SLOT, SCENE_READY, sceneReady, reinterpret_cast<decltype(sceneReady)>(onSceneReady)); hook(DUCKS_AGAIN_SLOT, DUCKS_AGAIN, ducksAgain, reinterpret_cast<decltype(ducksAgain)>(onDucksAgain)); hook(FLY_AGAIN_SLOT, FLY_AGAIN, flyAgain, reinterpret_cast<decltype(flyAgain)>(onFlyAgain)); hook(CAM_BACK_SLOT, CAM_BACK, camBack, reinterpret_cast<decltype(camBack)>(onCamBack)); hook(CAM_TURN_SLOT, CAM_TURN, camTurn, reinterpret_cast<decltype(camTurn)>(onCamTurn));
   hook(TEENSY_NEWS_SLOT, TEENSY_NEWS, teensyNews, onTeensyNews); divert(COPY_FREED_CALL, COPY_FREED, reinterpret_cast<void*&>(copyFreed), reinterpret_cast<void*>(onCopyFreed));
   divert(ENTER_LEVEL_CALL, ENTER_LEVEL, reinterpret_cast<void*&>(enterLevel), reinterpret_cast<void*>(onEnterLevel));
   for (uint32_t c : TEENSY_ROOM_CALLS) divert(c, TEENSY_ROOM, reinterpret_cast<void*&>(teensyRoom), reinterpret_cast<void*>(onTeensyRoom));
@@ -437,6 +469,7 @@ float bridge::viewAspect() { void* v = mainView(); return v ? field<float>(v, VI
 int bridge::activeViews() { int c = 0; uint32_t n = *at<uint32_t*>(VIEW_COUNT); void** list = *at<void***>(VIEW_LIST); for (uint32_t i = 0; i < n; i++) c += field<int>(list[i], 0xc) != 0; return c; }
 void bridge::holdCamera(const Camera& c) { held = c; }
 void bridge::freeCamera() { held.reset(); }
+void bridge::noPauseMenu(bool on) { neverPause = on; }
 void bridge::still(bool on) { if (void* c = *at<void**>(CLOCK)) field<float>(c, CLOCK_SPEED) = on ? slowest : 1.f; }
 void bridge::pace(float speed) { if (void* c = *at<void**>(CLOCK)) field<float>(c, CLOCK_SPEED) = std::clamp(speed, slowest, 4.f); }
 float bridge::slowest = 1e-4f; // with none at all, moved characters keep being drawn at their old place
@@ -461,6 +494,9 @@ bool bridge::openPacks(const std::vector<std::string>& outlines) {
   turn++; if (outlines.empty()) return true; reinterpret_cast<void(__thiscall*)(void*, GamePath*, int, int, const char*, int)>(calls[FILES_MOUNT / 4])(files, gamePath(name()), 0, 3, nullptr, 0);
   for (auto& o : outlines) at<void(__thiscall*)(void*, GamePath*, int)>(ADD_OUTLINES)(cuts, gamePath(o), 1); logf("%u asset packs opened", unsigned(outlines.size())); return true;
 }
+// The game keeps files that nothing uses any more for another 10 seconds, one clock for each of four kinds.
+constexpr uint32_t STOCK = 0xee168c, STOCK_KEEPS = 0x3d4;
+void bridge::keepFiles(bool on) { uint8_t* stock = *at<uint8_t**>(STOCK); if (!stock || !readable(stock + STOCK_KEEPS, 16)) return; for (uint32_t k = 0; k < 4; k++) if (float& s = field<float>(stock, STOCK_KEEPS + 4 * k); s > 0 && s < 60) s = on ? 10.f : .1f; }
 bool bridge::wantsPacks(const char* file) { if (!file) return false; const char* n = file; for (const char* p = file; *p; p++) if (*p == '/' || *p == '\\') n = p + 1; const size_t l = strlen(n); return l > 15 && l < 24 && !_strnicmp(n, "rl_maker", 8) && !_stricmp(n + l - 7, "_pc.ipk"); }
 static std::atomic<const char*> recapScene{nullptr}; // files are also opened from other threads
 void bridge::recap(const char* scene) { recapScene = scene; }
@@ -586,7 +622,7 @@ void bridge::logHushed() { // who may be heard
   for (void* o : phantoms()) tell(o, "ghost"); for (void* o : people()) tell(o, "player");
 }
 void bridge::logPhantoms() {
-  char* g = *at<char**>(GHOSTS); if (!g) return logf("no ghosts"); uint32_t n = field<uint32_t>(g, G_TRACKS); logf("ghosts: ready %p, loading %d, playing %d, frame %d, %u tracks, %u shown", field<void*>(g, G_READY), field<int>(g, G_LOADING), field<int>(g, 0x14c), field<int>(g, 0x330), n, field<uint32_t>(g, G_SHOWN));
+  char* g = *at<char**>(GHOSTS); if (!g) return logf("no ghosts"); uint32_t n = field<uint32_t>(g, G_TRACKS); logf("ghosts: recording %d, ready %p, loading %d, playing %d, frame %d, %u tracks, %u shown", field<int>(g, 0x138), field<void*>(g, G_READY), field<int>(g, G_LOADING), field<int>(g, 0x14c), field<int>(g, 0x330), n, field<uint32_t>(g, G_SHOWN));
   logf("  failed %d done %d version %d compressed %x size %x engine %x waiting %d", field<int>(g, 0x31c), field<int>(g, 0x318), field<uint8_t>(g, 0xd60), field<int>(g, 0xd8c), field<int>(g, 0xd90), *at<uint32_t*>(ENGINE_VERSION), field<int>(g, 0xda8));
   for (uint32_t k = 0; k < 8; k++) if (void* p = playerAt(k)) { void* o = bodyOf(p); std::string t; for (int i = 0; i < 0x90; i += 4) { char b[12]; snprintf(b, 12, " %x", field<uint32_t>(p, i)); t += b; } logf("  player %u body %p at %.2f %.2f z %.2f state %x:%s", k, o, o ? field<Vec2>(o, OBJ_POS).x : 0, o ? field<Vec2>(o, OBJ_POS).y : 0, o ? field<float>(o, OBJ_POS + 8) : 0, o ? field<uint32_t>(o, OBJ_STATE) : 0, t.c_str()); }
   for (uint32_t k = 0; k < n && k < 8; k++) { void* t = field<void**>(g, G_TRACK_LIST)[k]; logf("  track %u: %u frames, at %d, active %d, finished %d, started %d", k, field<uint32_t>(t, T_COUNT), field<int>(t, T_NOW), field<int>(t, 0x18), field<int>(t, 0x1c), field<int>(t, 0x20)); }
@@ -605,6 +641,8 @@ void bridge::Phantoms::show(int number, const Track& t, double when) {
   f[0] = a.x + (b.x - a.x) * part; f[1] = a.y + (b.y - a.y) * part;
 }
 bool bridge::Phantoms::playing() { char* g = *at<char**>(GHOSTS); return g && field<int>(g, 0x14c); }
+/** Dark Rayman is a ghost of a player too, taken down while it is shown. Nothing else in a level takes one down. Between two players he is gone for a moment. */
+bool bridge::Phantoms::shadowed() { static DWORD last = 0; char* g = *at<char**>(GHOSTS); if (g && field<int>(g, 0x138)) last = std::max<DWORD>(1, GetTickCount()); else if (last && GetTickCount() - last > 2000) last = 0; return last; }
 bool bridge::Phantoms::end() { void* g = *at<void**>(GHOSTS); if (!g || !ghosts()) return true; if (field<int>(g, G_LOADING)) return false; at<void(__thiscall*)(void*)>(GHOST_STOP)(g); at<void(__thiscall*)(void*)>(GHOST_FREE)(g); return true; }
 /** The level's main scene. Loading screens live in a world of their own, far from the origin. */
 static void* mainScene() {
@@ -661,6 +699,11 @@ std::vector<std::pair<std::string, Vec2>> bridge::cast() {
     for (auto& o : in) if (o.kind == Kind::Actor && !ghosts.count(o.at) && !OTHERS.count(o.name) && o.name.rfind("le_", 0) && o.name.rfind("scorehud_", 0) && field<void*>(o.at, 0) != at<void*>(SUB_SCENE_TABLE)) out.push_back({o.name, o.pos});
   }
   return out;
+}
+bool bridge::setPicture(void* object, unsigned which) { // the game's own way to change it, which also looks whether there is one
+  constexpr uint32_t PICTURE = 0x7b48a9ae, SHOW = 0x5dd850; void** parts = field<void**>(object, PART_LIST); const uint32_t n = field<uint32_t>(object, PART_COUNT); if (!parts || n > 64) return false;
+  for (uint32_t k = 0; k < n; k++) if (parts[k] && (*reinterpret_cast<bool(__thiscall***)(void*, uint32_t)>(parts[k]))[1](parts[k], PICTURE)) return at<int(__thiscall*)(void*, uint32_t)>(SHOW)(parts[k], which) != 0;
+  return false;
 }
 int bridge::rankZone(void* object, unsigned rank) {
   constexpr uint32_t MURPHY_ZONE = 0xa38389f8, ZONE_RANK = 0x50, ZONE_DONE = 0x190; void** parts = field<void**>(object, PART_LIST); const uint32_t n = field<uint32_t>(object, PART_COUNT); if (!parts || n > 64) return -1;
@@ -818,7 +861,7 @@ std::vector<bridge::Ground> bridge::grounds() {
 }
 bool bridge::reshape(void* f, std::vector<Vec2> p, bool closed) {
   if (!live.count(f) || p.size() < 2) return false;
-  if (closed) { float area = 0; for (size_t i = 0; i < p.size(); i++) { Vec2 a = p[i], b = p[(i + 1) % p.size()]; area += a.x * b.y - b.x * a.y; } if (area > 0) std::reverse(p.begin(), p.end()); p.push_back(p[0]); }
+  if (closed) { float area = 0; for (size_t i = 0; i < p.size(); i++) { Vec2 a = p[i], b = p[(i + 1) % p.size()]; area += a.x * b.y - b.x * a.y; } if (area > 0) std::reverse(p.begin(), p.end()); offLine(p.size(), [&](size_t k) -> Vec2& { return p[k]; }); p.push_back(p[0]); }
   Vec2 o = p[0]; for (size_t i = 0; i + 1 < p.size(); i++) if ((p[i + 1] - p[i]).length() < .01f) return false;
   if (field<uint32_t>(f, POINT_COUNT) != p.size()) return false;
   const float turn = std::fabs(field<float>(f, OBJ_ANGLE)) > 3 ? 3.14159265f : 0; move(f, o, field<float>(f, OBJ_POS + 8), turn); // pennants are turned around

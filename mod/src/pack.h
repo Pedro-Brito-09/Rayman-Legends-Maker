@@ -11,6 +11,7 @@ struct Pack {
   std::string id, name, author, about, sha256; // sha256: of the download it came from
   bool own = false;                            // from a file on this PC, not from the marketplace
   double bytes = 0;
+  std::string film, moves, does;                     // how an object made of pictures looks and moves (film.h)
   std::vector<PackThing> things;
   std::vector<std::string> files; // by the names scenes call them
   bool has(const std::string& file) const;

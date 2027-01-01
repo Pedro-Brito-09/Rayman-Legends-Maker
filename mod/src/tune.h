@@ -8,6 +8,8 @@ namespace tune {
 bool audio(const std::wstring& file);
 /** The game's kind of it. Says what went wrong, or nothing. Takes a few seconds: not for the thread that draws. */
 std::string convert(const std::wstring& file, Bytes& out);
+/** Saves it as an .mp3 to send it, when the file is too large. Says what went wrong, or nothing. */
+std::string shrink(const std::wstring& file, const std::wstring& to);
 /** The same from samples: `n` pairs of left and right, 48000 a second. */
 std::string cook(const float* s, size_t n, Bytes& out);
 }

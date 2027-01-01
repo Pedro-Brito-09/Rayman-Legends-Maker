@@ -1,9 +1,11 @@
 // Keeps the running game in step with the level being edited: compares the two each frame and changes only what differs.
 #pragma once
 #include <map>
+#include <memory>
 #include <set>
 #include "bridge.h"
 #include "cook.h"
+#include "film.h"
 #include "race.h"
 
 class Stage {
@@ -15,6 +17,10 @@ public:
   /** While editing: stands the backdrop of a score screen in the level, in place of the one before; an empty name only takes that away. */
   bool backdrop(const std::string& scene, Vec2 at);
   bool edit(const Level& l);
+  /** The same by way of an empty level, so that the game reads files anew that it has loaded already. */
+  bool editAnew(const Level& l);
+  /** While editing: shows effects and plays sounds (see Cook::demo) at a place of its own far from the level, where the camera has to be. Time runs meanwhile, which the level does not notice as nobody looks at it. */
+  static constexpr Vec2 DEMO{0, 6000}; bool demo(const std::vector<int>& effects, const std::string& tone); void endDemo(); double demoLasts() const { return cook_.lasts; }
   /** Loads the level for playing. `from` moves the start. */
   bool play(const Level& l, const Vec2* from = nullptr, std::vector<int> exits = {}, bool watch = false, bool countdown = false);
   /** Whether the players are held at the start: from loading or restarting the level until the clock runs. Everybody begins standing still, so no run has a lead over another. */
@@ -64,6 +70,7 @@ public:
   Race race;            // records what is played, and shows ghosts
 
 private:
+  bool alive_ = false, counters_ = false; /* something is being shown, and the game's counters are hidden since */ std::vector<Vec2> rest_; /* where the players were before it */ std::map<std::string, Strip> films_, filmed_; Strip filmOf(const std::string& ref); void flip(const std::vector<bridge::Object>& all); // objects that show several pictures: by their scene, and by their name while playing
   struct Live { Item shown; std::string name, coming; bool failed = false, stale = false; Item comingItem; Vec2 drift; DWORD since = 0, born = 0; void* at = nullptr; void* piece = nullptr; std::vector<void*> parts; void* met = nullptr; Vec2 came; bool cameFlip = false; }; // met: which one `came` like this, its size and side then
   /** Removes everything that was added while editing and is no longer wanted. The game would keep it, even in the next level. */
   void sweep();
@@ -94,6 +101,7 @@ private:
  public:
   static inline bool failNext = false; static inline DWORD slowPc = 0; // ms more until a level counts as loaded, for tests
  private:
+  std::unique_ptr<Level> next_; // what comes after the empty level
   int frames_ = 0;          // since `ready_`
   bool sawLoading_ = false; // the loading screen has been up since `began_`
   bool placed_ = false; // things were put back where they belong since the level opened

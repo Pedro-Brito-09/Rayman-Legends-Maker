@@ -2,11 +2,13 @@
 #pragma once
 #include <set>
 #include "catalog.h"
+#include "film.h"
 #include "level.h"
 
 class Cook {
 public:
   explicit Cook(Catalog& c) : catalog_(c) {}
+  const Pack* pack(const std::string& scene) const { return catalog_.pack(scene); }
   /** Name the game knows a thing by. */
   /** Which place in the counter a Teensy has. Cages keep it too, for the one that comes with them. */
   static constexpr const char *PLACE = "2fba13a8/prisonerIndexType", *LOOK = "2fba13a8/prisonerVisualType", *CLOTHES = "teensy/clothes"; // 1 to 5: yellow, orange, green, blue, purple
@@ -65,10 +67,12 @@ public:
   static bool forMurphy(const std::string& file);
   /** Whether Murphy is ever in this level: a trigger brings him, or it is from before there were such triggers. */
   bool murphy(const Level& l) const;
-  static bool calls(const std::string& file), shapes(const std::string& file), flies(const std::string& file), mounts(const std::string& file), paces(const std::string& file); void pace(const Item& i, Value& t) const; static constexpr const char *FORM = "form/mode", *FLY_X = "fly/x", *FLY_Y = "fly/y", *FLY_BACK = "fly/zoom"; static constexpr float FLIGHT = 6, FLY_FAR = 18; // a trigger for Murphy, one for the form of the players and which form
+  static bool calls(const std::string& file), shapes(const std::string& file), flies(const std::string& file), mounts(const std::string& file), paces(const std::string& file); void pace(const Item& i, Value& t) const; static constexpr const char *LEAVES = "dark/leaves", *FORM = "form/mode", *FLY_X = "fly/x", *FLY_Y = "fly/y", *FLY_BACK = "fly/zoom"; static constexpr float FLIGHT = 6, FLY_FAR = 18; // a trigger for Murphy, one for the form of the players and which form
   void tells(const Item& i, Value& t);
   /** True for the wheel he turns, along with what is linked to it. */
   static bool wheel(const std::string& file);
+  /** Whether this throws players, and so can throw them to what it is linked to, at any depth. */
+  bool bumps(const Item& i) const; void throws(const Item& i, const Level& l, Value& t);
   /** True for a small creature in the scenery that does something when he touches it. */
   static bool critter(const Value& example);
   bool digs(const std::string& ref) const { const Entry* q = catalog_.find(ref); return q && q->dig(); }
@@ -81,9 +85,22 @@ public:
   static bool ritual(const std::string& file) { return file.ends_with("/palritual.tpl"); }
   /** The cutscene of the old chest levels, where everybody cheers once the chest is open. It gives lums, and can be followed by the end of the level. */
   static bool cheer(const std::string& file) { return file == "cinematic_retro/chest/chest_destroyed.tpl"; }
+  /** The cutscene before a chase: the chest sleeps, wakes up and runs off. The thing in the level marks where the players stand meanwhile. */
+  static bool intro(const std::string& file) { return file.ends_with("chest_chase.tpl"); }
+  /** The chest it is about, or null: the one it is linked to, or one that is set off together with it, as in levels of the game. */
+  const Item* wakesUp(const Item& intro, const Level& l) const;
+  /** How far before the chest the players stand in the levels of the game. */
+  static constexpr float BEFORE_CHEST = 5, CHEST_SIZE = 2.5f; // the cutscene always draws a chest of this size
   static constexpr const char *CHEER_LUMS = "cheer/lums", *CHEER_ENDS = "cheer/ends"; static constexpr int CHEER_STOCK = 25, CHEER_MOST = 200;
   bool cheers = true; // whether this build of the game can be told another number of lums
+  /** A scene that shows these effects at once and plays this sound, by itself: numbers of effects.h, and a sound as voice() takes it. Either may be missing. */
+  bool demo(const std::vector<int>& effects, const std::string& tone, const std::string& name, Vec2 at, Bytes& out);
+  double lasts = 0; // how long the sound of the last demo is, or 0
+  const Pack* voice(const std::string& tone); std::string recording(const struct Song& s); double seconds(const std::string& file);
   void celebrate(Value& t, const Item& i, bool ends, bool others);
+  /** What players can do to an object made of pictures, as film.h writes it (Deed). For playing, each becomes a trigger for hits or touches and a movement that it sets off. */
+  static constexpr const char* DEED = "picture/deed"; static Deed deed(const Item& i);
+  bool gifts = true; // whether this build of the game lets a movement give lums
   /** Whether this ends the level: not the ritual of a rescue room. */
   static bool ending(const std::string& file) { return file.find("exitritual") != std::string::npos && !ritual(file); }
   bool rescueDoor(const Item& i) const, arrival(const Item& i) const, holdsTeensy(const Item& i, const Level& l) const, hasPart(const Item& i, const char* type) const;
@@ -131,7 +148,9 @@ private:
   bool source(const Value& t, Bytes& b); // the template of `t`, also one of our own
   bool point(Value& t, const Bytes& b);  // makes `t` use this template
   std::map<std::string, Bytes> files_; std::map<std::string, std::string> kits_;
+  bool enact(const Level& l, Level& out); std::map<int, int> gives_, tough_; std::set<int> again_; bool acted_ = false; // by object: the lums it gives once, the hits it takes before its movement begins, and whether that can begin again
   Value steps(const Item& i, Value m); std::set<int> signalled_; // set off by a step of a movement
+  bool introduce(const Level& l, Level& out); bool led_ = false; // whether the chests wait for their intros already
   bool heard_ = false; // the sounds of triggers are in the level as things already
   std::vector<std::pair<Vec2, Value>> portrait(const Item& i, bool play); // what belongs to a painting besides its frame, and where
   Value ropePoint(Value& t, const Item& i, const std::string& name);

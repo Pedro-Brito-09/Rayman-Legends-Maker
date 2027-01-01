@@ -29,6 +29,8 @@ void freeCamera();
 
 /** Lets time stand still. The game keeps updating, so things that are moved or added show at once. */
 void still(bool on);
+/** Keeps the game from opening its pause menu, as it does when the player switches to another program: nothing in the editor would close it. */
+void noPauseMenu(bool on);
 /** The clock of the run, in seconds, which everything that goes by the game's beat takes its place from: set it, and they are where they are at that moment. Goes on by itself with the game's own steps if it `runs`. */
 void runClock(double seconds, bool runs);
 /** Back to the game's own beat. */
@@ -41,6 +43,8 @@ extern float slowest;
 void loadLevel(const std::string& path);
 /** Lets the game look for files in RL_Maker.ipk too, as it does in its own archives, and tells it the picture outlines of these packs. Again after that file was swapped. False while the game is not that far yet. */
 bool openPacks(const std::vector<std::string>& outlines);
+/** Off: the game forgets files as soon as nothing uses them, so that changed ones are read again. */
+void keepFiles(bool on);
 /** The file to open when the game asks for this one: ours, if it is looking for the archive of the packs. */
 bool wantsPacks(const char* file);
 /** While set, the game's own requests for other levels are not carried out; leftLevel() tells once that one came. Empty to end. */
@@ -93,7 +97,7 @@ std::vector<Vec2> players();
 /** Where those are who play right now, without Murphy. players() also has the heroes nobody plays, which the game keeps at 0, 0. */
 std::vector<Vec2> joined();
 /** Sends Murphy away once a trigger said he is not needed any more. The game itself only does that with the next level. To be asked each frame of play. */
-bool cheers(); /* whether the chest cutscene can give another number of lums */ void murphyLeaves(); void minds(); // minds: keeps what the players were at the last checkpoint
+bool gifts(); /* whether a movement can give lums */ bool cheers(); /* whether the chest cutscene can give another number of lums */ void murphyLeaves(); void minds(); // minds: keeps what the players were at the last checkpoint
 #ifdef EDITOR_TEST
 void tellForms(); void tryForm(int n);
 #endif
@@ -113,6 +117,8 @@ struct Phantoms {
   static bool add(const Track& t);
   /** Shows a track as it was at `at`, counted in poses from its start. Call every frame; after its end it goes away. */
   static void show(int number, const Track& t, double at);
+  /** Whether the game uses its ghosts for Dark Rayman, or did a moment ago. They are his then. */
+  static bool shadowed();
   /** Takes them out of the level. Call before the level goes. False: not yet, ask again next frame. */
   static bool end();
   /** Whether the game runs them. It may stop them by itself: its own start signal turns ghosts off that already run. */
@@ -150,6 +156,8 @@ std::vector<void*> spawned(const std::string& begin);
 /** Of the zones of Murphy that somebody is in, he goes to the one with the highest `rank`. Returns how often he has done what there is to do there, -1 if this is no such zone. */
 int rankZone(void* object, unsigned rank);
 void move(void* object, Vec2 pos, float z, float angle);
+/** Shows another picture of the sheet an object has. False: it has no such picture, or is not ready. */
+bool setPicture(void* object, unsigned which);
 /** Takes an attached thing far out of the level, or back to where it hangs. */
 void banish(void* object, bool away);
 void setScale(void* object, Vec2 scale);

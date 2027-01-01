@@ -61,7 +61,13 @@ void Gfx::end() {
   if (depth_) { depth_->Release(); depth_ = nullptr; }
   if (saved_) saved_->Apply();
 }
+const Texture& Gfx::grab(int which) {
+  Texture& t = grabs_[which]; flush(); IDirect3DSurface9 *back = nullptr, *to = nullptr; if (FAILED(dev_->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return t;
+  if (!t.t && SUCCEEDED(dev_->CreateTexture(UINT(w_), UINT(h_), 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &t.t, nullptr))) t.w = w_, t.h = h_;
+  if (t.t && SUCCEEDED(t.t->GetSurfaceLevel(0, &to))) { dev_->StretchRect(back, nullptr, to, nullptr, D3DTEXF_NONE); to->Release(); } back->Release(); return t;
+}
 void Gfx::release() {
+  for (auto& t : grabs_) { if (t.t) t.t->Release(); t = {}; }
   if (saved_) { saved_->Release(); saved_ = nullptr; }
   for (auto& [k, t] : textures_) if (t.t) t.t->Release();
   textures_.clear(); glyphs_.clear(); font_ = {}; fontTried_ = false;

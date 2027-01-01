@@ -32,10 +32,14 @@ void Editor::openLink() {
 /** At the bottom right of the pages with levels. */
 void Editor::discordButton(Rect page) { Rect b{page.x + page.w - 176, page.y + page.h - 54, 136, 28}; if (ui_.button("discord", b, "Discord server")) openWeb("https://discord.gg/FPz3BGuKuG"); if (ui_.hover(b)) ui_.tip("Opens the mod's Discord server in your browser"); }
 void Editor::openWeb(const std::string& url) {
-#ifdef EDITOR_TEST
-  logf("LINK %s", url.c_str());
+  openPath(std::wstring(url.begin(), url.end()));
+}
+/** Opens a page, file or folder as Windows would. The only place that does, so that tests never open anything. */
+void Editor::openPath(const std::wstring& what, const std::wstring& with) {
+#if defined(EDITOR_TEST) || defined(PANELS)
+  logf("LINK %ls %ls", what.c_str(), with.c_str());
 #else
-  std::thread([u = std::wstring(url.begin(), url.end())] { CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); ShellExecuteW(nullptr, L"open", u.c_str(), nullptr, nullptr, SW_SHOWNORMAL); CoUninitialize(); }).detach();
+  std::thread([what, with] { CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); ShellExecuteW(nullptr, L"open", what.c_str(), with.empty() ? nullptr : with.c_str(), nullptr, SW_SHOWNORMAL); CoUninitialize(); }).detach();
 #endif
 }
 void Editor::startLink() {

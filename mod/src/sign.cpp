@@ -13,6 +13,7 @@ constexpr uint32_t RED = 0xffe8503c, BLUE = 0xff3f8fe0, SKY = 0xff9fdcff, GREEN 
 #define ARROW "l -.8 0 .5 0 t .85 0 .35 .4 .35 -.4"
 constexpr Shape SHAPES[] = {
   {"Start", GREEN, PALE, "l -.5 -.9 -.5 .9 t -.45 .9 .8 .5 -.45 .1"},
+  {"Landing spot", GREEN, PALE, "o 0 -.45 .5 c 0 -.45 .14 L 0 .95 0 .3 T 0 -.1 -.35 .4 .35 .4"},
   {"Checkpoint", BLUE, PALE, "l -.5 -.9 -.5 .9 t -.45 .9 .8 .5 -.45 .1 C -.12 .5 .16"},
   {"Portal", PURPLE, SKY, "o 0 0 .85 O 0 0 .58 o 0 0 .32"},
   {"One-way portal", PURPLE, SKY, "o 0 0 .85 L -.45 0 .2 0 T .55 0 .1 .35 .1 -.35"},
@@ -74,7 +75,7 @@ constexpr Tag TAGS[] = {
   {"breakable", 0, 4}, {"checkpoint", 2, 4}, {"enemy", 4, 4}, {"friendly", 6, 4}, {"platform", 0, 5}, {"collectible", 4, 5}, {"trigger", 6, 5}, {"tween", 0, 6}, {"tween_mob", 2, 6}, {"ld_frieze", 4, 6}, {"logic", 6, 6}, {"fluid", 0, 7}, {"todo", 2, 7}, {"tween_editor", 6, 7}, {"actor", 0, 10}, {"relay", 6, 10, -1}, {"light", 0, 11}, {"cameramodifier", 2, 11}, {"film", 4, 11}, {"trajectory", 5, 12},
 };
 /** Drawings of kinds the game has an icon for. */
-constexpr const char* SAME[][2] = {{"Start", "checkpoint"}, {"Checkpoint", "checkpoint"}, {"Trigger, once", "trigger"}, {"Trigger, every time", "trigger"}, {"Trigger, on and off", "trigger"}, {"Trigger on hit", "trigger"}, {"Defeat trigger", "trigger"}, {"Relay", "relay"}, {"Pausing relay", "relay"}, {"Resuming relay", "relay"}, {"Camera zone", "cameramodifier"}, {"Camera shake", "cameramodifier"}, {"Music", "mus"}, {"Sound", "amb"}, {"Mover", "tween"}, {"Effect", "particle"}, {"Unseen", "actor"}};
+constexpr const char* SAME[][2] = {{"Dark Rayman", "enemy"}, {"Start", "checkpoint"}, {"Checkpoint", "checkpoint"}, {"Trigger, once", "trigger"}, {"Trigger, every time", "trigger"}, {"Trigger, on and off", "trigger"}, {"Trigger on hit", "trigger"}, {"Defeat trigger", "trigger"}, {"Relay", "relay"}, {"Pausing relay", "relay"}, {"Resuming relay", "relay"}, {"Camera zone", "cameramodifier"}, {"Camera shake", "cameramodifier"}, {"Music", "mus"}, {"Sound", "amb"}, {"Mover", "tween"}, {"Effect", "particle"}, {"Unseen", "actor"}};
 const Tag* tagged(const std::string& name) { const char* n = name.c_str(); for (auto& s : SAME) if (name == s[0]) n = s[1]; for (auto& t : TAGS) if (!strcmp(t.name, n)) return &t; return nullptr; }
 }
 
@@ -112,7 +113,7 @@ bool sign(Gfx& g, const std::string& name, Vec2 at, float half, float alpha, boo
   return true;
 }
 const std::string& Catalog::mark(const Entry& e) {
-  if (auto k = marks_.find(&e); k != marks_.end()) return k->second; std::string& out = marks_[&e]; if (e.kind != Entry::Object) return out = "frieze"; if (e.file.ends_with("/chesttrajectorynode.tpl")) return out = "trajectory"; if (Cook::ritual(e.file)) return out = "friendly"; if (ownSign(e.name)) return out = e.name;
+  if (auto k = marks_.find(&e); k != marks_.end()) return k->second; std::string& out = marks_[&e]; if (e.kind != Entry::Object) return out = "frieze"; if (e.file.ends_with("/chesttrajectorynode.tpl")) return out = "trajectory"; if (Cook::intro(e.file)) return out = "film"; if (Cook::ritual(e.file)) return out = "friendly"; if (ownSign(e.name)) return out = e.name;
   Bytes b; const std::string file = "cache/itf_cooked/pc/" + e.file + ".ckd"; if (archive_.read(file, b) || always_.read(file, b)) {
     auto u = [&](size_t at) { return at + 4 <= b.size() ? uint32_t(b[at]) << 24 | uint32_t(b[at + 1]) << 16 | uint32_t(b[at + 2]) << 8 | uint32_t(b[at + 3]) : 0u; }; size_t at = 20;
     for (uint32_t n = u(8) == 0x1b857bce ? u(16) : 0, k = 0; k < n && k < 16; k++) { const uint32_t size = u(at); if (size > 60 || at + 4 + size > b.size()) break; const std::string tag(reinterpret_cast<const char*>(b.data()) + at + 4, size); if (tagSign(tag)) return out = tag; at += 4 + size; }

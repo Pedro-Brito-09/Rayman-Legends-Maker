@@ -20,14 +20,14 @@ void Editor::turnInto(Item& i, const char* file) {
 }
 
 /** One of a long list, under a button that opens it. Returns the row that was clicked, or -1; rows without a number are headings. */
-int Editor::pickRow(const char* id, float x, float& y, float w, const std::vector<std::pair<int, const char*>>& rows, int now, const char* tip) {
+int Editor::pickRow(const char* id, float x, float& y, float w, const std::vector<std::pair<int, const char*>>& rows, int now, const char* tip, const std::function<void(int)>& play, int first) { const auto heard = [&](int n) { return play && n >= first && n < 9998; };
   int hit = -1; const char* name = ""; for (auto& [n, t] : rows) if (n == now && n >= 0) name = t;
-  bool open = opened_ == id; if (ui_.button(id, {x, y, w, 28}, name, open)) opened_ = open ? "" : id; if (ui_.hover({x, y, w, 28})) ui_.tip(tip); y += 34;
+  bool open = opened_ == id; const float wide = heard(now) ? w - 32 : w; if (wide < w) { const Rect b{x + w - 28, y, 28, 28}; if (ui_.iconButton(std::string(id) + ">", b, Icon::Play)) play(now); if (ui_.hover(b)) ui_.tip("Plays it"); } if (ui_.button(id, {x, y, wide, 28}, name, open)) opened_ = open ? "" : id; if (ui_.hover({x, y, wide, 28})) ui_.tip(tip); y += 34;
   y += ui_.fold(id, open, y, [&](float y) { float y0 = y;
     for (auto& [n, t] : rows) {
       if (n < 0) { ui_.label(t, x + 8, y + 14, 13, SOFT); y += 26; continue; }
       Rect q{x + 8, y, w - 16, 24}; y += 25; if (q.y > 700 || q.y < 60) continue; bool over = ui_.hover(q);
-      if (n == now || over) gfx_.fill({q.x * ui_.s, q.y * ui_.s, q.w * ui_.s, q.h * ui_.s}, n == now ? 0x90ffc93c : 0x50406fb4); ui_.label(t, q.x + 8, q.y + 12, 14, INK); if (over && ui_.in.pressed) hit = n;
+      if (n == now || over) gfx_.fill({q.x * ui_.s, q.y * ui_.s, q.w * ui_.s, q.h * ui_.s}, n == now ? 0x90ffc93c : 0x50406fb4); ui_.labelFit(t, q.x + 8, q.y + 12, heard(n) ? q.w - 36 : q.w - 12, 14, INK); if (heard(n)) { const Rect b{q.x + q.w - 24, q.y, 24, 24}; if (ui_.iconButton(std::string(id) + ">" + std::to_string(n), b, Icon::Play)) play(n); if (ui_.hover(b)) { ui_.tip("Plays it without choosing it"); continue; } } if (over && ui_.in.pressed) { hit = n; if (heard(n)) play(n); }
     }
     return y + 8 - y0; });
   return hit;
@@ -38,17 +38,18 @@ std::vector<const Pack*> Editor::tones(bool songs) const { std::vector<const Pac
 /** One of them, or none. `now` is as levels name it. True if another was clicked. */
 bool Editor::pickTone(const char* id, float x, float& y, float w, std::string& now, const char* none, const char* tip) {
   const auto all = tones(false); std::vector<std::pair<int, const char*>> rows{{0, none}}; int is = 0; for (size_t k = 0; k < all.size(); k++) { rows.push_back({int(k) + 1, all[k]->name.c_str()}); if (now == "@" + all[k]->id) is = int(k) + 1; } if (!now.empty() && !is) { is = 9998; rows.push_back({is, "Not installed"}); } rows.push_back({9999, "Get more sounds..."});
-  const int k = pickRow(id, x, y, w, rows, is, tip); if (k == 9999) { openAssets(); return false; } if (k < 0 || k == is || k == 9998) return false; now = k ? "@" + all[size_t(k) - 1]->id : ""; return true;
+  const int k = pickRow(id, x, y, w, rows, is, tip, [&](int n) { if (size_t(n) <= all.size()) previewTone("@" + all[size_t(n) - 1]->id, all[size_t(n) - 1]->name); }); if (k == 9999) { openAssets(); return false; } if (k < 0 || k == is || k == 9998) return false; now = k ? "@" + all[size_t(k) - 1]->id : ""; return true;
 }
 /** The songs of the game, under a button that opens them and then by world. `song` is the id of one, or empty. True if another was clicked. */
 bool Editor::pickSong(const char* id, float x, float& y, float w, std::string& song, const char* none, const char* tip) {
   const auto own = tones(true); const int stock = int(std::size(SONGS)); int now = 0; for (int k = 0; k < stock; k++) if (song == SONGS[k].id) now = k + 1; for (size_t k = 0; k < own.size(); k++) if (song == "@" + own[k]->id) now = stock + 1 + int(k); if (!now && !song.empty()) none = *song.c_str() == '@' ? "Not installed" : none;
+  auto play = [&](int n) { if (n > 0 && n <= stock) previewTone(std::string("song:") + SONGS[n - 1].id, SONGS[n - 1].name); else if (n > stock) previewTone("@" + own[size_t(n - stock - 1)]->id, own[size_t(n - stock - 1)]->name); }; const float wide = now ? w - 32 : w; if (now) { const Rect b{x + w - 28, y, 28, 28}; if (ui_.iconButton(std::string(id) + ">", b, Icon::Play)) play(now); if (ui_.hover(b)) ui_.tip("Plays a part of it"); }
   int hit = -1; const bool open = opened_ == id; const Song* is = now > 0 && now <= int(std::size(SONGS)) ? &SONGS[now - 1] : nullptr;
-  if (ui_.button(id, {x, y, w, 28}, is ? is->name : now ? own[size_t(now - stock - 1)]->name.c_str() : none, open)) { opened_ = open ? "" : id; if (!open) songGroup_ = is ? is->group : now ? "Modded" : ""; } if (ui_.hover({x, y, w, 28})) ui_.tip(tip); y += 34;
+  if (ui_.button(id, {x, y, wide, 28}, is ? is->name : now ? own[size_t(now - stock - 1)]->name.c_str() : none, open)) { opened_ = open ? "" : id; if (!open) songGroup_ = is ? is->group : now ? "Modded" : ""; } if (ui_.hover({x, y, wide, 28})) ui_.tip(tip); y += 34;
   y += ui_.fold(id, open, y, [&](float y) { float y0 = y;
     auto row = [&](const char* name, int n, float in) {
       Rect q{x + 8 + in, y, w - 16 - in, 24}; y += 25; if (q.y > 700 || q.y < 40) return; const bool over = ui_.hover(q);
-      if (n == now || over) gfx_.fill({q.x * ui_.s, q.y * ui_.s, q.w * ui_.s, q.h * ui_.s}, n == now ? 0x90ffc93c : 0x50406fb4); ui_.label(name, q.x + 8, q.y + 12, 14, INK); if (over && ui_.in.pressed) hit = n; };
+      if (n == now || over) gfx_.fill({q.x * ui_.s, q.y * ui_.s, q.w * ui_.s, q.h * ui_.s}, n == now ? 0x90ffc93c : 0x50406fb4); ui_.labelFit(name, q.x + 8, q.y + 12, n ? q.w - 36 : q.w - 12, 14, INK); if (n) { const Rect b{q.x + q.w - 24, q.y, 24, 24}; if (ui_.iconButton(std::string(id) + ">" + std::to_string(n), b, Icon::Play)) play(n); if (ui_.hover(b)) { ui_.tip("Plays a part of it without choosing it"); return; } } if (over && ui_.in.pressed) { hit = n; play(n); } };
     row(*none == 'N' && none[1] == 'o' && none[2] == 't' && none[3] == ' ' ? "None" : none, 0, 0); const int all = stock;
     { const bool wide = songGroup_ == "Modded"; if (ui_.button(std::string(id) + "Modded", {x + 6, y + 2, w - 12, 26}, "Modded  (" + std::to_string(own.size()) + ")", wide)) songGroup_ = wide ? "" : "Modded"; y += 32; y += ui_.fold(std::string(id) + "Modded", wide, y, [&](float at) { const float back = y; y = at; for (size_t k = 0; k < own.size(); k++) row(own[k]->name.c_str(), stock + 1 + int(k), 8); if (ui_.button(std::string(id) + "more", {x + 14, y + 2, w - 28, 24}, "Get more music")) openAssets(); y += 30; const float used = y - at + 4; y = back; return used; }); }
     for (int a = 0, b; a < all; a = b) {
@@ -60,6 +61,22 @@ bool Editor::pickSong(const char* id, float x, float& y, float w, std::string& s
   if (hit < 0) return false; song = !hit ? "" : hit <= stock ? SONGS[hit - 1].id : "@" + own[size_t(hit - stock - 1)]->id; return true;
 }
 
+/** Where a bumper throws players: straight away from it, or to a landing spot, which can be at another depth. */
+bool Editor::inspectBumper(Item& i, float x, float& y, float w) {
+  if (!cook_ || !cook_->bumps(i)) return false; const Entry* spot = catalog_.kind("logicactor/bouncetarget.tpl"); if (!spot) spot = catalog_.named("Landing spot"); if (!spot) return false;
+  Item* to = nullptr; for (int id : i.links) if (Item* k = level_.find(id); k && !k->ground && k != &i) { to = k; break; }
+  ui_.label("Throws players", x, y + 10, 15); y += 24; const int k = choose("bump", x, y, w, {"Away from it", "To a spot"}, to ? 1 : 0, "To a spot: players always land there, also in front of or behind where they are now");
+  if (k == 1 && !to) {
+    if (level_.items.size() >= 5000) { say("The level is full"); return true; }
+    Item n = make(*spot, i.pos + Vec2{i.flip ? -8.f : 8.f, 2}); n.z = i.z; const int from = i.id, id = level_.add(std::move(n)).id; level_.find(from)->links.push_back(id); select(id, false); ui_.noise(Sound::Place); say("Drag it to where players should land, and set its depth"); return true;
+  }
+  if (k == 0 && to) { // its spot goes with it, unless another one throws there too
+    const int id = to->id, from = i.id; const bool mine = to->ref == spot->ref && std::none_of(level_.items.begin(), level_.items.end(), [&](const Item& o) { return o.id != from && std::find(o.links.begin(), o.links.end(), id) != o.links.end(); });
+    std::erase(i.links, id); ui_.noise(Sound::Erase); if (mine) std::erase_if(level_.items, [&](const Item& o) { return o.id == id; }); return true;
+  }
+  if (to) { float z = to->z; if (amount("bumpz", "Lands at depth", "Players move there and stay at that depth. Below zero is further back. Put ground at the same depth under the spot", x, y, w, z, .02f, -1000, 1000, "%.2f") == 1) to->z = z; ui_.label("They need ground at that depth", x, y + 6, 12, SOFT); y += 18; }
+  y += 6; return false;
+}
 void Editor::inspectKind(Item& i, float x, float& y, float w) {
   const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); if (!e || !e->family) return;
   const std::string family = e->family, f = e->file; const char* to = nullptr;
@@ -96,11 +113,14 @@ void Editor::inspectKind(Item& i, float x, float& y, float w) {
     if (pickSong("mus", x, y, w, song, "Nothing: stops the music", "The music that starts when a player gets in")) { if (song.empty()) unset(i, Cook::SONG); else i.set(Cook::SONG, Value(song)); }
   } else if (family == "Sound zone") {
     head("Sound in this zone"); const auto own = tones(false); std::vector<std::pair<int, const char*>> rows; { int n = 0; if (!own.empty()) rows.push_back({-1, "Modded"}); for (auto* p : own) rows.push_back({1000 + n++, p->name.c_str()}); if (!own.empty()) rows.push_back({-1, "From the game"}); n = 0; for (auto& q : NOISES) rows.push_back({n++, q.name}); rows.push_back({9999, "Get more sounds..."}); } int now = 0, n = 0; for (auto& q : NOISES) { if (ends(f, q.file)) now = n; n++; } if (const Value* t = i.setting(Cook::TONE)) { now = 9998; for (size_t k = 0; k < own.size(); k++) if (t->str() == "@" + own[k]->id) now = 1000 + int(k); if (now == 9998) rows.push_back({9998, "Not installed"}); }
-    if (int k = pickRow("noise", x, y, w, rows, now, "A sound that goes on while the players are in the zone, and fades out around it"); k == 9999) openAssets(); else if (k >= 1000 && k < 9998) i.set(Cook::TONE, Value("@" + own[size_t(k - 1000)]->id)); else if (k >= 0 && k < 1000) { unset(i, Cook::TONE); to = NOISES[k].file; }
+    if (int k = pickRow("noise", x, y, w, rows, now, "A sound that goes on while the players are in the zone, and fades out around it", [&](int n) { if (n >= 1000) return previewTone("@" + own[size_t(n - 1000)]->id, own[size_t(n - 1000)]->name); if (const Entry* q = catalog_.kind(NOISES[n].file)) previewTone(q->file, NOISES[n].name); }, 0); k == 9999) openAssets(); else if (k >= 1000 && k < 9998) i.set(Cook::TONE, Value("@" + own[size_t(k - 1000)]->id)); else if (k >= 0 && k < 1000) { unset(i, Cook::TONE); to = NOISES[k].file; }
   } else if (family == "Murphy trigger") {
     head("When a player gets in"); const int is = ends(f, "_leavezone.tpl"); if (int k = choose("murf", x, y, w, {"He comes", "He leaves"}, is, "Murphy helps from here on, or no longer"); k >= 0) to = k ? "/raymantomurphy_trigger_box_leavezone.tpl" : "/trigger_box_automurphyactivation.tpl"; note(is ? "He is gone until a trigger brings him back" : "He stays until a trigger sends him away");
     if (level_.goals.murphy) { y += 4; note("This older level has Murphy from the start."); if (ui_.button("murfall", {x, y, w, 26}, "Only where triggers bring him")) { level_.goals.murphy = false; doubts_ = doubts(); } y += 32; }
     y += 4; ui_.checkbox("critters", {x, y, w, 24}, "Plays with small creatures too", level_.goals.critters); if (ui_.hover({x, y, w, 24})) ui_.tip("In the whole level: rats, spiders, bats, owls and the like. His button makes them react. It is only for show"); y += 30;
+  } else if (family == "Dark Rayman") {
+    const bool off = i.setting(Cook::LEAVES); head("When a player gets in"); if (int k = choose("dark", x, y, w, {"He comes", "He leaves"}, off, "He does everything that player did, a moment later"); k >= 0) { if (k) i.set(Cook::LEAVES, 1); else unset(i, Cook::LEAVES); }
+    note(off ? "Or when a trigger linked to it goes off" : "Until they die or another one sends him away"); if (off && std::none_of(level_.items.begin(), level_.items.end(), [&](const Item& o) { return o.ref == i.ref && !o.setting(Cook::LEAVES); })) note("Nothing makes him come yet", WARN);
   } else if (family == "Duck trigger") {
     head("When a player gets in, all of them"); const Value* s = i.setting(Cook::FORM); const bool duck = !s || s->i() == 2; if (int k = choose("form", x, y, w, {"Become ducks", "Turn back"}, !duck, "As in the duck levels: small, and weaker than the heroes"); k >= 0) i.set(Cook::FORM, k ? 0 : 2); note(duck ? "They stay ducks until a trigger turns them back" : "They are themselves again from here on");
   } else if (family == "Mosquito") {
@@ -112,6 +132,11 @@ void Editor::inspectKind(Item& i, float x, float& y, float w) {
     }
   } else if (family == "Mosquito speed") {
     head("From here on, while they fly"); const char *N = "How fast the screen moves on. Less than 0: to the left. 0: it stops", *C = "476de974/camModifier/"; const std::string c = C; field(i, (c + "moveSpeed/0").c_str(), "Speed to the right", N, x, y, w, .05f, -30, 30, "%.1f m/s"); field(i, (c + "moveSpeed/1").c_str(), "Speed upwards", "Less than 0: down", x, y, w, .05f, -30, 30, "%.1f m/s"); field(i, (c + "zOffset").c_str(), "Camera distance", "Farther away shows more of the level", x, y, w, .1f, 5, 60, "%.1f m");
+  } else if (family == "Chest intro") {
+    head("The world it is from"); static const std::vector<std::pair<int, const char*>> ROWS{{0, "Jungle"}, {1, "Music"}, {2, "Food"}, {3, "Ocean"}, {4, "Mountain"}}; static const char* FILE[] = {"/chest/chest_chase.tpl", "/mu_chest_chase.tpl", "/fo_chest_chase.tpl", "/oc_chest_chase.tpl", "/mo_chest_chase.tpl"}; int is = 0; for (int k = 0; k < 5; k++) if (ends(f, FILE[k])) is = k;
+    if (const int k = pickRow("intro", x, y, w, ROWS, is, "The cutscene where the chest sleeps, wakes up and runs off"); k >= 0 && k != is) to = FILE[k]; const Item* box = cook_ ? cook_->wakesUp(i, level_) : nullptr;
+    if (!box) { note("It needs a Treasure chest", WARN); const Item* best = nullptr; for (auto& k : level_.items) if (isChest(k) && (!best || (k.pos - i.pos).length() < (best->pos - i.pos).length())) best = &k; if (best) { if (ui_.button("introbox", {x, y, w, 26}, "Link the closest one")) { i.links.push_back(best->id); ui_.noise(Sound::Link); } y += 32; } }
+    note("The players stand here while it plays."); note("After that the chest is off on its route"); if (box && std::fabs(box->pos.x - i.pos.x) > 12) note("The chest is far away: about 5 m is best", WARN); if (box && std::fabs(std::fabs(box->scale.y) - Cook::CHEST_SIZE) > .3f) note("It always shows a chest of size 2.5", WARN);
   } else if (family == "Hide when close") {
     head("When a player gets in"); if (int k = choose("hide", x, y, w, {"Hides", "Hides for good"}, ends(f, "/trigger_fade_out.tpl"), "Hides: it comes back when the player leaves"); k >= 0) to = k ? "/trigger_fade_out.tpl" : "/trigger_fade_in_out.tpl";
   }

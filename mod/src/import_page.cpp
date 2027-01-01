@@ -16,7 +16,7 @@ void Editor::importPage(Rect r) {
   if (importing_ && s.done) { bool open = importReport(r); hold.unlock(); if (open) openImport(); return; }
   ui_.label("Import a level", m, r.y + 42, 24, INK, .5f);
   if (importing_) { static const char* DOTS[] = {"", ".", "..", "..."}; ui_.label(std::string("Reading the level") + DOTS[int(ui_.time() * 3) % 4], m, r.y + 270, 18, INK, .5f); if (ui_.button("istop", {m - 80, r.y + 320, 160, 34}, "Cancel")) importing_ = false; return; }
-  if (ui_.button("ifolder", {x, r.y + 70, 170, 34}, "Import folder", true)) { std::wstring f = folder_ + L"\\LevelEditor\\import"; CreateDirectoryW(f.c_str(), nullptr); ShellExecuteW(nullptr, L"open", f.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+  if (ui_.button("ifolder", {x, r.y + 70, 170, 34}, "Import folder", true)) { std::wstring f = folder_ + L"\\LevelEditor\\import"; CreateDirectoryW(f.c_str(), nullptr); openPath(f); }
   bool again = ui_.button("iagain", {x + 180, r.y + 70, 120, 34}, "Look again", false, !s.busy);
   ui_.textField("ifind", {x + 310, r.y + 73, 240, 28}, importFind_, "Search"); if (ui_.button("iback", {r.x + r.w - 40 - 110, r.y + 70, 110, 34}, "Back")) { page_ = Page::Levels; ui_.unfocus(); return; }
   ui_.label("Put the .ipk, .isc.ckd or cache folder from Ubi-Canvas in the import folder, then press Look again.", m, r.y + 124, 14, INK, .5f);

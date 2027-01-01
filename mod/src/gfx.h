@@ -42,6 +42,8 @@ public:
   void end();
   /** Drops everything on the graphics card. Call before the device resets. */
   void release();
+  /** A copy of what is on the screen so far, in one of two places. Call right after begin(). Empty if that fails. */
+  const Texture& grab(int which); const Texture& grabbed(int which) const { return grabs_[which]; }
 
   /** Texture from the archives, by cooked path without ".ckd". Loaded once; empty if missing. */
   const Texture& texture(const std::string& path);
@@ -79,6 +81,7 @@ public:
   float height() const { return h_; }
 
 private:
+  Texture grabs_[2];
   struct Vertex { float x, y, z, rhw; uint32_t c; float u, v; };
   struct Glyph { float x, y, w, h, ox, oy, step; };
   void quad(IDirect3DTexture9* t, const Vec2 p[4], const Vec2 uv[4], const uint32_t colors[4]);

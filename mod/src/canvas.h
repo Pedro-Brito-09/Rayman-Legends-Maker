@@ -13,8 +13,8 @@ public:
   Canvas(int w, int h) : w_(w), h_(h), px_(size_t(w) * h, Colour{0, 0, 0, 0}) {}
   /** A texture of the game: DXT1, 3 or 5. False if it is another kind or damaged. */
   bool read(const Bytes& cooked);
-  /** As a texture the game loads: DXT5 with smaller copies. The sides have to be powers of two. */
-  Bytes cook() const;
+  /** As a texture the game loads: DXT5 with smaller copies. The sides have to be powers of two. `alone`: it is not repeated, so nothing of one side may show at the other, where the game smooths it. */
+  Bytes cook(bool alone = false) const;
   /** The same picture at another size. */
   Canvas sized(int w, int h) const;
   int width() const { return w_; }

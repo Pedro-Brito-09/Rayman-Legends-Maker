@@ -30,7 +30,8 @@ std::string tune::cook(const float* s, size_t n, Bytes& out) {
   u16(0x3c, 1); u16(0x3e, uint32_t(ch)); u32(0x40, HZ); u32(0x44, uint32_t(HZ * 2 * ch)); u16(0x48, uint32_t(2 * ch)); u16(0x4a, 16); for (size_t k = 0; k < all; k++) { const long v = std::lround(double(x[k]) * gain * 32768); u16(0x4c + 2 * k, uint32_t(uint16_t(int16_t(std::clamp(v, -32768l, 32767l))))); } return "";
 }
 
-std::string tune::convert(const std::wstring& file, Bytes& out) {
+/** All of it: pairs of left and right, 48000 a second. */
+static std::string decode(const std::wstring& file, std::vector<float>& s) {
   const std::string bad = "Windows cannot read this sound. Save it as .mp3 or .wav and try again"; const bool ready = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)); struct End { bool on; ~End() { if (on) CoUninitialize(); } } end{ready};
   HMODULE plat = LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), rw = LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); if (!plat || !rw) return "This Windows has no parts to read sounds with (Media Feature Pack)";
   auto get = [](HMODULE m, const char* n) { return reinterpret_cast<void*>(GetProcAddress(m, n)); }; auto start = reinterpret_cast<HRESULT(WINAPI*)(ULONG, DWORD)>(get(plat, "MFStartup")); auto stop = reinterpret_cast<HRESULT(WINAPI*)()>(get(plat, "MFShutdown")); auto type = reinterpret_cast<HRESULT(WINAPI*)(IMFMediaType**)>(get(plat, "MFCreateMediaType")); auto open = reinterpret_cast<HRESULT(WINAPI*)(LPCWSTR, IMFAttributes*, IMFSourceReader**)>(get(rw, "MFCreateSourceReaderFromURL"));
@@ -44,5 +45,20 @@ std::string tune::convert(const std::wstring& file, Bytes& out) {
       for (size_t k = 0; (k + ch) * 4 <= n; k += ch) { float v[8]; memcpy(v, d + k * 4, ch * 4); all.push_back(v[0]); all.push_back(v[ch > 1 ? 1 : 0]); } b->Unlock(); if (all.size() / 2 > size_t(hz) * (LONGEST + 1)) return "It is longer than " + std::to_string(LONGEST / 60) + " minutes";
     }
   }
-  for (float& v : all) if (!std::isfinite(v)) v = 0; const auto s = even(all, hz); return cook(s.data(), s.size() / 2, out);
+  for (float& v : all) if (!std::isfinite(v)) v = 0; s = even(all, hz); return "";
+}
+std::string tune::convert(const std::wstring& file, Bytes& out) { std::vector<float> s; const std::string bad = decode(file, s); return bad.empty() ? cook(s.data(), s.size() / 2, out) : bad; }
+std::string tune::shrink(const std::wstring& file, const std::wstring& to) {
+  std::vector<float> s; if (const std::string wrong = decode(file, s); !wrong.empty()) return wrong; const std::string bad = "It is too large to send, and Windows cannot make it smaller. Save it as .mp3 and try again";
+  const bool ready = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)); struct End { bool on; ~End() { if (on) CoUninitialize(); } } end{ready}; HMODULE plat = LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), rw = LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); if (!plat || !rw) return bad;
+  auto get = [](HMODULE m, const char* n) { return reinterpret_cast<void*>(GetProcAddress(m, n)); }; auto start = reinterpret_cast<HRESULT(WINAPI*)(ULONG, DWORD)>(get(plat, "MFStartup")); auto stop = reinterpret_cast<HRESULT(WINAPI*)()>(get(plat, "MFShutdown")); auto type = reinterpret_cast<HRESULT(WINAPI*)(IMFMediaType**)>(get(plat, "MFCreateMediaType")); auto sample = reinterpret_cast<HRESULT(WINAPI*)(IMFSample**)>(get(plat, "MFCreateSample")); auto memory = reinterpret_cast<HRESULT(WINAPI*)(DWORD, IMFMediaBuffer**)>(get(plat, "MFCreateMemoryBuffer")); auto open = reinterpret_cast<HRESULT(WINAPI*)(LPCWSTR, IMFByteStream*, IMFAttributes*, IMFSinkWriter**)>(get(rw, "MFCreateSinkWriterFromURL"));
+  if (!start || !stop || !type || !sample || !memory || !open || FAILED(start(MF_VERSION, MFSTARTUP_LITE))) return bad; struct Down { HRESULT(WINAPI* f)(); ~Down() { f(); } } down{stop};
+  Held<IMFSinkWriter> w; Held<IMFMediaType> out, in; DWORD at = 0; if (FAILED(open(to.c_str(), nullptr, nullptr, &w)) || FAILED(type(&out)) || FAILED(type(&in))) return bad;
+  for (auto* t : {out.p, in.p}) { t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio); t->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2); t->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, HZ); } out->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_MP3); out->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 40000); out->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 1);
+  in->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM); in->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16); in->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4); in->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, HZ * 4); if (FAILED(w->AddStream(out.p, &at)) || FAILED(w->SetInputMediaType(at, in.p, nullptr)) || FAILED(w->BeginWriting())) return bad;
+  for (size_t k = 0, n = s.size() / 2; k < n; k += HZ) {
+    const size_t c = std::min(n - k, size_t(HZ)); Held<IMFMediaBuffer> b; Held<IMFSample> x; BYTE* d = nullptr; if (FAILED(memory(DWORD(c * 4), &b)) || FAILED(b->Lock(&d, nullptr, nullptr))) return bad; for (size_t j = 0; j < c * 2; j++) { const int16_t v = int16_t(std::clamp(std::lround(double(s[k * 2 + j]) * 32767), -32768l, 32767l)); memcpy(d + j * 2, &v, 2); }
+    b->Unlock(); b->SetCurrentLength(DWORD(c * 4)); if (FAILED(sample(&x)) || FAILED(x->AddBuffer(b.p))) return bad; x->SetSampleTime(LONGLONG(k) * 10000000 / HZ); x->SetSampleDuration(LONGLONG(c) * 10000000 / HZ); if (FAILED(w->WriteSample(at, x.p))) return bad;
+  }
+  return FAILED(w->Finalize()) ? bad : "";
 }

@@ -26,7 +26,7 @@ bool Catalog::open(const std::wstring& folder) {
     p = e + 1;
   }
   for (auto& e : entries_) tested_ += e.tested(); // the ones pictures are taken of
-  auto join = [&](const char* family, const char* file, const char* name, bool first) { for (auto& e : entries_) if (e.kind == Entry::Object && !e.family && e.file.ends_with(file)) { e.family = family; e.first_ = first; e.name = name; if (first && strncmp(family, "Rescue", 6)) e.group = "Logic"; return; } };
+  auto join = [&](const char* family, const char* file, const char* name, bool first) { for (auto& e : entries_) if (e.kind == Entry::Object && !e.family && e.file.ends_with(file)) { e.family = family; e.first_ = first; e.name = name; if (first && strncmp(family, "Rescue", 6) && strcmp(family, "Dark Rayman")) e.group = "Logic"; return; } };
   const char* last = ""; for (auto& k : KINDS) { join(k.family, k.file, k.name, strcmp(last, k.family) != 0); last = k.family; }
   bool first = true; for (auto& k : NOISES) { join("Sound zone", k.file, k.name, first); first = false; }
   for (auto& e : entries_) if (e.name == "Defeat trigger") e.group.clear(); // it cannot set anything off
@@ -54,7 +54,7 @@ void Catalog::openPacks(const std::wstring& folder) {
     size_t k = 0; while (k < entries_.size() && !(entries_[k].gone && entries_[k].ref == t.ref)) k++; byRef_[t.ref] = k; if (k < entries_.size()) entries_[k] = n; else entries_.push_back(n);
   }
 }
-bool Entry::point() const { return file.ends_with("/chesttrajectorynode.tpl") || (family && (!strcmp(family, "Relay") || !strcmp(family, "Hide when close") || !strcmp(family, "Camera shake"))); }
+bool Entry::point() const { return file.ends_with("/chesttrajectorynode.tpl") || file.ends_with("logicactor/bouncetarget.tpl") || (family && (!strcmp(family, "Relay") || !strcmp(family, "Chest intro") || !strcmp(family, "Hide when close") || !strcmp(family, "Camera shake"))); }
 const Entry* Catalog::named(const char* name) const { for (auto& e : entries_) if (!e.group.empty() && e.name == name) return &e; return nullptr; }
 const Entry* Catalog::kind(const char* file) const { for (auto& e : entries_) if (e.family && e.file.ends_with(file)) return &e; return nullptr; }
 const Entry* Catalog::find(const std::string& ref) const { auto i = byRef_.find(ref); return i == byRef_.end() ? nullptr : &entries_[i->second]; }

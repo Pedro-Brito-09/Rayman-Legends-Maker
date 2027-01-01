@@ -6,6 +6,7 @@
 #include "cook.h"
 #include "editor.h"
 #include "friendly.h"
+#include "share.h"
 
 namespace {
 constexpr float ROUND = 6.2831853f;
@@ -95,11 +96,11 @@ void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
     if (int k = pickRow("inside", x, y, w, plant ? MORE : ROWS, now, plant ? "What comes out when players ground pound next to it" : "What players pull out when they hit it"); k == teensy) { if (!level_.hub.empty()) say("A hub cannot have Teensies"); else if (now != teensy) { i.set(Cook::IN_PLANT, 1); numberTeensies({i.id}); } } else if (k >= 0) { unset(i, Cook::IN_PLANT); unset(i, Cook::PLACE); unset(i, Cook::LOOK); unset(i, Cook::CLOTHES); i.set(at + "dir", Value(INSIDE[k].dir)); i.set(at + "file", Value(INSIDE[k].file)); i.set("35f701e3/actorSpawnType", Value(INSIDE[k].type)); } y += 4;
   }
   for (auto& f : FRIENDLY) {
-    std::string p = placeOf(i, f.path); if (p.empty()) continue; const Value* s = i.setting(p);
+    std::string p = placeOf(i, f.path); if (p.empty()) continue; const Value* s = i.setting(p); if (f.only && !strcmp(f.only, "Dark Rayman") && i.setting(Cook::LEAVES)) continue;
     const bool growth = !strncmp(f.path, GROW, strlen(GROW)); // every kind of root has these, also those of the long list
     if (f.only && !s && !(e && (listed(f.only, e->name) || (growth && !e->tested() && e->file.find("root", e->file.rfind('/') + 1) != std::string::npos)))) continue;
     if (f.needs && (f.is ? int(valueOf(i, f.needs)) != f.is : valueOf(i, f.needs) <= 0)) continue;
-    if (!any) { any = true; ui_.label(e && e->family ? "How often" : "What it does", x, y + 10, 15); y += 24; }
+    if (!any) { any = true; ui_.label(!e || !e->family ? "What it does" : strcmp(e->family, "Dark Rayman") ? "How often" : "How he follows", x, y + 10, 15); y += 24; }
     const std::string same = !strcmp(f.path, GROW "retractSpeed") ? placeOf(i, GROW "useSameSpeed") : std::string(); const bool shared = !same.empty() && valueOf(i, same) != 0; // the game then only looks at how fast it grows
     float was = valueOf(i, shared ? placeOf(i, GROW "growSpeed") : p), v = shown(f, was);
     Chain c; bool grows = (!strcmp(f.path, "7a3f8663/nbLumsInPattern") || !strcmp(f.path, "7a3f8663/distanceBetweenFinalPositions")) && chain(i, c); float spare = std::max(0.f, c.length - c.need);
@@ -135,6 +136,9 @@ void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
 
 void Editor::allSettings(Item& i, float x, float& y, float w) {
   if (ui_.button("more", {x, y, w, 26}, showSettings_ ? "Hide all game settings" : "All game settings", showSettings_)) showSettings_ = !showSettings_; if (ui_.hover({x, y, w, 26})) ui_.tip("For experts: every number the game keeps for this, under the game's own names"); y += 32;
+  if (showSettings_) if (const Entry* own = catalog_.find(i.ref); own && !own->file.empty()) {
+    if (ui_.button("astext", {x, y, w, 26}, "Make my own version")) { std::wstring to; const std::string bad = share::asText(catalog_, i.ref, market_.folder(), to); if (!bad.empty()) say(bad, true); else { say("Saved as text in my assets. Change it, then add it under Assets, On this PC"); openPath(market_.folder() + L"\\" + to); } }
+    if (ui_.hover({x, y, w, 26})) ui_.tip("For experts: saves the files of this object as text, to change them into an object of your own"); y += 32; }
   const Value* e = catalog_.example(i.ref); if (!showSettings_ || !e) return;
   ui_.textField("ssearch", {x, y, w, 24}, settingSearch_, "Search settings..."); y += 30;
   std::vector<Raw> all; auto& parts = (*e)["COMPONENTS"].items(); int n = 0;

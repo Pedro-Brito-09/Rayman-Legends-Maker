@@ -2,6 +2,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
+#include "source.h"
+
+extern "C" const char wordsText[], wordsTextEnd[];
+__asm__(".section .rdata\n.globl _wordsText\n_wordsText:\n.incbin \"" WORDS_FILE "\"\n.byte 0\n.globl _wordsTextEnd\n_wordsTextEnd:\n.text\n");
 
 uint32_t stringId(const std::string& text) {
   std::string s = text; for (char& c : s) if (c >= 'a' && c <= 'z') c -= 32;
@@ -28,7 +33,7 @@ struct Op { enum Type : uint8_t { Field, Base, If, Return, Bad } type; std::stri
 struct Layout { bool known = false; std::string name; std::vector<Op> ops; };
 
 struct Stream {
-  bool reading; const uint8_t* in = nullptr; size_t n = 0, p = 0; Bytes out{}; std::vector<std::string> trail{}; bool sized = false; std::map<std::string, SceneCodec::Mark>* marks = nullptr;
+  bool reading; const uint8_t* in = nullptr; size_t n = 0, p = 0; Bytes out{}; std::vector<std::string> trail{}; bool sized = false, loose = false; std::map<std::string, SceneCodec::Mark>* marks = nullptr;
   void mark(SceneCodec::Mark::As as, size_t at, const std::string& more = "") { if (!marks) return; std::string t; for (auto& k : trail) t += (t.empty() ? "" : "/") + k; marks->insert_or_assign(t + more, SceneCodec::Mark{as, at}); }
   void need(size_t k) { if (k > n - p) throw Failure{"file ends too early"}; }
   uint8_t u8() { need(1); return in[p++]; }
@@ -156,7 +161,7 @@ struct SceneCodec::Impl {
       case Prim::Bool8: { uint8_t b = s.u8(); if (b > 1) throw Failure{"not a yes/no value"}; return Value(b == 1); }
       case Prim::Object: return readObject(s, k.fn);
       case Prim::Nullable: { uint32_t b = s.u32(); if (b > 1) throw Failure{"not a yes/no value"}; return b ? read(s, *k.of) : Value(); }
-      case Prim::List: { uint32_t n = s.u32(); if (n > s.n - s.p) throw Failure{"list too long"}; std::vector<Value> a; for (uint32_t i = 0; i < n; i++) { if (s.marks) s.trail.push_back(std::to_string(i)); a.push_back(read(s, *k.of)); if (s.marks) s.trail.pop_back(); } return Value::array(std::move(a)); }
+      case Prim::List: { uint32_t n = s.u32(); if (n > s.n - s.p) throw Failure{"list too long"}; if (s.loose && s.trail.size() == 1 && s.trail[0] == "COMPONENTS") return components(s, n); std::vector<Value> a; for (uint32_t i = 0; i < n; i++) { if (s.marks) s.trail.push_back(std::to_string(i)); a.push_back(read(s, *k.of)); if (s.marks) s.trail.pop_back(); } return Value::array(std::move(a)); }
       case Prim::Generic: {
         uint32_t id = s.u32(); if (id == 0xffffffff) return Value();
         auto c = classes.find(id); char b[12]; snprintf(b, sizeof b, "%x", id);
@@ -186,6 +191,7 @@ struct SceneCodec::Impl {
       case Prim::List: s.u32(uint32_t(v.items().size())); for (auto& x : v.items()) write(s, *k.of, x); break;
       case Prim::Generic: {
         if (v.isNull()) { s.u32(0xffffffff); break; }
+        if (const Value* raw = v.find("$raw")) { const std::string& t = raw->str(); if (t.size() < 16 || t.size() % 2) throw Failure{"RAW is damaged"}; for (size_t i = 0; i < t.size(); i += 2) s.u8(uint32_t(strtoul(t.substr(i, 2).c_str(), nullptr, 16))); break; }
         uint32_t id = uint32_t(strtoul(v["$class"].str().c_str(), nullptr, 16)); auto c = classes.find(id);
         if (c == classes.end()) throw Failure{"unknown class " + v["$class"].str()};
         s.u32(id); writeObject(s, c->second, v); break;
@@ -193,6 +199,106 @@ struct SceneCodec::Impl {
       default: throw Failure{"unsupported type"};
     }
   }
+  // --- Files with parts nobody understands. The components are the last thing in a template, and each begins with its class and its size.
+  Value components(Stream& s, uint32_t n) {
+    std::vector<Value> out; int left = 4000; const size_t from = s.p; auto word = [&](size_t i) { return uint32_t(s.in[i]) << 24 | s.in[i + 1] << 16 | s.in[i + 2] << 8 | s.in[i + 3]; };
+    auto begins = [&](size_t i) { if (i + 8 > s.n) return false; auto z = words().classes.find(word(i)); return z != words().classes.end() && z->second == word(i + 4); };
+    auto raw = [&](size_t a, size_t b) { std::string t; char q[3]; t.reserve(2 * (b - a)); for (size_t i = a; i < b; i++) { snprintf(q, 3, "%02x", s.in[i]); t += q; } char id[12]; snprintf(id, sizeof id, "%x", word(a)); return Value::object({{"$class", id}, {"$raw", t}}); };
+    std::function<bool(uint32_t, size_t)> go = [&](uint32_t i, size_t at) {
+      if (i == n) return at == s.n; if (--left < 0 || at + 4 > s.n) return false; const auto trail = s.trail;
+      try { s.p = at; Value v = read(s, any); const size_t end = s.p; if (i + 1 == n ? end == s.n : end + 4 <= s.n && (word(end) == 0xffffffff || begins(end))) { out.push_back(std::move(v)); if (go(i + 1, end)) return true; out.pop_back(); } } catch (const Failure&) { s.trail = trail; }
+      if (i + 1 == n) { out.push_back(raw(at, s.n)); return true; }
+      for (size_t k = at + 8; k + 8 <= s.n && left > 0; k++) if (begins(k)) { out.push_back(raw(at, k)); if (go(i + 1, k)) return true; out.pop_back(); } return false;
+    };
+    if (!go(0, from)) throw Failure{"its parts cannot be told apart"}; s.p = s.n; return Value::array(std::move(out));
+  }
+
+  // --- The text form.
+  struct Words { std::map<uint32_t, std::string> names; std::map<std::string, uint32_t> ids; std::map<std::string, double> sizes; std::map<uint32_t, uint32_t> classes; Value all; };
+  static const Words& words() {
+    static const Words* const W = [] {
+      auto* w = new Words; Value::parse(std::string(wordsText, wordsTextEnd - 1), w->all); auto hex = [](const std::string& t) { return uint32_t(strtoul(t.c_str(), nullptr, 16)); }; static const std::map<uint32_t, uint32_t> KNOWN = {
+#include "sizes.inc"
+      };
+      w->classes = KNOWN; for (auto& [k, v] : w->all["names"].members()) { w->names[hex(k)] = v.str(); w->ids[v.str()] = hex(k); } for (auto& [k, v] : w->all["sizes"].members()) w->sizes[k] = v.num(); for (auto& [k, v] : w->all["classes"].members()) w->classes[hex(k)] = toU32(v); return w; }(); return *W;
+  }
+  static std::string named(uint32_t id) { auto n = words().names.find(id); if (n != words().names.end()) return n->second; char b[16]; snprintf(b, sizeof b, "0x%08X", id); return b; }
+  /** A field of a layout by its name, wherever it stands in it. `n`: which of several. */
+  static const Op* seek(const std::vector<Op>& ops, const std::string& name, const Layout* in, const Layout*& owner) {
+    for (auto& o : ops) { if (o.type == Op::Field && o.name == name) { owner = in; return &o; } const Op* f = o.type == Op::Base ? seek(o.fn->ops, name, o.fn, owner) : o.type == Op::If ? seek(o.a, name, in, owner) : nullptr; if (!f && o.type == Op::If) f = seek(o.b, name, in, owner); if (f) return f; } return nullptr;
+  }
+  static const Op* seek(const Layout* l, std::string name, const Layout*& owner) { if (const size_t n = name.find('#'); n != name.npos) name.resize(n); return seek(l->ops, name, l, owner); }
+  static bool word(const std::string& s) { if (s.empty() || (s[0] >= '0' && s[0] <= '9')) return false; for (char c : s) if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) return false; return true; }
+  static std::string key(const std::string& s) { return word(s) ? s : "[" + source::quoted(s) + "]"; }
+
+  void members(std::string& o, const Layout* l, const Value& v, int deep, double size) {
+    const std::string tab(size_t(deep), '\t'); if (const Value* z = v.find("$size"); z && z->num() != size) o += tab + "[\"$size\"] = " + source::number(z->num(), false) + ",\n";
+    for (auto& [name, x] : v.members()) { if (name[0] == '$') continue; const Layout* in; const Op* f = seek(l, name, in); if (!f) continue; o += tab + key(name) + " = "; print(o, f->kind, x, deep); o += ",\n"; }
+  }
+  void table(std::string& o, int deep, const std::function<void(int)>& inside) { const std::string tab(size_t(deep), '\t'); const size_t was = o.size(); o += "{\n"; const size_t from = o.size(); inside(deep + 1); if (o.size() == from) { o.resize(was); o += "{}"; } else o += tab + "}"; }
+  void generic(std::string& o, const Value& v, int deep) {
+    const uint32_t id = uint32_t(strtoul(v["$class"].str().c_str(), nullptr, 16)); const std::string name = named(id);
+    table(o, deep, [&](int d) { const std::string tab(size_t(d), '\t'); o += tab + "NAME = " + source::quoted(name) + ",\n"; if (const Value* raw = v.find("$raw")) { o += tab + "RAW = \"" + raw->str() + "\",\n"; return; } auto c = classes.find(id); if (c == classes.end()) return; auto z = words().classes.find(id); o += tab + key(name) + " = "; table(o, d, [&](int e) { members(o, c->second, v, e, z == words().classes.end() ? -1 : z->second); }); o += ",\n"; });
+  }
+  void print(std::string& o, const Kind& k, const Value& v, int deep) {
+    auto floats = [&](size_t n) { o += "{ "; for (size_t i = 0; i < n; i++) { if (i) o += ", "; real(o, v[i]); } o += " }"; };
+    switch (k.p) {
+      case Prim::U8: case Prim::U16: case Prim::I32: o += source::number(v.num(), false); break;
+      case Prim::U32: if (k.id) { char b[16]; snprintf(b, sizeof b, "\"0x%08X\"", toU32(v)); o += toU32(v) == 0xffffffff ? "\"\"" : b; } else o += source::number(v.num(), false); break;
+      case Prim::B8: case Prim::String: o += source::quoted(v.str()); break;
+      case Prim::Path: { const std::string f = source::quoted(v["dir"].str() + v["file"].str()); const size_t cut = v["dir"].str().size(), want = (v["dir"].str() + v["file"].str()).rfind('/') + 1; if (!v.find("hash") && !v.find("flags") && cut == want) { o += f; break; }
+        o += "{ PATH = " + f; if (cut != want) o += ", folder = " + std::to_string(cut); for (const char* n : {"hash", "flags"}) if (const Value* x = v.find(n)) o += std::string(", ") + n + " = " + source::number(x->num(), false); o += " }"; break; }
+      case Prim::F32: real(o, v); break;
+      case Prim::Vec2: floats(2); break; case Prim::Vec3: floats(3); break; case Prim::Color: floats(4); break; case Prim::Mat44: floats(16); break;
+      case Prim::Bool8: o += v.truthy() ? "true" : "false"; break;
+      case Prim::Object: { auto z = words().sizes.find(k.fn->name); table(o, deep, [&](int d) { members(o, k.fn, v, d, z == words().sizes.end() ? -1 : z->second); }); break; }
+      case Prim::Nullable: if (v.isNull()) o += "nil"; else print(o, *k.of, v, deep); break;
+      case Prim::List: { const Prim p = k.of->p; if (p != Prim::Object && p != Prim::Generic && p != Prim::List && p != Prim::Nullable && p != Prim::Path && p != Prim::Mat44 && v.size() <= 400) { if (!v.size()) { o += "{}"; break; } o += "{ "; for (size_t i = 0; i < v.size(); i++) { if (i) o += ", "; print(o, *k.of, v[i], deep); } o += " }"; break; } table(o, deep, [&](int d) { for (auto& x : v.items()) { o.append(size_t(d), '\t'); print(o, *k.of, x, d); o += ",\n"; } }); break; }
+      case Prim::Generic: if (v.isNull()) o += "nil"; else generic(o, v, deep); break;
+      default: o += "nil";
+    }
+  }
+  static void real(std::string& o, const Value& v) { if (v.isObject()) o += "{ bits = " + source::number(v["bits"].num(), false) + " }"; else o += source::number(v.num(), true); }
+
+  /** Turns what somebody wrote into what write() takes. `trail` is where it stands. */
+  struct Fit { std::vector<std::string> trail; bool sized; };
+  Value usual(const Layout* in, const Op& o, Fit& f) {
+    if (const Value& u = words().all["usual"][in->name.c_str()]; u.isObject()) if (const Value* v = u.find(o.name)) return *v; if (o.kind.p == Prim::Object) return inside(o.kind.fn, Value::object(), f); return blank(o.kind);
+  }
+  void rest(const std::vector<Op>& ops, const Layout* in, Value& v, std::map<std::string, int>& used, Fit& f) { for (auto& o : ops) if (o.type == Op::Base) rest(o.fn->ops, o.fn, v, used, f); else if (o.type == Op::Field) { const int n = used[o.name]++; const std::string k = n ? o.name + "#" + std::to_string(n + 1) : o.name; if (!v.find(k)) v.at(k) = usual(in, o, f); } }
+  Value inside(const Layout* l, const Value& given, Fit& f, const Value* size = nullptr) {
+    if (!l->known) throw Failure{"the mod does not know this kind"}; Value v = Value::object(); if (given.isArray()) throw Failure{"this needs names, like X = 1"}; if (!given.isObject()) throw Failure{"this has to be a table"};
+    for (auto& [name, x] : given.members()) { if (name == "$size") continue; f.trail.push_back(name); const Layout* in; const Op* o = seek(l, name, in); if (!o) throw Failure{"there is no such setting here"}; v.at(name) = fit(o->kind, x, f); f.trail.pop_back(); }
+    std::map<std::string, int> used; rest(l->ops, l, v, used, f); if (f.sized) { auto z = words().sizes.find(l->name); if (const Value* own = given.find("$size")) v.at("$size") = *own; else if (size) v.at("$size") = *size; else if (z != words().sizes.end()) v.at("$size") = z->second; else throw Failure{"none of the game's files has one of these, so the mod cannot make it"}; } return v;
+  }
+  Value fit(const Kind& k, const Value& given, Fit& f) {
+    const Value* g = &given; const bool table = given.isObject(); if (table && given.size() == 1 && given.find("VAL") && k.p != Prim::Object) g = &given["VAL"]; const Value& v = *g;
+    auto whole = [&](double lo, double hi) { const double n = v.num(NAN); if (!(n >= lo && n <= hi) || n != std::floor(n)) throw Failure{"this has to be a whole number" + std::string(lo == 0 && hi < 70000 ? " from 0 to " + std::to_string(int(hi)) : "")}; return Value(n); };
+    auto real = [&](const Value& x) { if (x.isObject() && x.find("bits")) return x; if (!x.isNumber()) throw Failure{"this has to be a number"}; return x; };
+    auto floats = [&](size_t n) { if (v.size() != n || !v.isArray()) throw Failure{"this needs " + std::to_string(n) + " numbers, like { 0.0, 1.0 }"}; std::vector<Value> a; for (auto& x : v.items()) a.push_back(real(x)); return Value::array(std::move(a)); };
+    switch (k.p) {
+      case Prim::U8: return whole(0, 255); case Prim::U16: return whole(0, 65535); case Prim::I32: return whole(-2147483648., 4294967295.);
+      case Prim::U32: if (v.isString()) { const std::string& t = v.str(); if (t.empty()) return Value(4294967295u); if (t.size() > 2 && t[0] == '0' && (t[1] == 'x' || t[1] == 'X')) { char* e; const unsigned long long n = strtoull(t.c_str(), &e, 16); if (*e || n > 0xffffffffu) throw Failure{"this is no such number"}; return Value(uint32_t(n)); } if (!k.id) throw Failure{"this has to be a number"}; return Value(stringId(t)); } return whole(-2147483648., 4294967295.);
+      case Prim::B8: if (v.str().size() != 16 || v.str().find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) throw Failure{"this has to be 16 digits in quotes"}; return v;
+      case Prim::String: if (!v.isString()) throw Failure{"this has to be a text in quotes"}; return v;
+      case Prim::Path: { const Value& t = v.isObject() ? v["PATH"] : v; if (v.isObject() && !v.size()) return Value::object({{"dir", ""}, {"file", ""}}); if (!t.isString()) throw Failure{"this has to be a file in quotes, like \"world/mine/x.tga\""}; const std::string& s = t.str(); const size_t cut = v.find("folder") ? std::min(s.size(), size_t(std::max(0, v["folder"].i()))) : s.rfind('/') + 1; Value p = Value::object({{"dir", s.substr(0, cut)}, {"file", s.substr(cut)}}); for (const char* n : {"hash", "flags"}) if (const Value* x = v.find(n)) p.at(n) = *x; return p; }
+      case Prim::F32: return real(v); case Prim::Vec2: return floats(2); case Prim::Vec3: return floats(3); case Prim::Mat44: return floats(16);
+      case Prim::Color: if (v.isString()) { const uint32_t c = uint32_t(strtoul(v.str().c_str(), nullptr, 16)); auto q = [&](int s) { return Value(double((c >> s) & 255) / 255); }; return Value::array({q(16), q(8), q(0), q(24)}); } return floats(4);
+      case Prim::Bool8: if (v.type() == Value::Bool) return v; if (v.num(-1) != 0 && v.num(-1) != 1) throw Failure{"this has to be true or false"}; return Value(v.num() == 1);
+      case Prim::Object: { const Layout* in; if (v.size() == 1 && v.isObject() && v.members()[0].second.isObject() && !seek(k.fn, v.members()[0].first, in)) return inside(k.fn, v.members()[0].second, f); return inside(k.fn, v, f); } // { Kind = { ... } } is as good as { ... }
+      case Prim::Nullable: return v.isNull() ? Value() : fit(*k.of, v, f);
+      case Prim::List: { if (!v.isArray() && !(v.isObject() && !v.size())) throw Failure{"this has to be a list, like { a, b }"}; std::vector<Value> a; for (size_t i = 0; i < v.items().size(); i++) { f.trail.push_back(std::to_string(i + 1)); a.push_back(fit(*k.of, v[i], f)); f.trail.pop_back(); } return Value::array(std::move(a)); }
+      case Prim::Generic: {
+        if (v.isNull()) return Value(); if (!v.isObject() || !v.size()) throw Failure{"this has to be { NAME = \"Kind\", Kind = { ... } }"}; const std::string name = v.find("NAME") ? v["NAME"].str() : v.members()[0].first; auto n = words().ids.find(name); uint32_t id = n != words().ids.end() ? n->second : name.rfind("0x", 0) == 0 ? uint32_t(strtoul(name.c_str(), nullptr, 16)) : stringId(name);
+        f.trail.push_back(name); char b[12]; snprintf(b, sizeof b, "%x", id); auto c = classes.find(id); if (const Value* raw = v.find("RAW")) { f.trail.pop_back(); if (raw->str().find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) throw Failure{"RAW is damaged"}; return Value::object({{"$class", b}, {"$raw", raw->str()}}); } if (c == classes.end()) throw Failure{"the game has no such kind"};
+        const Value* in = v.find(name); Value size; if (auto z = words().classes.find(id); z != words().classes.end()) size = Value(z->second); Value r = inside(c->second, in ? *in : Value::object(), f, size.isNull() ? nullptr : &size); r.at("$class") = Value(b); f.trail.pop_back(); return r;
+      }
+      default: throw Failure{"the mod cannot write this yet"};
+    }
+  }
+  /** At least as much memory as the game needs to hold all of it. */
+  static double room(const Value& v) { double n = 32 + v["$size"].num(); if (v.isString()) n += double(v.str().size()); for (auto& x : v.items()) n += 16 + (x.isNumber() ? 0 : room(x)); for (auto& [k, x] : v.members()) if (k == "$raw") n += 4. * double(x.str().size()); else if (!x.isNumber() && !x.isNull()) n += room(x); return n; }
+
   Kind any = [] { Kind k; k.p = Prim::Generic; return k; }();
   const Layout* root(const char* kind) { return classes[strcmp(kind, "actor") ? 0xc75b172 : 0x97ca628b]; }
 };
@@ -220,6 +326,25 @@ bool SceneCodec::readTemplate(const Bytes& d, Value& out) {
   Stream s{true, d.data(), d.size()}; s.sized = true;
   try { if (s.u32() != 1) throw Failure{"unknown file version"}; const uint32_t all = s.u32(); Value a = impl_->read(s, impl_->any); if (s.p != s.n) throw Failure{"extra data at the end"}; out = Value::object({{"$size", all}, {"actor", std::move(a)}}); return true; }
   catch (const Failure& f) { error_ = explain(f, s); return false; }
+}
+bool SceneCodec::readAll(const Bytes& d, Value& out) {
+  if (readTemplate(d, out)) return true; Stream s{true, d.data(), d.size()}; s.sized = s.loose = true;
+  try { if (s.u32() != 1) throw Failure{"unknown file version"}; const uint32_t all = s.u32(); const uint32_t id = s.u32(); auto c = impl_->classes.find(id); if (c == impl_->classes.end()) throw Failure{"unknown class"}; char b[12]; snprintf(b, sizeof b, "%x", id); Value a = impl_->readObject(s, c->second, Value::object({{"$class", Value(b)}})); if (s.p != s.n) throw Failure{"extra data at the end"}; out = Value::object({{"$size", all}, {"actor", std::move(a)}}); return true; }
+  catch (const Failure& f) { error_ = explain(f, s); return false; }
+}
+static int formOf(const std::string& e) { for (const char* x : {".tpl", ".fcg", ".gmt", ".msh", ".isg"}) if (e == x) return 1; return e == ".act" ? 2 : e == ".isc" || e == ".tsc" ? 3 : 0; }
+bool SceneCodec::hasText(const std::string& e) { return formOf(e) != 0; }
+std::string SceneCodec::text(const Bytes& d, const std::string& ending) {
+  const int form = formOf(ending); Value v; std::string o = "params =\n"; if (!form) { error_ = "files of this kind have no text form"; return ""; }
+  if (form == 1) { if (!readAll(d, v)) return ""; impl_->generic(o, v["actor"], 0); } else { const char* kind = form == 2 ? "actor" : "scene"; if (!read(d, kind, v)) return ""; const std::string name = form == 2 ? "Actor" : "Scene"; o += "{\n\tNAME = \"" + name + "\",\n\t" + name + " = "; Kind k; k.p = Prim::Object; k.fn = impl_->root(kind); impl_->print(o, k, v, 1); o += ",\n}"; }
+  return o + "\n";
+}
+bool SceneCodec::cook(const std::string& text, const std::string& ending, Bytes& out) {
+  const int form = formOf(ending); Value t; if (!form) { error_ = "files of this kind have no text form"; return false; } error_ = source::parse(text, t); if (!error_.empty()) return false; Impl::Fit f{{}, form == 1};
+  try {
+    if (form == 1) { Value a = impl_->fit(impl_->any, t, f); const double all = Impl::room(a); return writeTemplate(Value::object({{"$size", std::ceil(all / 16) * 16}, {"actor", std::move(a)}}), out); }
+    const char* kind = form == 2 ? "actor" : "scene"; const std::string name = form == 2 ? "Actor" : "Scene"; if (t.find("NAME") && t["NAME"].str() != name) throw Failure{"NAME has to be \"" + name + "\" in a file like this"}; const Value* in = t.find(name); return write(impl_->inside(impl_->root(kind), in ? *in : t, f), kind, out);
+  } catch (const Failure& x) { std::string w; const size_t n = f.trail.size(); for (size_t i = n > 5 ? n - 5 : 0; i < n; i++) w += f.trail[i] + (i + 1 < n ? " > " : ": "); error_ = w + x.why; return false; }
 }
 bool SceneCodec::writeTemplate(const Value& v, Bytes& out) {
   Stream s{false}; s.sized = true; impl_->made_up = false;

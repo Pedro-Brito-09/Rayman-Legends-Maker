@@ -23,7 +23,7 @@ struct Input {
 inline float outBack(float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; float u = t - 1; return 1 + 2.2f * u * u * u + 1.2f * u * u; }
 inline float outCubic(float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; float u = 1 - t; return 1 - u * u * u; }
 
-enum class Icon { Left, Right, Up, Down, Reset, None };
+enum class Icon { Left, Right, Up, Down, Reset, Play, None };
 
 class Ui {
 public:

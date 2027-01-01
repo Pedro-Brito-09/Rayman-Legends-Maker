@@ -1,5 +1,6 @@
 // Draws the picture of an asset from its own files, for the marketplace. The files are from strangers: every count is checked, and the work has a limit.
 import zlib from 'node:zlib'; import { readScene } from '../../src/scene/index.mjs';
+import { stringId } from '../../src/scene/stringid.mjs'; import { readStyle } from './fix.mjs';
 
 export const WIDE = 480, TALL = 270; const FINE = 2; // drawn twice as large, then made smaller
 const bad = (t) => { throw new Error(t); };
@@ -95,7 +96,22 @@ function paint(get, parts, crop) {
   const W = WIDE * FINE, H = TALL * FINE, across = (W - 32) / Math.max(x1 - x0, 1e-6), up = (H - 32) / Math.max(y1 - y0, 1e-6), k = Math.min(up, crop ? Math.max(across, up * .4) : across), o = new Canvas(W, H), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   for (const t of there.map((t, n) => [t, n]).sort((a, b) => a[0].z - b[0].z || a[1] - b[1]).map((q) => q[0])) { const s = sheet(t.file), v = t.v.map((q) => [W / 2 + (q.x - cx) * k, H / 2 - (q.y - cy) * k, q.u, t.square ? q.v * s[0].w / s[0].h : q.v]); o.corner3(s, v[0], v[1], v[2], t.wrap, t.tint); } return o.small(FINE);
 }
-const flat = (get, file) => { const t = readPicture(get(file)), p = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => ({ x: u * t.w, y: -v * t.h, u, v })); return paint(get, [[0, 1, 2], [0, 2, 3]].map((l) => ({ v: l.map((n) => p[n]), z: 0, file, tint: [1, 1, 1, 1] })), false); };
+/** The part of a sheet with the first of its pictures, as the outlines say: two corners. All of it if they say nothing. */
+function firstOn(get, file) {
+  try { const r = new Reader(get('atlascontainer')), id = stringId(file); r.u(); for (let n = Math.min(r.u(), 1000); n > 0; n--) { const own = r.u() === id; r.u(); let first = null; for (let k = Math.min(r.u(), 4096); k > 0; k--) { const at = r.u(), c = r.n(r.u(), () => [r.f(), r.f()]); if (at === 0 && c.length === 2) first = c; } for (let k = Math.min(r.u(), 4096); k > 0; k--) { r.u(); r.n(r.u(), () => [r.f(), r.f()]); } if (own) return first ?? [[0, 0], [1, 1]]; } } catch { /* it has none */ } return [[0, 0], [1, 1]];
+}
+const flat = (get, file, size) => { const t = readPicture(get(file)), [[a, b], [c, d]] = firstOn(get, file), [w, h] = size ?? [t.w * (c - a), t.h * (d - b)], p = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => ({ x: x * w, y: -y * h, u: a + (c - a) * x, v: b + (d - b) * y })); return paint(get, [[0, 1, 2], [0, 2, 3]].map((l) => ({ v: l.map((n) => p[n]), z: 0, file, tint: [1, 1, 1, 1] })), false); };
+/** Ground with edges made of a player's pictures: a block with a step, as the page in the game shows it. Its strips and corners are where pictures.mjs puts them. */
+function edged(get, look) {
+  const s = readStyle(get(look)), c = s.textureConfigs, edge = full(c[1]?.material.textureSet.diffuse); if (!look.startsWith('world/pictures/') || s.methode !== 11 || c.length !== 2 || !edge.endsWith('_edge.tga')) bad('no edges'); const inner = full(c[0].material.textureSet.diffuse), t = s.height, [W, H] = s.fill.scale, long = s.width / t, nc = Math.min(40, Math.max(7, Math.round(13 / t))), nr = Math.min(24, Math.max(4, Math.round(7 / t))), mid = nc >> 1, parts = [];
+  const quad = (file, x, y, u, z) => { const p = x.map((v, k) => ({ x: v, y: y[k], u: u[k][0], v: u[k][1] })); for (const l of [[0, 1, 2], [0, 2, 3]]) parts.push({ v: l.map((k) => p[k]), z, file, tint: [1, 1, 1, 1] }); }, block = (a, b, d, e) => { for (let y = Math.floor((b * t) / H); y * H < e * t; y++) for (let x = Math.floor((a * t) / W); x * W < d * t; x++) { const x0 = Math.max(a * t, x * W), x1 = Math.min(d * t, (x + 1) * W), y0 = Math.max(b * t, y * H), y1 = Math.min(e * t, (y + 1) * H); if (x1 > x0 && y1 > y0) quad(inner, [x0, x1, x1, x0], [-y0, -y0, -y1, -y1], [[x0 / W - x, y0 / H - y], [x1 / W - x, y0 / H - y], [x1 / W - x, y1 / H - y], [x0 / W - x, y1 / H - y]], 0); } };
+  block(1, 2, nc - 1, nr - 1); block(mid, 1, nc - 1, 2); const way = [[1, 2, 4, 0], [mid, 2, 5, 0], [mid, 1, 4, 0], [nc - 1, 1, 4, 1], [nc - 1, nr - 1, 7, 1], [1, nr - 1, 7, 0]];
+  way.forEach(([x, y, row, col], k) => {
+    const [bx, by] = way[(k + 1) % way.length], dx = Math.sign(bx - x), dy = Math.sign(by - y), zone = dx > 0 ? 0 : dy > 0 ? 1 : dy < 0 ? 2 : 3, all = Math.abs(bx - x) + Math.abs(by - y) - 1, v0 = zone / 8, v1 = (zone + 1) / 8, [o, i] = zone === 3 ? [v1, v0] : [v0, v1]; // o: the outer side, which is left of the way
+    for (let at = 0; at < all - .001;) { const n = Math.min(long, all - at), p = (m, out) => [(x + m * dx + out * dy) * t, -(y + m * dy - out * dx) * t], q = [p(.5 + at, .5), p(.5 + at + n, .5), p(.5 + at + n, -.5), p(.5 + at, -.5)], u = (m) => (zone === 3 ? 1 - m / long : m / long); quad(edge, q.map((v) => v[0]), q.map((v) => v[1]), [[u(0), o], [u(n), o], [u(n), i], [u(0), i]], 1); at += n; }
+    quad(edge, [x - .5, x + .5, x + .5, x - .5].map((v) => v * t), [y - .5, y - .5, y + .5, y + .5].map((v) => -v * t), [[col / 2, row / 8], [(col + 1) / 2, row / 8], [(col + 1) / 2, (row + 1) / 8], [col / 2, (row + 1) / 8]], 1);
+  }); return parts;
+}
 /** Which of its movements shows an object best. */
 const calm = (l) => { const rank = (p) => { const n = p.slice(p.lastIndexOf('/') + 1); return /^stand\.anm$/.test(n) ? 0 : /^(idle|stand_?0?1?)\.anm$/.test(n) ? 1 : /stand|idle/.test(n) ? 2 : 3; }; return [...new Set(l)].map((p, k) => [rank(p), k, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 12).map((x) => x[2]); };
 
@@ -103,13 +119,13 @@ const calm = (l) => { const rank = (p) => { const n = p.slice(p.lastIndexOf('/')
 export function draw(get, ref) {
   try {
     const cut = ref.indexOf('#'), way = ref.slice(cut + 1).split('/'); let s = readScene(get(ref.slice(0, cut))), item; for (const [n, w] of way.entries()) { if (n) s = item.SCENE; item = w[0] === 'f' ? s.FRISE[+w.slice(1)] : s.ACTORS[+w]; } const good = (c) => c && c.seen() > .01, tries = [], ground = way.at(-1)[0] === 'f', look = ground ? Object.values(item).map(full).find((f) => f.endsWith('.fcg')) : full(item.LUA); let inside = []; try { inside = paths(get(look)); } catch { /* one of the game's */ }
-    if (ground) tries.push(() => paint(get, shaped(get, item, look), true));
+    if (ground) tries.push(() => paint(get, edged(get, look), false), () => paint(get, shaped(get, item, look), true));
     else {
       const banks = new Map(), skeletons = inside.filter((p) => p.path.endsWith('.skl')).map((p) => p.path); inside.forEach((p, k) => { if (p.path.endsWith('.pbk') && !banks.has(p.id)) banks.set(p.id, { bank: p.path, sheet: inside[k + 1]?.path ?? '' }); });
       for (const m of calm(inside.filter((p) => p.path.endsWith('.anm')).map((p) => p.path))) tries.push(() => { const own = paths(get(m)).find((p) => p.path.endsWith('.skl'))?.path; return paint(get, posed(get, banks, m, skeletons.includes(own) || !skeletons.length ? own : skeletons[0]), false); });
     }
     const pieces = !ground && inside.some((p) => /\.(pbk|m3d)$/.test(p.path)); // its picture is a sheet of loose pieces, which shows nothing
-    if (!pieces) for (const f of new Set([...named(item), ...inside.map((p) => p.path)])) if (PIC.test(f) && !/\/fx\//.test(f)) tries.push(() => flat(get, f));
+    if (!pieces) for (const f of new Set([...named(item), ...inside.map((p) => p.path)])) if (PIC.test(f) && !/\/fx\//.test(f)) tries.push(() => flat(get, f, f.startsWith('world/pictures/') && item.SCALE?.every((v) => v > 0) ? item.SCALE : undefined));
     const end = Date.now() + 60000; for (const t of tries.slice(0, 40)) { if (Date.now() > end) break; let c = null; try { c = t(); } catch { /* the next way */ } if (good(c)) return c.png(); }
   } catch { /* nothing that can be drawn */ } return null;
 }

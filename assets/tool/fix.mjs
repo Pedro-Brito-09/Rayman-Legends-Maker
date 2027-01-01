@@ -41,11 +41,11 @@ export function fromStyle(b, file) {
   f.MeshBuildData.StaticIndexList = [{ List: [0, 1, 2, 0, 2, 3], IdTexConfig: at }]; f.MeshBuildData.StaticVertexList = [[0, 0, 0, n], [w, 0, n * (closed ? w / h : 1), n], [w, h, n * (closed ? w / h : 1), 0], [0, h, 0, 0]].map(([x, y, u, v]) => ({ pos: [x, y, 0], color: 0xffffffff, uv: [u, v] })); f.ConfigName = split(file); return f;
 }
 /** Scenes for an upload without an object in any: one for each file that stands for an object and that no other file uses. Returns [name, content, made from]. */
-export function makeScenes(mine, failed = []) {
+export function makeScenes(mine, failed = [], game = () => false) {
   const used = new Set(), kinds = /\.(act|tpl|fcg)$/, out = [], took = new Set(), { scene, actor } = table();
   for (const [f, b] of mine) if (!/\.(tga|png|wav|anm|skl|pbk|isc|tsc)$/.test(f)) for (const p of paths(b)) { const q = p.path.toLowerCase(); if (q !== f) used.add(q); } const all = [...mine.keys()].filter((f) => kinds.test(f)), tops = all.filter((f) => !used.has(f));
   for (const f of (tops.length ? tops : all.filter((x) => /\.(tpl|fcg)$/.test(x))).sort()) {
     let a = null, g = null; if (f.endsWith('.act')) { try { a = { ...readActor(mine.get(f)), $class: actor.$class }; } catch { /* of another kind, or damaged */ } } else if (f.endsWith('.tpl')) a = fromTemplate(mine.get(f), f); else g = fromStyle(mine.get(f), f); if (!a && !g) { failed.push(f); continue; }
-    const stem = f.replace(kinds, '').replaceAll(' ', '_'); let name = `${stem}.isc`; for (let n = 2; mine.has(name) || took.has(name); n++) name = `${stem}_${n}.isc`; took.add(name); (a ?? g).USERFRIENDLY = stem.slice(stem.lastIndexOf('/') + 1); out.push([name, writeScene({ ...scene, ACTORS: a ? [a] : [], FRISE: g ? [g] : [] }), f]); if (out.length >= 51) break;
+    const stem = f.replace(kinds, '').replaceAll(' ', '_'); let name = `${stem}.isc`; for (let n = 2; mine.has(name) || took.has(name) || game(name); n++) name = `${stem}_${n}.isc`; took.add(name); (a ?? g).USERFRIENDLY = stem.slice(stem.lastIndexOf('/') + 1); out.push([name, writeScene({ ...scene, ACTORS: a ? [a] : [], FRISE: g ? [g] : [] }), f]); if (out.length >= 51) break;
   } return out;
 }

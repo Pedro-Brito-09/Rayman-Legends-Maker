@@ -64,6 +64,7 @@ O	Platforms	Skeleton arm bumper	world/challenge/musical/castle/subscene/musical_
 O	Platforms	Pig bumper	world/mountain/level/mo_rl_arena/subscene/ld/mo_rl_arena_ld.isc#10/36	world/mountain/common/platform/pigabumper/components/pigabumper.tpl	14	0	1.3
 O	Platforms	Big pig bumper	world/mountain/level/mo_rl_arena/subscene/ld/mo_rl_arena_ld.isc#10/79/3	world/mountain/common/platform/pigabumper/components/pigabumper_big.tpl	2	0	1.5
 O	Platforms	Note bird	world/music_retro/level/mu_chest_b/subscene/mu_chest_b_ld.isc#28	world/music/common/platform/notepiaf/components/_notepiaf_bumper.tpl	20	0	1
+O	Platforms	Landing spot	world/challenge/common_challenge/actor/treasurerope.isc#0/1	world/common/logicactor/bouncetarget.tpl	8161	0	1
 O	Platforms	Rope to cut	world/challenge/drc/drc_run/brick/medium/subscene/ld/brick_small_001_ld.isc#3/1/0	world/common/platform/splitrope_drc/components/splitrope_drc_cut_noaccro.tpl	93	0	1
 O	Platforms	Chilli rope	world/food_retro/level/fo_b1/subscene/fo_b1_ld.isc#10	world/food/hot/playground/platform/lianapimiento/components/liana_pimiento.tpl	40	0	2
 O	Platforms	Hanging chain	world/jungle/level/pal/subscene/ld/ju_rl_pal_speedbabel_nodrc_ld.isc#2/3	world/common/platform/liana/liana_chain/components/liana_chain.tpl	18	0	1
@@ -135,6 +136,7 @@ O	Enemies	Jumping janod	world/mountain_retro/level/mo_a3/subscene/mo_a3_ld.isc#1
 O	Enemies	Circling janod	world/jungle_retro/level/ju_a1/subscene/ju_a1_geyserblast_ld.isc#144/0	world/jungle_retro/level/ju_a1/tweening/components/janod_circle_clockwise2.tpl	8	0	1
 O	Enemies	Dragon chef	world/food_retro/level/cages/subscene/fo_aimtarget_ld.isc#1	world/common/enemy/alinferno/components/alinferno_lorr_detect.tpl	75	0	1
 O	Enemies	Waiter with tray	world/food_retro/level/fo_shooter_b/subscene/fo_shooter_b_ld.isc#145	world/common/enemy/alinferno/components/alinferno_waiter.tpl	51	0	1
+O	Enemies	Dark Rayman	world/mountain/level/mo_rl_2_mazecube_inv/subscene/ld/room/mo_rl_2_mazecube_room_1_inv_ld.isc#1	world/common/logicactor/darkrayman/components/trigger_darkrayman.tpl	32	0	4.6
 O	Enemies	Robot	world/mountain_retro/level/mo_b1/subscene/mo_b1_ld.isc#32/2/0	world/common/enemy/robot/components/robot_lorr_detect.tpl	4	0	1
 O	Enemies	Walking robot	world/mountain_retro/level/mo_b1/subscene/mo_b1_ld.isc#369/0	world/common/enemy/robot/components/robot_patrol.tpl	4	0	1
 O	Enemies	Robot fish	world/mountain_retro/level/mo_b1/subscene/mo_b1_ld.isc#132/0	world/ocean/common/enemy/redfish/components/mecafish.tpl	36	0	1
@@ -504,7 +506,6 @@ S	Scenery	Far castle bridge	world/challenge/musical/castlesiege/subscene/musical
 S	Scenery	Far hamlet	world/challenge/musical/castle/subscene/musical_1_granniesworldtour_graph.isc#12/f0	world/landofthedead/deadland/playground/decoprop/hameau_caveau.fcg	57	1	1	0	1	hameau_caveau01
 S	Scenery	Far palace	world/mountain/level/mo_rl_arena/subscene/graph/mo_rl_arena_graph.isc#130/f0	world/mountain/olympus/background/landscape/palace.fcg	8	1	1.1	0	1
 s	Scenery	Blurred grass	world/music/level/mu_rl_1_upright_inv/subscene/graph/mu_rl_1_upright_inv_graph.isc#46/f2	world/music/swamp/foreground/decoplant/grass_blur.fcg	114	1	1.1	0	1
-O		bouncetarget	world/challenge/common_challenge/actor/treasurerope.isc#0/1	world/common/logicactor/bouncetarget.tpl	8161	0	1
 O		commonsnake node	world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_6_ld.isc#1	world/common/platform/snake/commonsnake_node.tpl	6092	0	1.9
 O		am trajectorynode	world/challenge/drc/drc_run/brick/wait/subscene/ld/wait_longue_001_ld.isc#3	world/common/logicactor/automurphy/component/am_trajectorynode.tpl	5585	0	1
 O	Logic	Chest stop	world/music/level/pal/subscene/ld/fo_rl_pal_nodrc_bascketballparty1_ld.isc#12	world/common/friendly/chest/components/chesttrajectorynode.tpl	4078	0	1
@@ -1053,7 +1054,6 @@ O		justfall	world/mountain/level/mo_rl_1_flyingshield_am/page/subscene/ld/mo_rl_
 O		spikymoray musical	world/challenge/musical/ocean/subscene/musical_4_gloogloo_ld.isc#112	world/ocean/common/enemy/spikymoray/components/spikymoray_musical.tpl	33	0	7
 O		mo pagesystem door 01	world/mountain_retro/level/mo_a2/subscene/mo_a2_ld.isc#120/0	world/mountain_retro/mountaincold/playground/decoprop/pagesystem/actors/mo_pagesystem_door_01.tpl	33	0	1
 O		relay activate releaseprisoner	world/jungle/level/ju_rl_1_castle_am/page/subscene/ld/ju_rl_1_castle_am_page1_ld.isc#168	world/common/logicactor/trigger/relay/relay_activate_releaseprisoner.tpl	32	0	1
-O		trigger darkrayman	world/mountain/level/mo_rl_2_mazecube_inv/subscene/ld/room/mo_rl_2_mazecube_room_1_inv_ld.isc#1	world/common/logicactor/darkrayman/components/trigger_darkrayman.tpl	32	0	4.6
 O		switchplatformverticalin	world/ocean/level/pal/subscene/ld/oc_rl_pal_drc_greenlight_ld.isc#23	world/ocean/common/platform/switchplatform/components/switchplatformverticalin.tpl	32	0	1
 O		music mapcage music	world/music_retro/level/mu_shooter_b/subscene/mu_shooter_b_sound.isc#8	sound/common/music_trees/02_music_retro/music_mapcage_music.tpl	32	0	2.7
 O		mossdoor	world/jungle_retro/level/ju_b4/subscene/ju_b4_climbout_ld.isc#131	world/jungle_retro/mosscave/playground/decoprop/mossdoor/components/mossdoor.tpl	32	0	1

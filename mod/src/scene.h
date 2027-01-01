@@ -18,6 +18,14 @@ public:
   /** A template: {"$size", "actor"}, where each object says in "$size" how much memory it takes. */
   bool readTemplate(const Bytes& data, Value& out);
   bool writeTemplate(const Value& v, Bytes& out);
+  /** The same, but components that cannot be read are kept as they are, in "$raw". */
+  bool readAll(const Bytes& data, Value& out);
+  /** The text form of a file, by what its name ends with (".tpl", ".act", ".isc" and so on, without ".ckd"). Empty if it cannot be read. */
+  std::string text(const Bytes& data, const std::string& ending);
+  /** Makes the file from its text form. Settings that are not there get the value most of the game's own files have. */
+  bool cook(const std::string& text, const std::string& ending, Bytes& out);
+  /** Whether files that end like this have a text form. */
+  static bool hasText(const std::string& ending);
   /** A number in a template: where it stands in the file, and as what. Paths begin with the class of the part. */
   struct Mark { enum As : uint8_t { Byte, Whole, Signed, Short, Float } as; size_t at; };
   struct Parts { std::map<std::string, Value> of; std::map<std::string, Mark> marks; };

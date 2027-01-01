@@ -79,7 +79,7 @@ bool setOutline(Value& f, const Item& i) {
       size_t low = 0; auto mid = [&](size_t k) { return (p[k].at + p[(k + 1) % p.size()].at) * .5f; }; for (size_t k = 1; k < p.size(); k++) if (mid(k).y < mid(low).y) low = k;
       GroundPoint half{mid(low), p[low].edge}; std::rotate(p.begin(), p.begin() + int((low + 1) % p.size()), p.end()); p.insert(p.begin(), half);
     }
-    p.push_back(p[0]);
+    offLine(p.size(), [&](size_t k) -> Vec2& { return p[k].at; }); p.push_back(p[0]);
   }
   if (p.size() < 2) return false;
   if (p.size() == 2 && !i.closed && i.ref.find("musical_3_eyeofthetrigger_graph.isc#f256") != std::string::npos) p.insert(p.begin() + 1, {p[0].at + (p[1].at - p[0].at) * .2f, p[0].edge}); // light rays do not show with fewer than three points
@@ -222,6 +222,50 @@ Value Cook::mover(const Item& i, Vec2 at) {
   return m;
 }
 
+Deed Cook::deed(const Item& i) { const Value* v = i.ground || !i.ref.starts_with("world/pictures/") ? nullptr : i.setting(DEED); return v ? Deed::of(v->str()) : Deed{}; }
+static Stride stride(int kind, Vec2 to, float seconds, float turn = 0, float size = 1, float in = 0, float out = 0) { Stride s; s.kind = kind; s.to = to; s.seconds = seconds; s.turn = turn; s.size = size; s.in = in; s.out = out; return s; }
+/** The steps with which something answers a hit. They end where they began. */
+static std::vector<Stride> answer(int how) {
+  if (how == 1) return {stride(Stride::Move, {0, .6f}, .12f, 0, 1, 0, 1), stride(Stride::Move, {}, .16f, 0, 1, 1, 0)}; if (how == 2) return {stride(Stride::Move, {}, .08f, 0, 1.25f), stride(Stride::Move, {}, .14f, 0, 1)};
+  if (how == 3) return {stride(Stride::Move, {}, .5f, 360, 1, 0, 1)}; return {stride(Stride::Shake, {.14f, 0}, .25f, 16)};
+}
+/** Writes what players can do to things as parts that levels have anyway: a trigger, a movement it sets off, and a relay that shows the effect and passes it on to what the thing is linked to. */
+bool Cook::enact(const Level& l, Level& out) {
+  gives_.clear(); tough_.clear(); again_.clear(); if (std::none_of(l.items.begin(), l.items.end(), [](auto& i) { return deed(i).kind; })) return false;
+  const Entry *relay = catalog_.kind("/trigger_relay.tpl"), *hit = catalog_.find("world/jungle/level/ju_rl_1_castle_am/page/subscene/ld/ju_rl_1_castle_am_page0_ld.isc#71"), *touch = catalog_.kind("/trigger_box_once.tpl"); if (!relay || !hit || !touch) return false; out = l; int next = 0; for (auto& i : l.items) next = std::max(next, i.id);
+  auto wheel = [&](const Item& i) { const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); return e && Cook::wheel(e->file); }; std::vector<Item> more;
+  for (size_t k = 0; k < l.items.size(); k++) {
+    const Deed d = deed(l.items[k]); Item& it = out.items[k]; if (!d.kind) continue; auto part = [&](const std::string& ref) { Item p; p.id = ++next; p.ref = ref; p.pos = it.pos; p.z = it.z; return p; };
+    bool carried = it.motion.kind || it.group; for (auto& w : l.items) carried |= wheel(w) && std::count(w.links.begin(), w.links.end(), it.id);
+    if (carried) { // it moves already: something unseen takes that over and carries it
+      Item c = part(relay->ref); c.motion = it.motion; c.group = it.group; c.parent = it.parent; c.leaves = it.leaves; c.links = it.links; const bool waits = it.motion.waits; it.motion = {}; it.group = 0; it.parent = c.id; it.leaves = false;
+      for (auto& o : out.items) if (waits || wheel(o)) std::replace(o.links.begin(), o.links.end(), it.id, c.id); for (auto& o : more) if (waits) std::replace(o.links.begin(), o.links.end(), it.id, c.id); more.push_back(std::move(c));
+    }
+    Item burst = part(relay->ref); burst.parent = it.parent; burst.links = it.links; burst.motion.kind = Motion::Steps; burst.motion.waits = true; burst.motion.after = Motion::Stay; for (int id : {d.effect, d.sound}) if (const Effect* e = id ? effectOf(id) : nullptr; e && !e->lasts && id != OWN) burst.motion.steps.push_back(stride(Stride::Effect, {}, 0, 0, float(id))); burst.motion.steps.push_back(stride(Stride::Wait, {}, .05f));
+    it.motion = {}; it.motion.kind = Motion::Steps; it.motion.waits = true; it.motion.after = Motion::Stay; auto& s = it.motion.steps; s.push_back(stride(Stride::Signal, {}, 0)); it.links = {burst.id};
+    if (d.kind == Deed::Hit) { for (auto& q : answer(d.how)) s.push_back(q); again_.insert(it.id); again_.insert(burst.id); }
+    else { if (d.kind == Deed::Collect) s.push_back(stride(Stride::Move, {0, .7f}, .14f, 0, .15f, 0, 1)); s.push_back(stride(Stride::Jump, {0, 3000}, 0)); if (d.lums && gifts) gives_[it.id] = d.lums; if (d.kind == Deed::Break && d.hits > 1) tough_[it.id] = d.hits - 1; }
+    Item by = part(d.kind == Deed::Collect ? touch->ref : hit->ref); by.parent = it.id; by.links = {it.id}; by.angle = it.angle; const float rim = d.kind == Deed::Collect ? .1f : .3f; by.scale = {std::fabs(it.scale.x) / 2 + rim, std::fabs(it.scale.y) / 2 + rim}; /* not set off from above (triggerOnCrush): players would bounce off it and could not stand on it */
+    more.push_back(std::move(burst)); more.push_back(std::move(by));
+  }
+  for (auto& m : more) out.items.push_back(std::move(m)); return true;
+}
+
+const Item* Cook::wakesUp(const Item& intro, const Level& l) const {
+  auto box = [&](const Item& by) -> const Item* { for (int id : by.links) if (const Item* k = l.find(id)) if (const Entry* e = k->ground ? nullptr : catalog_.find(k->ref); e && chest(e->file)) return k; return nullptr; };
+  if (const Item* k = box(intro)) return k; for (auto& by : l.items) if (by.id != intro.id && std::find(by.links.begin(), by.links.end(), intro.id) != by.links.end()) if (const Item* k = box(by)) return k; return nullptr;
+}
+/** A chest with an intro is set off by that, and by nothing that sets off the intro too. The switch the game puts between them is made for each intro, so one that is there already only passes things on. */
+bool Cook::introduce(const Level& l, Level& out) {
+  auto file = [&](const Item& i) { const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); return e ? e->file : std::string(); }; std::map<int, int> who; for (auto& i : l.items) if (intro(file(i))) if (const Item* c = wakesUp(i, l)) who[i.id] = c->id; if (who.empty()) return false;
+  const Entry* relay = catalog_.kind("/trigger_relay.tpl"); out = l; for (auto& o : out.items) { if (auto w = who.find(o.id); w != who.end()) { o.links = {w->second}; continue; } for (auto& [i, c] : who) if (std::find(o.links.begin(), o.links.end(), i) != o.links.end()) { std::erase(o.links, c); if (relay && file(o).ends_with("/sequenceswitch.tpl")) { o.ref = relay->ref; o.settings.clear(); } } } return true;
+}
+/** Another name for something a template speaks of: the name itself, and its number. */
+static void rename(Bytes& b, const std::string& was, const std::string& is) {
+  auto four = [](uint32_t v) { return Bytes{uint8_t(v >> 24), uint8_t(v >> 16), uint8_t(v >> 8), uint8_t(v)}; }; auto swap = [&](const Bytes& from, const Bytes& to) { for (auto at = std::search(b.begin(), b.end(), from.begin(), from.end()); at != b.end();) { const size_t k = size_t(at - b.begin()); b.erase(at, at + ptrdiff_t(from.size())); b.insert(b.begin() + ptrdiff_t(k), to.begin(), to.end()); at = std::search(b.begin() + ptrdiff_t(k + to.size()), b.end(), from.begin(), from.end()); } };
+  auto text = [&](const std::string& s) { Bytes t = four(uint32_t(s.size())); t.insert(t.end(), s.begin(), s.end()); return t; }; swap(text(was), text(is)); swap(four(stringId(was)), four(stringId(is)));
+}
+
 /** The same for a movement made of steps. */
 Value Cook::steps(const Item& i, Value m) {
   const Value* tone = i.setting(TONE); if (i.motion.effects()) equip(m, i.motion, tone ? tone->str() : ""); Value* c = component(m, MOTION); const Motion& q = i.motion; Value& t = c->at("instanceTemplate"); Value set = t["instructionSets"][0], names = c->at("instructionSets")[0]; const Value step = set["instructions"][0], name = names["instructions"][0]; std::vector<Value> go, called;
@@ -231,7 +275,7 @@ Value Cook::steps(const Item& i, Value m) {
     const Stride& s = l.s;
     if (s.kind == Stride::Wait) add(plain("44e6779d", s.seconds), "b5e28870");
     else if (s.kind == Stride::Jump) { Value v = plain("647a2951", 0); v.at("position") = triple(l.b.at); v.at("resetAngle") = l.b.turn == 0 && l.a.turn != 0 ? 1 : 0; add(std::move(v), "e51c181"); if (const float more = l.b.size - l.a.size; more != 0) { v = step; for (const char* k : {"duration", "startDuration", "endDuration", "angle"}) v.at(k) = 0; v.at("movement") = triple({}); v.at("scaleMultiplier") = pair({more, more}); add(std::move(v), "c32163ac"); } }
-    else if (s.kind == Stride::Signal) { Value v = plain("a6179c86", 0); v.at("event") = Value::object({{"$class", "500d33ce"}, {"sender", 0}, {"activated", 1}, {"activator", 0}}); v.at("triggerSelf") = 0; v.at("triggerChildren") = 1; v.at("triggerBoundChildren") = 0; v.at("triggerGameManager") = 0; v.at("triggerBroadcast") = 0; add(std::move(v), "681f310b"); }
+    else if (s.kind == Stride::Signal) { if (auto g = gives_.find(i.id); g != gives_.end()) { Value v = plain("a6179c86", 0); v.at("event") = Value::object({{"$class", "3179ccfc"}, {"sender", 0}, {"numRewards", g->second}, {"autoPickup", 1}, {"ejectionRandomForce", 100}, {"ejectionRandomAngle", 6.2831853f}, {"ejectionDuration", 0}, {"ejectionForce", 200}, {"ejectionGravityAngle", 0}, {"isRed", 0}}); for (const char* k : {"triggerSelf", "triggerChildren", "triggerBoundChildren", "triggerGameManager", "triggerBroadcast"}) v.at(k) = 0; add(std::move(v), "681f310b"); } Value v = plain("a6179c86", 0); v.at("event") = Value::object({{"$class", "500d33ce"}, {"sender", 0}, {"activated", 1}, {"activator", 0}}); v.at("triggerSelf") = 0; v.at("triggerChildren") = 1; v.at("triggerBoundChildren") = 0; v.at("triggerGameManager") = 0; v.at("triggerBroadcast") = 0; add(std::move(v), "681f310b"); }
     else if (s.kind == Stride::Effect) { if (!effectOf(int(std::round(s.size)))) continue; Value v = plain("bc2071d6", 0); v.at("fx") = fxName(int(std::round(s.size))); v.at("stop") = s.in > .5f ? 1 : 0; Value n = name; n.at("$class") = "4927cb67"; n.at("target") = Value::object({{"levels", Value::array()}, {"id", ""}, {"absolute", 0}});
       if (effectOf(int(std::round(s.size)))->lasts && s.in <= .5f) { Value end = v; end.at("stop") = 1; go.push_back(std::move(end)); called.push_back(n); } // else each round would light another one on top
       go.push_back(std::move(v)); called.push_back(std::move(n)); }
@@ -245,10 +289,14 @@ Value Cook::steps(const Item& i, Value m) {
       else { v.at("angle") = (l.b.turn - l.a.turn) / 360 * 6.2831853f; v.at("movement") = triple(l.b.at - l.a.at); if (const float more = l.b.size - l.a.size; more != 0) v.at("scaleMultiplier") = pair({more, more}); /* it is added, whatever the name says */ add(std::move(v), "c32163ac"); }
     }
   }
-  if (q.waits && !q.loops()) add(plain("44e6779d", FOR_GOOD), "b5e28870");
+  if (q.waits && !q.loops() && !again_.count(i.id)) add(plain("44e6779d", FOR_GOOD), "b5e28870");
   set.at("instructions") = Value::array(std::move(go)); names.at("instructions") = Value::array(std::move(called)); set.at("iterationCount") = q.loops() ? 0 : 1; set.at("triggable") = q.waits ? 1 : 0;
-  t.at("instructionSets") = Value::array({set}); t.at("sync") = q.waits ? 0 : 1; t.at("metronome") = 2;
-  c->at("instructionSets") = Value::array({names}); c->at("autoStart") = q.waits ? 0 : 1; c->at("syncOffset") = q.waits ? 0 : q.offset;
+  std::vector<Value> sets{set}, called_{names};
+  if (auto n = tough_.find(i.id); n != tough_.end()) { // the game goes on to the next set each time it is set off, and hears nothing while one plays
+    Item k = i; k.id = 0; k.motion.steps = answer(0); k.motion.after = Motion::Stay; again_.insert(0); Value one = steps(k, actor(MOVER, "", {})); again_.erase(0); if (const Value* o = one.isNull() ? nullptr : component(one, MOTION)) { sets.insert(sets.begin(), size_t(n->second), (*o)["instanceTemplate"]["instructionSets"][0]); called_.insert(called_.begin(), size_t(n->second), (*o)["instructionSets"][0]); }
+  }
+  t.at("instructionSets") = Value::array(std::move(sets)); t.at("sync") = q.waits ? 0 : 1; t.at("metronome") = 2;
+  c->at("instructionSets") = Value::array(std::move(called_)); c->at("autoStart") = q.waits ? 0 : 1; c->at("syncOffset") = q.waits ? 0 : q.offset;
   return m;
 }
 
@@ -285,9 +333,29 @@ void Cook::celebrate(Value& t, const Item& i, bool ends, bool others) {
   point(t, b);
 }
 bool Cook::delays(const Entry& e) { return e.family && (!strcmp(e.family, "Trigger") || !strcmp(e.family, "Relay")); }
+/** A recording of a song: its first long one. A set of songs lists its recordings by number, and then for each tune which of them it plays. */
+std::string Cook::recording(const Song& s) {
+  constexpr uint32_t ASKS = 0x8964ecd0, TUNES[] = {0xa7def63f, 0x0d375bb7}; Bytes b; auto u = [&](size_t k) { return k + 4 > b.size() ? 0u : uint32_t(b[k]) << 24 | uint32_t(b[k + 1]) << 16 | uint32_t(b[k + 2]) << 8 | b[k + 3]; }; auto one = [&](size_t k) { const uint32_t v = u(k); return v == TUNES[0] || v == TUNES[1]; };
+  auto open = [&](const char* ref) { const Value* e = catalog_.example(ref); return e && !(*e)["SCENE"].isObject() && catalog_.read((*e)["LUA"]["dir"].str() + (*e)["LUA"]["file"].str(), b); };
+  uint32_t tune = s.tune; if (!tune) { if (!open(s.trigger)) return {}; for (size_t k = 0; k + 24 <= b.size() && !tune; k++) if (u(k) == ASKS) tune = u(k + 20); } if (!tune || !open(s.tree)) return {};
+  std::map<uint32_t, std::string> parts; const std::string all(b.begin(), b.end());
+  for (size_t k = all.find("sound/"); k != std::string::npos; k = all.find("sound/", k + 4)) { if (k < 8) continue; const size_t dir = u(k - 4), name = dir < 200 ? u(k + dir) : 200; if (name >= 200 || k + dir + 4 + name > all.size()) continue; const std::string f = all.substr(k, dir) + all.substr(k + dir + 4, name); if (const uint32_t id = u(k - 8); id > 0xffff && id != NOBODY && f.ends_with(".wav")) parts.emplace(id, f); }
+  size_t at = 0; for (size_t k = 8; k + 4 <= b.size() && !at; k++) if (u(k) == tune && one(k - 8)) at = k; if (!at) return {};
+  std::string best; double most = 0; std::set<std::string> seen; for (size_t k = at + 4; k + 4 <= b.size() && most < 5 && seen.size() < 12 && !(one(k) && u(k + 4) < 300); k += 4) if (auto p = parts.find(u(k)); p != parts.end() && seen.insert(p->second).second) if (const double t = seconds(p->second); t > most) most = t, best = p->second;
+  return best;
+}
+/** How long a recording of the game is. They are all alike: two channels, 16 bits, 48000 a second. */
+double Cook::seconds(const std::string& file) { Bytes b; return catalog_.read(file, b) ? std::max(0., double(b.size()) - 76) / 192000 : 0; }
+/** What plays as the sound of an asset: one of them, that of a sound zone of the game, given by its file, or a song of the game, after "song:". Only good until the next call. */
+const Pack* Cook::voice(const std::string& tone) {
+  static Pack zone; if (tone.starts_with("song:")) { for (auto& s : SONGS) if (tone.compare(5, std::string::npos, s.id) == 0) { static std::map<std::string, std::string> known; auto [k, fresh] = known.try_emplace(s.id); if (fresh) k->second = recording(s); if (k->second.empty()) return nullptr; zone.things = {PackThing{}}; zone.things[0].kind = 'M'; zone.things[0].file = k->second; return &zone; } return nullptr; }
+  if (!tone.ends_with(".tpl")) return catalog_.tone(tone); Bytes b; if (!catalog_.read(tone, b)) return nullptr; const std::string all(b.begin(), b.end()); // few of these files can be read as a whole, but all name one sound
+  const size_t end = all.find(".wav"), dir = all.find("sound/"); if (end == std::string::npos || dir == std::string::npos || dir < 4 || dir > end) return nullptr; const size_t cut = dir + uint8_t(all[dir - 1]), name = cut + 4; if (name >= end) return nullptr;
+  zone.things = {PackThing{}}; zone.things[0].kind = 'M'; zone.things[0].file = all.substr(dir, cut - dir) + all.substr(name, end + 4 - name); return &zone;
+}
 /** Particles and sounds only play on a thing whose template has them, so each set of them makes a mover of its own. */
 void Cook::equip(Value& m, const Motion& q, const std::string& tone) {
-  std::set<int> want; for (auto& s : q.steps) if (s.kind == Stride::Effect) if (const int id = int(std::round(s.size)); effectOf(id) && (id != OWN || catalog_.tone(tone))) want.insert(id); if (want.empty()) return;
+  std::set<int> want; for (auto& s : q.steps) if (s.kind == Stride::Effect) if (const int id = int(std::round(s.size)); effectOf(id) && (id != OWN || voice(tone))) want.insert(id); if (want.empty()) return;
   std::string key; for (int id : want) key += std::to_string(id) + (id == OWN ? tone : "") + ","; auto kit = kits_.find(key);
   if (kit == kits_.end()) {
     Bytes b; Value t; const std::string base = m["LUA"]["dir"].str() + m["LUA"]["file"].str(); if (!catalog_.read(base, b) || !catalog_.codec().readTemplate(b, t)) return; double size = t["$size"].num();
@@ -296,7 +364,7 @@ void Cook::equip(Value& m, const Motion& q, const std::string& tone) {
       const Effect& e = *effectOf(id); Value v; if (!catalog_.read(e.file, b) || !catalog_.codec().readTemplate(b, v)) continue; Value *c = part(v, "e355c68"), *p = part(v, "c61d05"), *s = part(v, "d94d6c53"); if (!c) continue; size += v["$size"].num();
       for (auto& x : c->at("fxControlList").items()) if (uint32_t(x["name"].num()) == e.control) {
         Value own = x; own.at("name") = fxName(id); uint32_t n = 0; // names of its own, as two effects may use the same
-        auto take = [&](const char* list, Value* from, const char* in, Value& to) { std::vector<Value> kept; if (from) for (auto& k : x[list].items()) for (auto& y : from->at(in).items()) if (y["name"].num() == k.num()) { Value z = y; z.at("name") = fxName(id) + ++n; if (id == OWN) sounds(z, *catalog_.tone(tone), -8); if (to.isNull()) { to = *from; to.at(in) = Value::array(); } to.at(in).items().push_back(std::move(z)); kept.push_back(fxName(id) + n); break; } own.at(list) = Value::array(std::move(kept)); };
+        auto take = [&](const char* list, Value* from, const char* in, Value& to) { std::vector<Value> kept; if (from) for (auto& k : x[list].items()) for (auto& y : from->at(in).items()) if (y["name"].num() == k.num()) { Value z = y; z.at("name") = fxName(id) + ++n; if (id == OWN) sounds(z, *voice(tone), -8); if (to.isNull()) { to = *from; to.at(in) = Value::array(); } to.at(in).items().push_back(std::move(z)); kept.push_back(fxName(id) + n); break; } own.at(list) = Value::array(std::move(kept)); };
         take("particles", p, "Fx", bank); take("sounds", s, "soundList", sound); if (control.isNull()) { control = *c; control.at("fxControlList") = Value::array(); } control.at("fxControlList").items().push_back(std::move(own)); break;
       }
     }
@@ -337,7 +405,7 @@ static bool fades(const std::string& file) { return file.find("/trigger_fade_in_
 float Cook::wakes(const std::string& file) {
   static constexpr struct { const char* file; float reach; } WAKES[] = {
     {"/fallingcloud_block", 0}, {"/breakableground_", 0}, {"/platform_halflemon", 0}, {"/platformbean_x1.tpl", 0}, {"/rocketplatformhoriz.tpl", 0}, {"/peppermillblack_horizontal.tpl", 0}, {"/davinciplatform.tpl", 0},
-    {"/djembeplatform.tpl", 9}, {"/components/chest.tpl", 9}, {"/bulb_platform_leaves.tpl", 6}, {"/switchplatformwood.tpl", 9}, {"/switchplatformspikes.tpl", 6}, {"/friendlyroot_babel.tpl", 9}, {"/firepatch.tpl", 20}, {"/flamespawner.tpl", 14}, {"/lavaroot.tpl", 12}, {"/fireball_launcher.tpl", 14}, {"/launcher_flyingsword.tpl", 14}, {"/bullet_launcher_", 14},
+    {"/djembeplatform.tpl", 9}, {"/components/chest.tpl", 9}, {"chest_chase.tpl", 3}, {"/bulb_platform_leaves.tpl", 6}, {"/switchplatformwood.tpl", 9}, {"/switchplatformspikes.tpl", 6}, {"/friendlyroot_babel.tpl", 9}, {"/firepatch.tpl", 20}, {"/flamespawner.tpl", 14}, {"/lavaroot.tpl", 12}, {"/fireball_launcher.tpl", 14}, {"/launcher_flyingsword.tpl", 14}, {"/bullet_launcher_", 14},
     {"/toad_parachute_launcher", 14}, {"/ghost_launcher", 14}, {"/lightning_triggerable.tpl", 5}, {"/flyingbomb_pirateship.tpl", 14}, {"/tweening/buzzsaw/", 14}, {"/spikymoray_", 14}, {"/oceanspider_", 12}, {"/robot_patrol.tpl", 14}, {"/fx_fireworks_01.tpl", 9}, {"/batdrclifeelement", 9}, {"/trigger_fade_in_out.tpl", 3}, {"/trigger_fade_out.tpl", 3}};
   for (auto& w : WAKES) if (file.find(w.file) != std::string::npos) return w.reach;
   return -1;
@@ -392,12 +460,27 @@ void Cook::pace(const Item& i, Value& t) const {
   c->at("camModifier").at("moveSpeed") = pair({std::clamp(of(FLY_X, FLIGHT), -30.f, 30.f), std::clamp(of(FLY_Y, 0), -30.f, 30.f)}); c->at("camModifier").at("zOffset") = std::clamp(of(FLY_BACK, FLY_FAR), 5.f, 60.f);
 }
 void Cook::tells(const Item& i, Value& t) {
+  if (const Entry* e = catalog_.find(i.ref); e && e->file.ends_with("/trigger_darkrayman.tpl")) { // it works each time someone gets in. To send him away it calls for him with a time that cannot be, see onDarkHears in bridge.cpp, and also when a trigger sets it off
+    if (Value* c = component(t, "5e302a40"); c && !i.setting("5e302a40/mode")) c->at("mode") = 4; if (!i.setting(LEAVES)) return; Value own; Bytes b; if (!source(t, b) || !catalog_.codec().readTemplate(b, own)) return;
+    for (auto& c : own.at("actor").at("COMPONENTS").items()) if (c["$class"].str() == "ed9d88d") c.at("onEnterEvent").at("activateDelaySec") = -1, c.at("triggerable") = 1; if (catalog_.codec().writeTemplate(own, b)) point(t, b); return;
+  }
   if (const Entry* e = catalog_.find(i.ref); e && mounts(e->file)) t.at("POS2D") = pair({i.pos.x, i.pos.y - 2.1f}); // they wait that far above their object
   const Entry *e = catalog_.find(i.ref), *base = catalog_.kind("/raymantomurphy_trigger_box_leavezone.tpl"); if (!e || !base || !(calls(e->file) || shapes(e->file))) return;
   Value v = actor(base->ref.c_str(), liveName(i.id), i.pos, i.z), own; Bytes b; if (v.isNull() || !source(v, b) || !catalog_.codec().readTemplate(b, own)) return; for (const char* k : {"SCALE", "ANGLE", "parentBind"}) v.at(k) = t[k]; v.at("xFLIPPED") = 0;
   if (Value* c = component(v, "28c01093")) { c->at("localOffset") = pair({}); c->at("localScale") = pair({1, 1}); } if (Value* c = component(v, "5e302a40")) c->at("mode") = 4;
   const Value* s = i.setting(FORM); const Value say = shapes(e->file) ? Value::object({{"$class", "ac63a7a3"}, {"$size", 20}, {"sender", 0}, {"mode", s ? int(s->f()) : 2}}) : Value::object({{"$class", "f9ad72c0"}, {"$size", 28}, {"sender", 0}, {"enter", i.ref == base->ref ? 0 : 1}, {"unswapDRCPlayerIfSwapped", 0}, {"autoMurphy", 1}});
   for (auto& c : own.at("actor").at("COMPONENTS").items()) if (c["$class"].str() == "ed9d88d") c.at("onEnterEvent") = say; if (catalog_.codec().writeTemplate(own, b)) point(v, b), t = std::move(v);
+}
+bool Cook::bumps(const Item& i) const { if (i.ground) return false; const Entry* e = catalog_.find(i.ref); const Value* ex = e && e->file.find("bumper") != std::string::npos ? catalog_.example(i.ref) : nullptr; return ex && peek(*ex, "8e86201a/useTargetActorScenePosZ"); }
+/** Every bumper can throw players to another object, but most have no part that holds a link. They get the one of the mushroom. */
+void Cook::throws(const Item& i, const Level& l, Value& t) {
+  if (!bumps(i)) return; auto there = [&](int id) { const Item* to = id == i.id ? nullptr : l.find(id); return to && !to->ground; }; const auto to = std::find_if(i.links.begin(), i.links.end(), there); if (to == i.links.end()) return;
+  if (Value* c = component(t, "8e86201a")) c->at("useTargetActorScenePosZ") = 0; // or it goes by the depth of the scene the spot is in, which is the whole level here
+  if (component(t, LINKS)) return; const Entry* like = nullptr; for (auto& e : catalog_.entries()) if (e.file.ends_with("/champibumper_back.tpl")) { like = &e; break; } const Value* ex = like ? catalog_.example(like->ref) : nullptr; if (!ex) return;
+  Value own, from, part, link; Bytes b; if (!source(t, b) || !catalog_.codec().readTemplate(b, own) || !catalog_.read(like->file, b) || !catalog_.codec().readTemplate(b, from)) return;
+  for (auto& c : from.at("actor").at("COMPONENTS").items()) if (c["$class"].str() == "642599b5") part = c; for (auto& c : (*ex)["COMPONENTS"].items()) if (c["$class"].str() == LINKS) link = c; if (part.isNull() || link.isNull()) return;
+  own.at("actor").at("COMPONENTS").items().push_back(std::move(part)); if (!catalog_.codec().writeTemplate(own, b)) return; point(t, b);
+  link.at("Children") = Value::array({Value::object({{"Path", path(liveName(*to))}, {"TagValues", Value::array()}})}); t.at("COMPONENTS").items().push_back(std::move(link));
 }
 bool Cook::wheel(const std::string& file) { return file.ends_with("/gyrocontroller.tpl"); }
 bool Cook::critter(const Value& example) { const Value* all = example.find("COMPONENTS"); return all && std::any_of(all->items().begin(), all->items().end(), [](const Value& c) { return c["$class"].str() == "68da00b7"; }); }
@@ -431,12 +514,14 @@ Value Cook::ropePoint(Value& t, const Item& i, const std::string& name) {
 }
 
 bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const std::string& mood) {
+  if (play && !acted_) { if (Level more; enact(l, more)) { acted_ = true; const bool good = level(more, play, from, out, mood); acted_ = false; return good; } }
   // The sound of a trigger or relay is a thing of its own, which it sets off with the rest: a movement that only makes that sound.
   auto loud = [&](const Item& i) { const Value* v = i.ground ? nullptr : i.setting(TONE); const Entry* e = v ? catalog_.find(i.ref) : nullptr; return e && e->family && (!strcmp(e->family, "Trigger") || !strcmp(e->family, "Relay")) && catalog_.tone(v->str()); };
   if (const Entry* relay = play ? catalog_.kind("/trigger_relay.tpl") : nullptr; relay && !heard_ && std::any_of(l.items.begin(), l.items.end(), loud)) {
     Level more = l; int id = 0; for (auto& i : l.items) id = std::max(id, i.id); for (auto& i : l.items) if (loud(i)) { Item s; s.id = ++id; s.ref = relay->ref; s.pos = i.pos; s.z = i.z; s.set(TONE, *i.setting(TONE)); s.motion.kind = Motion::Steps; s.motion.waits = true; s.motion.after = Motion::Stay; Stride hear; hear.kind = Stride::Effect; hear.size = float(OWN); hear.in = hear.out = 0; Stride rest; rest.kind = Stride::Wait; rest.seconds = .05f; s.motion.steps = {hear, rest}; more.items.push_back(std::move(s)); }
     int at = int(l.items.size()); for (size_t k = 0; k < l.items.size(); k++) if (loud(l.items[k])) { more.items[k].links.push_back(more.items[size_t(at++)].id); } heard_ = true; const bool good = level(more, play, from, out, mood); heard_ = false; return good;
   }
+  if (play && !led_) { if (Level more; introduce(l, more)) { led_ = true; const bool good = level(more, play, from, out, mood); led_ = false; return good; } }
   signalled_.clear(); for (auto& i : l.items) if (i.motion.signals()) signalled_.insert(i.links.begin(), i.links.end());
   Value s = emptyScene(); auto &actors = s.at("ACTORS").items(), &friezes = s.at("FRISE").items(); missing_.clear(); songs_.clear();
   const Entry* startEntry = catalog_.named("Start"); bool started = false;
@@ -472,6 +557,25 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
     std::vector<Value> tags; auto tag = [&](unsigned id, const char* v) { tags.push_back(Value::object({{"Tag", id}, {"Value", v}})); }; if (const Value* s = to.setting(WAY); s && s->i() > 0 && s->i() < WAY_COUNT) tag(WAY_TAG, WAYS[s->i()].tag);
     for (auto& p : PACES) if (const Value* s = to.setting(p.key); s && s->f() > 0 && s->f() < 1000) { char n[24]; snprintf(n, sizeof n, "%.2f", double(s->f())); tag(p.tag, n); } for (auto& q : TURNS) if (const Value* s = to.setting(q.key); s && s->i() == q.is) tag(q.tag, "true");
     return Value::array(std::move(tags)); };
+  auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+  auto refOf = [&](const char* end) { const Entry* found = nullptr; for (auto& e : catalog_.entries()) if (has(e.file, end) && (!found || e.tested())) found = &e; return found ? found->ref : std::string(); };
+  // A chest that goes left has to face left, or the game turns it upside down. So it starts on the right side, and turns around just before the stop where its way does.
+  std::map<std::pair<int, int>, bool> faces; std::map<int, bool> begins;
+  auto wayOf = [&](const Item& s) { const Value* v = s.setting(WAY); return v && v->i() > 0 && v->i() < WAY_COUNT ? v->i() : 0; };
+  if (play) for (auto& box : l.items) if (const Entry* e = box.ground ? nullptr : catalog_.find(box.ref); e && chest(e->file)) {
+    std::set<int> seen; std::vector<std::pair<const Item*, bool>> todo{{&box, false}}; const bool there = box.setting(AT_FIRST) != nullptr; // the way to its first stop is none then
+    for (size_t k = 0; k < todo.size(); k++) { const Item* a = todo[k].first; const bool was = todo[k].second; if (!seen.insert(a->id).second) continue;
+      for (int id : a->links) if (const Item* b = l.find(id); b && stops(*b)) { const bool none = a == &box && (there || (b->pos - a->pos).length() < SAME_PLACE), left = none ? was : leftward(a->pos, b->pos, wayOf(*b), was); if (!none) { faces[{a->id, id}] = left; begins.try_emplace(box.id, left); } todo.push_back({b, left}); } }
+  }
+  auto lead = [&](const Item& a, const Item& b, Value& kid) {
+    Value tags = wayTo(b); auto is = faces.find({a.id, b.id}); bool turns = false; if (is != faces.end()) for (int id : b.links) if (auto next = faces.find({b.id, id}); next != faces.end()) { turns = next->second != is->second; break; }
+    const Value turn = Value::object({{"Tag", TURN_TAG}, {"Value", "true"}}); const Vec2 d = b.pos - a.pos; const float far_ = d.length();
+    if (turns && plain(wayOf(b)) && far_ > 2 && !b.parent && !b.motion.kind && !a.parent && !a.motion.kind) if (Value k = actor(refOf("/chesttrajectorynode.tpl").c_str(), liveName(b.id) + "u" + std::to_string(a.id), b.pos - d * (1 / far_), b.z); !k.isNull()) if (Value* q = component(k, LINKS)) {
+      Value more = Value::array(); for (auto& g : tags.items()) if (unsigned(g["Tag"].num()) != TURNS[4].tag) more.items().push_back(g); more.items().push_back(turn); k.at("SCALE") = pair(Vec2{1, 1}); k.at("ANGLE") = 0; k.at("xFLIPPED") = 0;
+      q->at("Children") = Value::array({Value::object({{"Path", path(liveName(b.id))}, {"TagValues", std::move(more)}})}); kid.at("Path") = path(k["USERFRIENDLY"].str()); kid.at("TagValues") = std::move(tags); actors.push_back(std::move(k)); return;
+    }
+    if (turns) tags.items().push_back(turn); kid.at("TagValues") = std::move(tags);
+  };
   auto linkTo = [&](Value& t, const Item& i) {
     Value* c = component(t, LINKS); if (!c) return;
     if (!play) { if (Value end = ropePoint(t, i, "ropeend_" + std::to_string(i.id)); !end.isNull()) actors.push_back(std::move(end)); return; }
@@ -494,11 +598,10 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
       return;
     }
     const Entry* by = catalog_.find(i.ref); const bool halts = by && (by->file.find("/relay_pause.tpl") != std::string::npos || by->file.find("/relay_unpause.tpl") != std::string::npos); // what moves all the time can only be stopped and let go
-    for (int id : i.links) if (const Item* to = l.find(id)) { if (auto r = rides.find(id); r != rides.end() && (l.find(r->second)->motion.waits || halts)) add(liveName(r->second) + "m"); if (to->motion.kind && !turned.count(id) && (to->motion.waits || halts)) { add(liveName(id) + "m"); if (to->motion.shapes()) add(liveName(id) + "c"); } if (!to->ground) add(liveName(id)); if (stops(i) && stops(*to)) kids.back().at("TagValues") = wayTo(*to); }
+    for (int id : i.links) if (const Item* to = l.find(id)) { if (auto r = rides.find(id); r != rides.end() && (l.find(r->second)->motion.waits || halts)) add(liveName(r->second) + "m"); if (to->motion.kind && !turned.count(id) && (to->motion.waits || halts)) { add(liveName(id) + "m"); if (to->motion.shapes()) add(liveName(id) + "c"); } if (!to->ground) add(liveName(id)); if (stops(i) && stops(*to)) lead(i, *to, kids.back()); }
   };
   // Prize bubbles stay hidden until something hands them out: a bulb, a bush, or a trigger made for them. The usual trigger can't.
   auto file = [&](const Item& i) { const Entry* e = catalog_.find(i.ref); return e ? e->file : std::string(); };
-  auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
   auto bubble = [&](const Item& i) { return has(file(i), "/bubbleprize_"); };
   auto hand = [&](const Item& by, Vec2 size, float angle, const std::vector<int>& to) {
     Value t = actor(PRIZE, liveName(by.id) + "p", by.centre(), by.z); if (t.isNull()) return;
@@ -526,7 +629,6 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
     {"/bulb_platform_leaves.tpl", "/djembeplatform.tpl", "", {-2, 1.5f}, 0, 1}, {"/bulb_platform_leaves.tpl", "/djembeplatform.tpl", "", {2, 1.5f}, 0, 1},
     {"/waterhand_bulb.tpl", "/waterhand_hand.tpl", "/waterhand_hand.tpl", {-2.5f, 1.8f}, 0, 1}, {"/waterhand_bulb.tpl", "/waterhand_hand.tpl", "/waterhand_hand.tpl", {0, 3}, 0, 1}, {"/waterhand_bulb.tpl", "/waterhand_hand.tpl", "/waterhand_hand.tpl", {2.5f, 1.8f}, 0, 1},
     {"/chest.tpl", "/chesttrajectorynode.tpl", "/chesttrajectorynode", {0, 0}, 0, 1}};
-  auto refOf = [&](const char* end) { const Entry* found = nullptr; for (auto& e : catalog_.entries()) if (has(e.file, end) && (!found || e.tested())) found = &e; return found ? found->ref : std::string(); };
   Vec2 seat; Held on; // of the thing at hand, from what it hangs on
   auto sat = [&](Vec2 by) { return triple(seat + on.seat(by)); };
   auto companions = [&](const Item& i, Value& t, const Value& bind) {
@@ -546,9 +648,10 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
       if (!bind.isNull()) { Value b = bind; b.at("offsetPos") = sat(by); k.at("parentBind") = std::move(b); }
       component(t, LINKS)->at("Children").items().push_back(Value::object({{"Path", path(name)}, {"TagValues", Value::array()}})); actors.push_back(std::move(k));
     }
+    if (auto b = begins.find(i.id); chest(f) && b != begins.end()) t.at("xFLIPPED") = b->second ? 1 : 0;
     if (!chest(f) || i.setting(AT_FIRST)) return; // it begins at the first stop, so there is one where it stands
     std::vector<const Item*> to; for (int id : i.links) if (const Item* k = l.find(id); k && stops(*k)) to.push_back(k); if (to.empty() || (to[0]->pos - i.pos).length() < SAME_PLACE) return; Value* c = component(t, LINKS); Value k = actor(refOf("/chesttrajectorynode.tpl").c_str(), liveName(i.id) + "t", i.pos, i.z); Value* q = k.isNull() ? nullptr : component(k, LINKS); if (!c || !q) return;
-    k.at("SCALE") = pair(Vec2{1, 1}); k.at("ANGLE") = 0; k.at("xFLIPPED") = 0; q->at("Children").items().clear(); auto& kids = c->at("Children").items(); for (auto* s : to) { const std::string name = liveName(s->id); std::erase_if(kids, [&](const Value& v) { return v["Path"]["id"].str() == name; }); q->at("Children").items().push_back(Value::object({{"Path", path(name)}, {"TagValues", wayTo(*s)}})); }
+    k.at("SCALE") = pair(Vec2{1, 1}); k.at("ANGLE") = 0; k.at("xFLIPPED") = 0; q->at("Children").items().clear(); auto& kids = c->at("Children").items(); for (auto* s : to) { const std::string name = liveName(s->id); std::erase_if(kids, [&](const Value& v) { return v["Path"]["id"].str() == name; }); Value kid = Value::object({{"Path", path(name)}, {"TagValues", Value::array()}}); lead(i, *s, kid); q->at("Children").items().push_back(std::move(kid)); }
     kids.push_back(Value::object({{"Path", path(liveName(i.id) + "t")}, {"TagValues", Value::array()}})); if (!bind.isNull()) { Value b = bind; b.at("offsetPos") = sat({0, 0}); k.at("parentBind") = std::move(b); } actors.push_back(std::move(k));
   };
   // An enemy that jumps in waits behind the players, or in front with such a depth, and needs a point to land on.
@@ -672,11 +775,21 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
     if (!has(file(i), "/music_stop.tpl")) return; const Value* id = i.setting(SONG); if (!id) { songs_.push_back({"", "", {}}); return; }
     if (const Song* by = known(id->str())) { const Song& s = *by; Value v = actor(s.trigger, liveName(i.id), i.pos, i.z); if (v.isNull() || !tree(s, i.pos)) return; for (const char* k : {"SCALE", "ANGLE", "parentBind"}) v.at(k) = t[k]; v.at("xFLIPPED") = 0; Value *c = component(v, "5e302a40"), *was = component(t, "5e302a40"); if (c && was) c->at("mode") = (*was)["mode"]; songs_.push_back({liveName(i.id), trees[setOf(s)], {std::fabs(i.scale.x), std::fabs(i.scale.y)}, s.tune, s.loud, s.once}); if (Value* q = component(v, LINKS)) q->at("Children") = Value::array(); t = std::move(v); return; }
   };
+  // The intro of a chest is for a chest and a place for the players with names of their own. A switch of the game plays it once; after the players died the chest starts at once.
+  auto opening = [&](const Item& i, Value& t) {
+    const Item* box = wakesUp(i, l); Vec2 at = box ? box->pos : i.pos + Vec2{BEFORE_CHEST, 0}, stand = i.pos; if (box && box->setting(AT_FIRST)) for (int id : box->links) if (const Item* k = l.find(id); k && stop(file(*k))) { at = k->pos; break; }
+    if ((stand - at).length() < 1) { stand = at + Vec2{-BEFORE_CHEST, 0}; float near_ = 15; for (auto& k : l.items) if (has(file(k), "/replace_players.tpl")) if (const float d = (k.pos - at).length(); d < near_) near_ = d, stand = k.pos; } // from a level of the game: all in one place, and another thing says where the players are
+    const std::string name = liveName(i.id), place = name + "p"; Bytes b; if (!source(t, b)) return; rename(b, "Replace_Players_Chest", place); if (box) rename(b, "Chest_InGame", liveName(box->id)); point(t, b); t.at("POS2D") = pair(at); t.at("ANGLE") = 0; t.at("SCALE") = pair({1, 1}); t.at("xFLIPPED") = at.x < stand.x ? 1 : 0;
+    if (Value p = actor(refOf("/chest/replace_players.tpl").c_str(), place, stand, i.z); !p.isNull()) { p.at("xFLIPPED") = t["xFLIPPED"]; actors.push_back(std::move(p)); }
+    Value s = box ? actor(refOf("/logicactor/sequenceswitch.tpl").c_str(), name, i.pos, i.z) : Value(); Value* c = s.isNull() ? nullptr : component(s, LINKS); if (!c) return; t.at("USERFRIENDLY") = name + "n"; c->at("Children") = Value::array(); for (const std::string& n : {name + "n", liveName(box->id)}) c->at("Children").items().push_back(Value::object({{"Path", path(n)}, {"TagValues", Value::array()}})); actors.push_back(std::move(t)); t = std::move(s);
+  };
   // What a movement sets off with a step of its own.
   auto setsOff = [&](Value& m, const Item& i) {
     Value* c = component(m, LINKS); if (!c) return; std::set<std::string> done; auto add = [&](const std::string& n) { if (done.insert(n).second) c->at("Children").items().push_back(Value::object({{"Path", path(n)}, {"TagValues", Value::array()}})); };
     for (int id : i.links) if (const Item* to = l.find(id)) { if (auto r = rides.find(id); r != rides.end() && l.find(r->second)->motion.waits) add(liveName(r->second) + "m"); for (const char* end : {"m", "c", ""}) if (*end ? to->motion.kind && to->motion.waits && !turned.count(id) && (*end == 'm' || to->motion.shapes()) : !to->ground) add(liveName(id) + end); }
   };
+  // Dark Rayman needs one more object, which draws him and does what the player did. One is enough for all his zones.
+  if (play) { const Item* zone = nullptr; bool there = false; for (auto& i : l.items) { if (!zone && has(file(i), "/trigger_darkrayman.tpl") && !i.setting(LEAVES)) zone = &i; there |= has(file(i), "/darkraymaneffect.tpl"); } if (zone && !there) if (Value v = actor(refOf("/darkraymaneffect.tpl").c_str(), liveName(zone->id) + "d", zone->pos, 0); !v.isNull()) actors.push_back(std::move(v)); }
   for (auto& m : movers) if (const Item* w = l.find(idOf(m["USERFRIENDLY"].str())); w && w->motion.signals()) setsOff(m, *w);
   for (const Item& i : l.items) {
     if (play && !helps && has(file(i), "/logicactor/automurphy/")) continue; // his own parts, placed by hand
@@ -687,7 +800,7 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
         auto ends = [&](const Item& k) { const Value* v = k.setting(CHEER_ENDS); return v && v->f() != 0; }; const bool end = ends(i); bool others = false; for (auto& k : l.items) others |= k.id != i.id && cheer(file(k)) && ends(k);
         celebrate(t, i, end, others); if (end && std::none_of(actors.begin(), actors.end(), [](const Value& a) { return a["USERFRIENDLY"].str() == CHEER_EXIT; })) if (Value v = actor(refOf("/exitritualmanager_incinematic.tpl").c_str(), CHEER_EXIT, i.pos, i.z - 1); !v.isNull()) { if (Value* k = component(v, LINKS)) k->at("Children") = Value::array(); actors.push_back(std::move(v)); }
       }
-      if (play && kind.ref.empty()) retune(t, i); linkTo(t, i); if (std::any_of(cover.begin(), cover.end(), [&](auto& c) { return c.second == i.id; })) if (Value* c = component(t, LINKS)) c->at("Children").items().push_back(Value::object({{"Path", path(liveName(i.id) + "g")}, {"TagValues", Value::array()}}));
+      if (play && intro(file(i))) opening(i, t); else { if (play && kind.ref.empty()) retune(t, i); linkTo(t, i); } if (std::any_of(cover.begin(), cover.end(), [&](auto& c) { return c.second == i.id; })) if (Value* c = component(t, LINKS)) c->at("Children").items().push_back(Value::object({{"Path", path(liveName(i.id) + "g")}, {"TagValues", Value::array()}}));
       if (Value* c = component(t, CHECKPOINT)) { bool first = startEntry && i.ref == startEntry->ref && !started; started |= first; c->at("INDEX") = first ? 0u : NOBODY; if (first && play && from) { if (keepStart) { Value there = t; if (Value* s = component(there, CHECKPOINT)) s->at("INDEX") = NOBODY; there.at("USERFRIENDLY") = liveName(i.id) + "s"; actors.push_back(std::move(there)); } t.at("POS2D") = pair(*from); } }
     }
     const auto h = held(i); seat = {}; on = {}; if (auto q = turned.find(i.id); q != turned.end()) {
@@ -719,7 +832,7 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
     }
     if (!frieze && painting(i)) { const Value bind = t["parentBind"]; for (auto& [by, p] : portrait(i, play)) { if (play && !bind.isNull()) { Value b = bind; b.at("offsetPos") = sat(by); b.at("offsetPos").items()[2] = p["RELATIVEZ"].f() - i.z; /* or they would all lie at the same depth */ b.at("offsetAngle") = bind["offsetAngle"].f() + p["ANGLE"].f() - i.angle; p.at("parentBind") = std::move(b); } actors.push_back(std::move(p)); } }
     if (!play && !frieze) appear(t);
-    if (play && !frieze) { Value bind = t["parentBind"]; companions(i, t, bind); if (has(file(i), "/geyser.tpl") && !set.count(i.id) && !i.setting("4890020d/startOpen")) put(t, "4890020d/startOpen", Value(1)); wayBack(i, t); wake(i, bind); touch(i, t, bind); rouse(i, t, bind); twin(i, t); guards(i, t); song(i, t); tells(i, t); arrives(i, t); }
+    if (play && !frieze) { Value bind = t["parentBind"]; companions(i, t, bind); if (has(file(i), "/geyser.tpl") && !set.count(i.id) && !i.setting("4890020d/startOpen")) put(t, "4890020d/startOpen", Value(1)); wayBack(i, t); wake(i, bind); touch(i, t, bind); rouse(i, t, bind); twin(i, t); guards(i, t); song(i, t); tells(i, t); throws(i, l, t); arrives(i, t); }
     if (frieze) if (Value b = burns(i); !b.isNull()) friezes.push_back(std::move(b));
     (frieze ? friezes : actors).push_back(std::move(t));
   }
@@ -813,6 +926,14 @@ bool Cook::finish(const Value& s, Bytes& out) { if (catalog_.codec().write(s, "s
 bool Cook::backdrop(const std::string& scene, const std::string& name, Vec2 at, Bytes& out) {
   const Value* all = catalog_.scene(scene); const Value* found = all ? &(*all)["ACTORS"][1] : nullptr; if (!found || !(*found)["SCENE"].isObject()) { error_ = "the game files do not have this"; return false; }
   Value s = emptyScene(), t = *found; t.at("USERFRIENDLY") = name; t.at("POS2D") = pair(at); s.at("ACTORS").items().push_back(std::move(t)); return finish(s, out);
+}
+bool Cook::demo(const std::vector<int>& effects, const std::string& tone, const std::string& name, Vec2 at, Bytes& out) {
+  Value s = emptyScene(); auto& all = s.at("ACTORS").items(); Item i; i.pos = at; i.motion.kind = Motion::Steps; i.motion.waits = true; i.motion.after = Motion::Stay; for (int id : effects) if (effectOf(id) && id != OWN) i.motion.steps.push_back(stride(Stride::Effect, {}, 0, 0, float(id))); if (!tone.empty()) { i.set(TONE, Value(tone)); i.motion.steps.push_back(stride(Stride::Effect, {}, 0, 0, float(OWN))); }
+  lasts = 0; if (const Pack* p = tone.empty() ? nullptr : voice(tone); p && p->things[0].kind == 'M') lasts = p->own || p->bytes > 0 ? (p->bytes - 76) / 192000 : seconds(p->things[0].file);
+  if (!i.motion.steps.empty()) { Value m = mover(i, at); Value* c = m.isNull() ? nullptr : component(m, MOTION); if (!c) { error_ = "the game files do not have this"; return false; } c->at("autoStart") = 1; m.at("USERFRIENDLY") = name; all.push_back(std::move(m)); }
+  if (all.empty()) { error_ = "there is nothing to show"; return false; }
+  std::vector<Value> round; Mood m; m.sky = 0xff4a78a8; if (addMood(m, name, round)) for (auto& a : round) { a.at("POS2D") = pair(at); a.at("SCALE") = pair({300, 300}); all.push_back(std::move(a)); } // the level's own sky does not reach this far
+  return finish(s, out);
 }
 bool Cook::piece(const Item& i, const std::string& name, Bytes& out) {
   Value s = emptyScene(), t = thing(i); if (t.isNull()) { error_ = catalog_.trouble().empty() ? "the game files do not have this" : "the game files do not have this; last trouble: " + catalog_.trouble(); return false; }

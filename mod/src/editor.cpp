@@ -342,17 +342,23 @@ void Editor::alike() {
 }
 
 // Making new things.
+Motion motionOf(const Moving& w) {
+  Motion m; m.seconds = w.seconds; if (w.kind == Moving::Line) { m.kind = Motion::Line; m.to = {w.x, w.y}; } else if (w.kind == Moving::Circle) { m.kind = Motion::Circle; m.to = {w.x, 0}; } else if (w.kind == Moving::Spin) m.kind = Motion::Spin;
+  else if (w.kind == Moving::Swing) { m.kind = Motion::Steps; m.after = Motion::Again; for (int k = 0; k < 3; k++) { Stride s; s.to = {}; s.turn = k == 1 ? -2 * w.x : w.x; s.seconds = w.seconds / (k == 1 ? 2 : 4); s.in = k ? 1.f : 0.f; s.out = k < 2 ? 1.f : 0.f; m.steps.push_back(s); } } return m;
+}
 Item Editor::make(const Entry& e, Vec2 at) {
   Item i; i.ref = e.ref; i.name = e.title(); i.pos = at;
   if (e.kind == Entry::Ground || e.kind == Entry::Line) { i.ground = true; i.closed = e.kind == Entry::Ground; i.z = e.group == "Walls behind" ? -1.5f : e.group == "Light and fog" ? .3f : 0; }
   if (!i.ground && e.group == "Light and fog") i.z = .3f;
   if (e.group == "Scenery") { i.z = e.name.rfind("Far", 0) == 0 ? -20.f : e.name.rfind("Blurred", 0) == 0 ? 4.f : -.3f; }
   if (!i.ground && e.kind != Entry::Scenery && e.size > .05f && e.size < 30) i.scale = {e.size, e.size};
+  if (!i.ground && e.kind == Entry::Object && e.ref.starts_with("world/pictures/")) if (const Value* was = catalog_.example(e.ref)) if (const Value& k = (*was)["SCALE"]; k.size() == 2 && k[0].f() > 0 && k[1].f() > 0) i.scale = {k[0].f(), k[1].f()}; // as wide and tall as its picture
   if (e.kind == Entry::Scenery) i.scale = {e.start, e.start};
   if (i.ref == Cook::PAINTING) i.scale = {Cook::WIDE, Cook::TALL}; if (e.zone() || e.noise()) i.scale = {24, 14}; if (e.family && !strcmp(e.family, "Music trigger")) i.scale = {4, 4}; if (Cook::calls(e.file) || Cook::shapes(e.file)) i.scale = {3, 3}; if (e.dig()) i.scale = {8, 5}; if (Cook::paces(e.file)) i.scale = {8, 10};
   static const std::map<std::string, float> TURNED{{"Wind up", 90.f}, {"Wind zone", 90.f}, {"Blowing whistle", 90.f}, {"Wind monster", 90.f}, {"Cut plant", 90.f}, {"Turning pepper mill", 90.f}, {"Waterfall", 180.f}}; // the way the stock levels have them
   if (auto t = TURNED.find(e.name); t != TURNED.end() && !i.ground) i.angle = t->second * PI / 180;
-  freshen(i, e); return i;
+  freshen(i, e); if (!e.pack.empty()) if (const Pack* p = catalog_.pack(e.ref.substr(0, e.ref.find('#')))) if (const Moving w = Moving::of(p->moves); w.kind) i.motion = motionOf(w); if (!e.pack.empty() && !i.ground) if (const Pack* p = catalog_.pack(e.ref.substr(0, e.ref.find('#'))); p && !p->does.empty()) i.set(Cook::DEED, Value(p->does));
+  return i;
 }
 void Editor::freshen(Item& i, const Entry& e) { i.settings.clear(); if (Cook::post(e.file)) i.set(Cook::FREE, 1); if (Cook::cheer(e.file)) i.set(Cook::CHEER_ENDS, 1); if (e.first >= 0) i.set("/AtlasIndex", e.first); if (Cook::paces(e.file)) { i.set("476de974/camModifier/moveSpeed/0", Cook::FLIGHT); i.set("476de974/camModifier/moveSpeed/1", 0.f); i.set("476de974/camModifier/zOffset", Cook::FLY_FAR); } if (e.name == "Laser") i.set("d6ae6b90/LaserSendPafAlone", 1); if (e.name == "Geyser") i.set("4890020d/startOpen", 1); if (e.name == "Wagon") for (auto& [k, v] : {std::pair{"anchorData/pivotPos/0", 0.f}, {"move/initPos", 0.f}, {"move/minPosLimit", 0.f}, {"move/maxPosLimit", 8.f}}) i.set(std::string("fff2ff90/") + k, v); if (e.name == "Murphy's wheel") { i.set("9b9ee530/angleMin", -70); i.set("9b9ee530/angleMax", 70); } if (e.name == "Lum chain") if (Chain c; chain(i, c)) lengthen(i, c.need + 4);
   static const std::map<std::string, float> THIN{{"Fog", .45f}, {"Shadow", .5f}, {"Dark shade", .5f}, {"Light rays", .6f}}; if (auto t = THIN.find(e.name); t != THIN.end()) i.set("/PrimitiveParameters/colorFactor/3", t->second); // at full strength nothing is seen through them
@@ -425,6 +431,7 @@ std::vector<Editor::Doubt> Editor::doubts() {
     const Item& i = level_.items[k]; const Entry* e = catalog_.find(i.ref); if (!e) continue; const bool sets = (e->file.find("logicactor/trigger/") != std::string::npos && !Cook::calls(e->file) && !Cook::shapes(e->file)) || e->file.find("/cameradetector") != std::string::npos;
     if (!helps && Cook::forMurphy(e->file)) out.push_back({name(i) + " needs Murphy: add a Murphy trigger", i.id});
     if (Cook::painting(i) && portraitOf(i).empty()) out.push_back({name(i) + " leads nowhere: give it the id of a level", i.id});
+    if (Cook::intro(e->file) && cook_ && !cook_->wakesUp(i, level_)) out.push_back({name(i) + " needs a Treasure chest: link it with L", i.id});
     if (sets && i.links.empty()) out.push_back({name(i) + " sets nothing off: link it with L", i.id});
     if (e->file.find("components/pageportal") != std::string::npos && i.links.empty() && !hit.count(i.id)) out.push_back({name(i) + " leads nowhere: link it to another one with L", i.id});
     if (!hit.count(i.id)) {
@@ -491,11 +498,11 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
     numberStamp(); std::vector<const Item*> extras; if (!shooting_) { if (extra) extras.push_back(extra); for (auto& i : stamp_) extras.push_back(&i); }
     stage_->hidden.clear(); if (!shooting_ && framing_ == Page::None && (veils_ || !veiled_.empty())) for (auto& i : level_.items) if (tucked(i)) stage_->hidden.insert(i.id);
     watchStep(dt); Level reeled; const bool reel = !shooting_ && framing_ == Page::None && previewed(reeled); stage_->reeling = reel && (reel_.going || reel_.grab != Reel::Grab::None); stage_->frame(shooting_ ? studio_ : reel ? reeled : level_, extras, now.down && !ui_.picking()); // a tint shows while it is being chosen
-    if (stage_->state() == Stage::Editing || stage_->state() == Stage::Loading || watching_) { bridge::holdCamera(eye()); held_.push_back(cam_); if (held_.size() > 8) held_.erase(held_.begin()); }
+    if (stage_->state() == Stage::Editing || stage_->state() == Stage::Loading || watching_) { bridge::holdCamera(demo_.going ? bridge::Camera{Stage::DEMO.x, Stage::DEMO.y, 18} : eye()); held_.push_back(cam_); if (held_.size() > 8) held_.erase(held_.begin()); }
   }
   const bool tags = !open() && racing_.size() > 1 && stage_ && stage_->state() == Stage::Playing && !stage_->reachedExit() && !bridge::paused();
   if (cw <= 0 || (!(int(countTeensies(dt)) | int(countIn(dt))) && !open() && !tags && !wallTags() && messageTime_ <= 0 && !ui_.moving()) || !gfx_.begin(dev)) return;
-  now.x *= gfx_.width() / cw; now.y *= gfx_.height() / ch; ui_.begin(now, dt);
+  now.x *= gfx_.width() / cw; now.y *= gfx_.height() / ch; ui_.begin(now, dt); demoStep(dt);
   if (open_) {
     if (shooting_) {
       gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, 0xff14233c); float done = wantLooks_ ? float(shot_n_ + size_t(look_n_)) / float(shots_.size() + LOOKS) : float(recap_n_) / float(std::size(RECAPS)), x = ui_.w() / 2 - 200; ui_.label("Taking pictures in your game. This happens once", ui_.w() / 2, 330, 22, WHITE, .5f);
@@ -512,7 +519,7 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
         if (timed() && open_) ui_.layer("timeline", {0, 170}, 1, [&] { timeline(); return true; }); else reel_ = {};
         ui_.layer("status", {0, 34}, 1, [&] { statusBar(); return true; });
       }
-      pages(); if (ui_.picker()) { Value all = Value::array(); for (uint32_t c : ui_.recent) all.items().push_back(c); settings_.at("colours") = all; store_.saveSettings(settings_); }
+      pages(); demoBox(); if (ui_.picker()) { Value all = Value::array(); for (uint32_t c : ui_.recent) all.items().push_back(c); settings_.at("colours") = all; store_.saveSettings(settings_); }
       if (!framing) keys();
       if (!framing && editing() && page_ == Page::None) mouse();
       if (editing()) carry();
