@@ -34,8 +34,6 @@ Put the `.ipk`, or the sound file, into `LevelEditor\my assets` in the game's fo
 3. A program checks it within a few minutes and answers with pictures, sounds to listen to, a list of all files and what is wrong. Every file must really be what its name says. Edit the issue to try again.
 4. A maintainer looks at it. Once it is approved it is in the marketplace, and the issue is closed.
 
-Only share what you made, or what its makers let you share. Files copied from a game are not taken, and neither is music you have no right to share.
-
 To **update** assets, open a new issue with the same short name, from the same GitHub account. A single asset out of many can be updated alone, with its full short name. An object in a scene of its own must stay in that scene at the same place, because levels look for it there. To have an asset taken out, ask in an issue.
 
 ## For maintainers
