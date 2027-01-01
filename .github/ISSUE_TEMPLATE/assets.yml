@@ -1,0 +1,33 @@
+name: Share an asset
+description: Put an object, ground or scenery you made into the asset marketplace of Rayman Legends Maker.
+title: "[Asset] "
+labels: ["assets"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share one object, ground or piece of scenery, or many at once: every object in the zip becomes an entry of its own in the marketplace. The upload is checked by a program right away, and by a person before anyone can download it. How to make one: [assets/README.md](../blob/main/assets/README.md).
+        To update an asset of yours, open a new issue with the same short name.
+  - type: input
+    id: name
+    attributes: { label: Name, description: "What players see, up to 40 characters. With several objects in the zip, each is called what it is called in your scene.", placeholder: Haunted Lamp }
+    validations: { required: true }
+  - type: input
+    id: id
+    attributes: { label: Short name, description: "Small letters, numbers and dashes, 3 to 32 of them. It never changes. With several objects it is the first part of each short name.", placeholder: haunted-lamp }
+    validations: { required: true }
+  - type: textarea
+    id: about
+    attributes: { label: What it is, description: "Up to 200 characters." }
+    validations: { required: true }
+  - type: textarea
+    id: files
+    attributes: { label: Files, description: "Drop one .zip here. It holds your cooked files, or one or more .ipk files with them." }
+    validations: { required: true }
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send it
+      options:
+        - { label: "I made these files, or their makers let me share them here.", required: true }
+        - { label: "There are no files copied from a game in it.", required: true }

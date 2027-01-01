@@ -1,0 +1,46 @@
+# Checks assets that come in as issues, and puts them into the marketplace once a maintainer adds the label "approved".
+name: Assets
+on:
+  issues: { types: [opened, edited, labeled] }
+  workflow_dispatch: { inputs: { remove: { description: Short name of an asset to take out, required: true } } }
+permissions: {}
+concurrency: { group: assets-${{ github.event.label.name == 'approved' && 'publish' || github.event.issue.number || 'publish' }}, cancel-in-progress: false }
+jobs:
+  check:
+    if: github.event_name == 'issues' && github.event.action != 'labeled' && contains(github.event.issue.labels.*.name, 'assets')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, issues: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node assets/tool/issue.mjs check
+        env: { GH_TOKEN: "${{ github.token }}", PICTURES: pictures }
+      - uses: actions/upload-artifact@v4
+        with: { name: pictures, path: pictures, if-no-files-found: ignore, retention-days: 30 }
+  publish: # only people who may manage issues here can add a label
+    if: github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved' && contains(github.event.issue.labels.*.name, 'assets')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write, issues: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node assets/tool/issue.mjs publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+  remove:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node assets/tool/issue.mjs remove
+        env: { GH_TOKEN: "${{ github.token }}", REMOVE: "${{ inputs.remove }}" }
