@@ -59,10 +59,14 @@ public:
   /** Whether the game has this file, by the name scenes call it. */
   bool has(const std::string& path) const { std::string p = "cache/itf_cooked/pc/" + path + ".ckd"; return archive_.entries().count(p) || always_.entries().count(p); }
   /** Asset packs: puts what they bring into the list, and takes out what is gone. closePacks() lets go of their archive. */
+  /** What went wrong the last time a file that is there could not be read. */
+  const std::string& trouble() const { return trouble_; }
   void openPacks(const std::wstring& gameFolder); void closePacks() { mods_.close(); }
   const std::vector<Pack>& packs() const { return packs_; }
   /** The pack that brought this file, or null. */
   const Pack* pack(const std::string& file) const { for (auto& p : packs_) if (p.has(file)) return &p; return nullptr; }
+  /** The pack with the sound a level calls "@...", or null. */
+  const Pack* tone(const std::string& name) const { const std::string f = pack::soundFile(name); const Pack* p = f.empty() ? nullptr : pack(f); return p && p->loud() ? p : nullptr; }
   /** Whether the thing a ref names is there, in the game or in a pack. */
   bool knows(const std::string& ref) { return find(ref) || example(ref); }
   /** The stock example a ref names, or null. Kept in memory for the session. */
@@ -89,6 +93,7 @@ private:
   std::map<std::string, size_t> byRef_;
   std::map<std::string, Value> examples_; std::map<std::string, std::unique_ptr<Recipe>> recipes_;
   std::map<std::string, bool> unseen_; std::map<const Entry*, std::string> marks_;
-  std::map<std::string, Value> scenes_;
+  std::map<std::string, Value> scenes_; std::map<std::string, unsigned long long> missed_; // scenes that are there but could not be read, and when they may be tried again
+  std::string trouble_;
   std::vector<std::string> recent_;
 };

@@ -14,6 +14,9 @@ bool inflate(const uint8_t* data, size_t length, size_t size, Bytes& out);
 class Archive {
 public:
   struct Entry { uint32_t size, packed; uint64_t offset; };
+#ifdef READ_TEST
+  static inline bool broken = false; // as if the disk gave nothing
+#endif
   bool open(const std::wstring& file);
   Archive() = default;
   Archive(Archive&& o) noexcept : f_(o.f_), base_(o.base_), entries_(std::move(o.entries_)) { o.f_ = nullptr; }

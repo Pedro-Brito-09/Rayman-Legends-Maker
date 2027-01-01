@@ -72,6 +72,12 @@ inline const Friendly FRIENDLY[] = {
   {.path = GROW "startCursor", .name = "Out from the start", .tip = "Off: it grows out when a trigger linked to it goes off. On: a trigger pulls it back in", .only = "Thorn root|Green thorn root|Friendly root|Lava root|Root on a trigger|Waterfall"},
   {.path = GROW "growSpeed", .name = "How fast it grows", .tip = "The game uses 2 to 30, mostly 10", .kind = Friendly::Amount, .per = .1f, .lo = .5f, .hi = 60, .format = "%.1f m/s", .only = "Thorn root|Green thorn root|Friendly root|Lava root|Root on a trigger|Waterfall"},
   {.path = GROW "retractSpeed", .name = "How fast it goes back", .tip = "The game uses 2 to 30, mostly 10", .kind = Friendly::Amount, .per = .1f, .lo = .5f, .hi = 60, .format = "%.1f m/s", .only = "Thorn root|Green thorn root|Friendly root|Lava root|Root on a trigger|Waterfall"},
+  // From the game's code: it takes the first half, the second half or all of an S curve, mirrored on the way back.
+  {.path = GROW "easeMode", .name = "Easing", .tip = "", .kind = Friendly::Choice, .only = "Thorn root|Green thorn root|Friendly root|Lava root|Root on a trigger|Waterfall", .options = {
+    {0, "None", "It grows and goes back at the same speed all the way"},
+    {1, "In", "It starts slowly and gets faster, both growing and going back"},
+    {2, "Out", "It starts fast and slows down at the end, both growing and going back"},
+    {3, "In and out", "It starts slowly and slows down again at the end, both growing and going back"}}},
   // Triggers
   {.path = "5e302a40/mode", .name = "Goes off", .tip = "", .kind = Friendly::Choice, .only = "Trigger, once|Trigger, every time|Trigger, on and off|Trigger on hit|Trigger, turns on|Trigger, turns off|Camera trigger|Music trigger", .options = {
     {1, "Once", "Only the first time. It stays used up when players restart from a checkpoint"}, {2, "Once, for good", "Only the first time. When players restart from a checkpoint it goes off again by itself"},

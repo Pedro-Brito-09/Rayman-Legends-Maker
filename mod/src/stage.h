@@ -71,6 +71,9 @@ private:
   void endRace();
   bool write(const char* name, const Bytes& b);
   bool load(const Level& l, bool play, const Vec2* from);
+  bool writeTemplates();
+  /** Tells the log once about a thing that the game does not show. */
+  void absent(int id, const Item& i, const char* why); std::set<int> absent_;
   void respawn(Live& v, const Item& i);
   void drop(const std::string& name, void* at, void* piece, const std::vector<void*>& parts);
   void moved(Live& v, const Item& i);
@@ -88,6 +91,9 @@ private:
   unsigned runs_ = 0, loads_ = 0, serial_ = 0, turn_ = 0;
   std::string file_, error_, before1_, before2_; // before..: the names of the last two level files
   DWORD ready_ = 0, began_ = 0, last_ = 0;
+ public:
+  static inline bool failNext = false; static inline DWORD slowPc = 0; // ms more until a level counts as loaded, for tests
+ private:
   int frames_ = 0;          // since `ready_`
   bool sawLoading_ = false; // the loading screen has been up since `began_`
   bool placed_ = false; // things were put back where they belong since the level opened

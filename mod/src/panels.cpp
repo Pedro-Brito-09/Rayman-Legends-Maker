@@ -356,8 +356,7 @@ void Editor::moodPage(Rect r) {
   float x = r.x + 22, w = r.w - 50; Mood& m = level_.mood; ui_.label("Mood", r.x + r.w / 2, r.y + 34, 20, INK, .5f);
   ui_.scroll("mood", {x - 6, r.y + 54, r.w - 32, r.h - 74}, [&](float y) {
     float y0 = y; auto head = [&](const char* t) { ui_.label(t, x, y + 10, 15); y += 22; };
-    head("Music"); int now = 0, n = 0; for (auto& s : SONGS) if (n++; level_.music == s.id) now = n;
-    if (int k = pickSong("song", x, y, w, now, "None", bridge::musicMuted() ? "Music is off in the game's own options, so you will not hear it" : "Starts when you play the level"); k == 0) level_.music.clear(); else if (k > 0) level_.music = SONGS[k - 1].id;
+    head("Music"); pickSong("song", x, y, w, level_.music, "None", bridge::musicMuted() ? "Music is off in the game's own options, so you will not hear it" : "Starts when you play the level");
     head("Sky"); ui_.colour("sky", {x, y, w, 28}, m.sky); y += 38; head("Light");
     { static const char* PART[] = {"Background", "Middle", "Foreground"}; static const char* WHERE[] = {"What lies deeper than -0.9: walls behind, far scenery and what is set to Behind", "Where the players are: everything from depth -0.9 to 0.9", "What lies nearer than depth 0.9, such as what is set to In front"};
       const float wide = (w - 8) / 3; for (int k = 0; k < 3; k++) { Rect q{x + float(k) * (wide + 4), y, wide, 26}; if (ui_.button("lit" + std::to_string(k), q, PART[k], lit_ == k)) lit_ = k; if (ui_.hover(q)) ui_.tip(WHERE[k]); } y += 34;

@@ -56,4 +56,6 @@ constexpr Effect EFFECTS[] = {
   {56, "Sounds", "Lightning and thunder", "world/common/fx/storm/lightningsetting/component/lightning_triggerable.tpl", 2616499133u, false},
   {57, "Sounds", "Huge explosion", "world/ocean/level/oc_rl_arena/tweenings/components/tween_towerfall.tpl", 2070525494u, false},
 };
-constexpr const Effect* effectOf(int id) { for (auto& e : EFFECTS) if (e.id == id) return &e; return nullptr; }
+constexpr int OWN = 1000; // the sound of an asset, which the object names itself (Cook::TONE). It is made after the rock that hits
+constexpr Effect OWN_SOUND = {OWN, "Sounds", "Modded sound", "world/common/logicactor/tweening/tweeneditortype/components/tween_rocktype.tpl", 3108507956u, false};
+constexpr const Effect* effectOf(int id) { if (id == OWN) return &OWN_SOUND; for (auto& e : EFFECTS) if (e.id == id) return &e; return nullptr; }

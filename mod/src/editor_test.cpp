@@ -89,6 +89,7 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "countplay") { visiting_ = true; play(false); } // as an online level begins; leave it with F2, never finish it
     else if (c == "back") { backToGame(); }
     else if (c == "packget") { std::string id; w >> id; auto& s = market_.state(); std::lock_guard<std::mutex> hold(s.lock); for (auto& o : s.offers) if (o.id == id) getting_.push_back(o); } else if (c == "packdrop") { std::string id; w >> id; market_.drop(id); } else if (c == "market") openAssets();
+    else if (c == "whose") { std::string f; w >> f; bridge::whose(f); }
     else if (c == "packs") { std::string t; for (auto& p : catalog_.packs()) t += " " + p.id; auto& s = market_.state(); std::lock_guard<std::mutex> hold(s.lock); logf("PACKS%s | mounted %d offers %u busy %d page %d missing %u | %s", t.c_str(), packsOpen_, unsigned(s.offers.size()), s.working || s.made, int(page_), unsigned(missing(level_).size()), message_.c_str()); }
     else if (c == "open") { w >> std::ws; std::string t; std::getline(w, t); levels_ = store_.list(); for (auto& e : levels_) if (e.name == t && ready()) { openLevel(e.file); break; } }
     else if (c == "sky") { unsigned v = 0, l = 0; w >> std::hex >> v >> l; level_.mood.sky = v | 0xff000000; if (l) level_.mood.light = l | 0xff000000; }
@@ -177,6 +178,9 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "me") { auto p = bridge::joined(); logf("player at %.2f, camera at %.2f", p.empty() ? 0 : p[0].x, bridge::camera().x); }
     else if (c == "goto") { std::string id; w >> id; gallery_.comeBackTo(id); }
     else if (c == "unhang") { std::string id; w >> id; takeDown(id); }
+    else if (c == "failnext") { Stage::failNext = true; }
+    else if (c == "slowpc") { w >> Stage::slowPc; }
+    else if (c == "comeback") { w >> x >> y; hubs_.push_back({level_, 0, false, false, {x, y}}); backToHub(); } // as after a level under a hub
     else if (c == "warp") { w >> x >> y; bridge::park({x, y}); }
     else if (c == "wide") { std::string f; w >> f; for (auto& o : bridge::everything()) if (f.empty() || o.name.find(f) != std::string::npos) { std::string in; for (auto& p : bridge::everything()) if (p.at == o.piece) in = p.name; logf("wide %d '%s' in '%s' at %.2f %.2f z %.2f angle %.2f flip %d on %d box %.1f %.1f %.1f %.1f", int(o.kind), o.name.c_str(), in.c_str(), o.pos.x, o.pos.y, o.z, o.angle, o.flip, o.on, o.lo.x, o.lo.y, o.hi.x, o.hi.y); } }
     else if (c == "load") { std::string p; w >> p; bridge::loadLevel(p); }

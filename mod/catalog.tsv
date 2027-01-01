@@ -8,6 +8,7 @@ O	Collectibles	Lum	world/music/level/pal/subscene/ld/mu_rl_pal_am_jugglingbumper
 O	Collectibles	Lum chain	world/music_retro/level/mu_shooter_b/subscene/mu_shooter_b_ld.isc#501/0	world/common/friendly/lumschain/components/lumschain.tpl	3640	0	1
 O	Collectibles	Lum bubble	world/jungle_retro/level/cages/subscene/ju_angryrayman_ld.isc#22	world/common/friendly/bubbleprize/components/bubbleprize_lum.tpl	1833	0	1
 O	Collectibles	Big lum bubble	world/mountain_retro/level/mo_shooter_a/subscene/mo_shooter_a_ld.isc#189	world/common/friendly/bubbleprize/components/bubbleprize_lum10x.tpl	120	0	2
+O	Collectibles	King Lum	world/music_retro/level/mu_shooter_b/subscene/mu_shooter_b_graph.isc#34	world/common/friendly/bubbleprize/components/bubbleprize_lumking.tpl	12	0	2
 O	Collectibles	Heart bubble	world/jungle_retro/level/cages/subscene/ju_angryrayman_ld.isc#21	world/common/friendly/bubbleprize/components/bubbleprize_heart.tpl	190	0	1
 O	Collectibles	Skull coin	world/mountain/level/pal/subscene/ld/mo_rl_pal_nodrc_antshell_ld.isc#7	world/common/friendly/skullcoin/components/skullcoin.tpl	337	0	1
 O	Collectibles	Teensy cage	world/food/level/pal/subscene/ld/fo_rl_pal_nodrc_metrocity_ld.isc#1/1	world/common/breakable/prisonercage/components/prisonercage.tpl	327	0	1
@@ -1562,7 +1563,6 @@ O		triggerinterpolator oce underwater stream	world/ocean_retro/level/oc_a2/subsc
 O		music glouglou dream start	world/ocean_retro/level/oc_a3/subscene/oc_a3_sound.isc#11	sound/common/music_trees/04_ocean_retro/oc_a3/music_glouglou_dream_start.tpl	12	0	3.4
 O		music glouglou dream start	world/ocean_retro/level/oc_a2/subscene/oc_a2_sound.isc#10	sound/common/music_trees/04_ocean_retro/oc_a2/music_glouglou_dream_start.tpl	12	0	3.2
 O		platformwillyreverse	world/jungle_retro/level/ju_b4/subscene/ju_b4_climbout_ld.isc#72	world/jungle/common/platform/platformwilly/components/platformwillyreverse.tpl	12	0	3
-O		bubbleprize lumking	world/music_retro/level/mu_shooter_b/subscene/mu_shooter_b_graph.isc#34	world/common/friendly/bubbleprize/components/bubbleprize_lumking.tpl	12	0	2
 O		janodshooter sleeping	world/food_retro/level/cages/subscene/shoot_inferno_ld.isc#11	world/common/enemy/janod/components/janodshooter_sleeping.tpl	12	0	1
 O		cagedoor noreturn	world/food_retro/level/cages/subscene/fo_imback_ld.isc#3	world/food_retro/common/background/decoprop/cagedoor/components/cagedoor_noreturn.tpl	12	0	1
 O		bossseadragon	world/ocean/level/oc_rl_arena/subscene/ld/oc_rl_arena_ld.isc#88/0	world/ocean/common/enemy/bossseadragon/component/bossseadragon.tpl	12	0	2

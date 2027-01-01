@@ -5,7 +5,7 @@
 #include "archive.h"
 #include "value.h"
 
-/** Something of a pack that can be placed in a level. `kind` is as in catalog.tsv: O, G, L or S. */
+/** Something of a pack that can be placed in a level. `kind` is as in catalog.tsv: O, G, L or S. M and N are music and sounds: they are chosen where sounds are, not placed. */
 struct PackThing { std::string ref, name, file; char kind = 'O'; int pictures = 0; float size = 1; };
 struct Pack {
   std::string id, name, author, about, sha256; // sha256: of the download it came from
@@ -14,6 +14,7 @@ struct Pack {
   std::vector<PackThing> things;
   std::vector<std::string> files; // by the names scenes call them
   bool has(const std::string& file) const;
+  bool loud() const { return things.size() == 1 && (things[0].kind == 'M' || things[0].kind == 'N'); }
 };
 /** An asset to put in: its .ipk, and what is known about it. */
 struct PackSource { std::wstring from; Pack info; };
@@ -24,6 +25,10 @@ constexpr const wchar_t* FILE_NAME = L"RL_Maker.ipk";
 constexpr size_t MOST_FILES = 4000, MOST_BYTES = 512u << 20, MOST_THINGS = 500; // of one pack
 /** Whether a pack may be called this. */
 bool goodId(const std::string& id);
+/** Levels name a sound of an asset by "@" and the asset's id. This is its file, or nothing if it is no such name. */
+inline std::string soundFile(const std::string& name) { return name.size() > 1 && name[0] == '@' ? "world/sounds/" + name.substr(1) + ".wav" : ""; }
+/** Whether this is a sound of the game's kind as tune.cpp and sounds.mjs make them, and how many channels it has. 0 if not. */
+int channels(const Bytes& b);
 /** Whether a pack may bring a file of this name, as scenes call it. */
 bool goodFile(const std::string& name);
 /** The packs that are in the archive. */

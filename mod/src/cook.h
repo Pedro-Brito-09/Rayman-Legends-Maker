@@ -19,7 +19,11 @@ public:
   static constexpr const char *PAINTING = "world/home/paintings_and_notifications/painting_levels/painting_deadland.isc#7", *LEADS = "painting/level", *COMPLETES = "painting/completes"; static constexpr float WIDE = 6.2f, TALL = 4.9f, ABOVE = 3.87f; // its frame, and how high its middle hangs over the ground
   static bool painting(const Item& i) { return !i.ground && i.ref == PAINTING; }
   struct Portrait { std::string key; int hard = 0; }; std::map<std::string, Portrait> portraits; std::string blank; // by level: the picture (a texture in the mod's folder) and the skulls; blank: the picture until those are known
-  static constexpr const char* SONG = "music/song"; // of a music trigger, the id of one in songs.h
+  static constexpr const char *SONG = "music/song", *TONE = "sound/own"; // SONG: of a music trigger, the id of one in songs.h. Both can be the sound of an asset, "@..." (pack.h). TONE: of a sound zone what it plays, of a trigger or relay what is heard when it goes off, of a mover its effect OWN
+  /** Every sound of an asset that a level uses. */
+  static std::vector<std::string> tones(const Level& l);
+  /** The music set of one song, as a file of the game: it plays over and over. `tune` is the name it is asked for by. */
+  static Bytes songSet(const std::string& sound, double seconds, unsigned tune);
   static constexpr int lastPlace(int room) { return room == 3 || room == 10 ? 9 : 998; } // the game's own counter has ten
   /** The places of all Teensies: those chosen, and for the others (-1) the first free ones from left to right. Counters for 3 use the last three places. */
   static std::vector<int> places(int room, const std::vector<std::pair<float, int>>& all);
@@ -75,6 +79,11 @@ public:
   /** Rescue rooms (rescue.cpp): the ritual that brings players back, the doors that lead there, and where one can arrive. */
   struct Way { int entrance = 0, checkpoint = 0, waits = 0; }; struct Rescue { int ritual, teensy, door; };
   static bool ritual(const std::string& file) { return file.ends_with("/palritual.tpl"); }
+  /** The cutscene of the old chest levels, where everybody cheers once the chest is open. It gives lums, and can be followed by the end of the level. */
+  static bool cheer(const std::string& file) { return file == "cinematic_retro/chest/chest_destroyed.tpl"; }
+  static constexpr const char *CHEER_LUMS = "cheer/lums", *CHEER_ENDS = "cheer/ends"; static constexpr int CHEER_STOCK = 25, CHEER_MOST = 200;
+  bool cheers = true; // whether this build of the game can be told another number of lums
+  void celebrate(Value& t, const Item& i, bool ends, bool others);
   /** Whether this ends the level: not the ritual of a rescue room. */
   static bool ending(const std::string& file) { return file.find("exitritual") != std::string::npos && !ritual(file); }
   bool rescueDoor(const Item& i) const, arrival(const Item& i) const, holdsTeensy(const Item& i, const Level& l) const, hasPart(const Item& i, const char* type) const;
@@ -116,13 +125,14 @@ public:
 private:
   Value actor(const char* ref, const std::string& name, Vec2 at, float z = 0);
   Value mover(const Item& i, Vec2 at);
-  void equip(Value& m, const Motion& q); // gives a mover the effects it sets off
+  void equip(Value& m, const Motion& q, const std::string& tone); // gives a mover the effects it sets off
   void retune(Value& t, const Item& i);  // settings of its template: it gets a template of its own
   void delay(const Item& i, float by, std::vector<Value>& actors); // what this trigger or relay sets off waits so many seconds
   bool source(const Value& t, Bytes& b); // the template of `t`, also one of our own
   bool point(Value& t, const Bytes& b);  // makes `t` use this template
   std::map<std::string, Bytes> files_; std::map<std::string, std::string> kits_;
   Value steps(const Item& i, Value m); std::set<int> signalled_; // set off by a step of a movement
+  bool heard_ = false; // the sounds of triggers are in the level as things already
   std::vector<std::pair<Vec2, Value>> portrait(const Item& i, bool play); // what belongs to a painting besides its frame, and where
   Value ropePoint(Value& t, const Item& i, const std::string& name);
   static Value bareScene(); void rescueRooms(const Level& l, std::vector<Value>& actors);

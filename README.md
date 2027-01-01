@@ -10,7 +10,7 @@ Create, upload and play custom levels for Rayman Legends, right inside the game.
 - **Online levels:** share your levels and play, like and comment on everyone else's
 - **Leaderboards:** Fastest, All Teensies and Most lums for every level
 - **Replay ghosts:** race one or several runs at once, yours or other players', or just watch them
-- **Asset marketplace:** use objects and scenery other players made, or [share your own](assets/README.md)
+- **Asset marketplace:** use objects, scenery, music and sounds other players made, or [share your own](assets/README.md)
 - **Import:** open levels made in Ubi-Canvas
 
 ## You need

@@ -51,9 +51,12 @@ bool Pack::has(const std::string& f) const { return std::binary_search(files.beg
 bool pack::goodId(const std::string& id) { return id.size() >= 3 && id.size() <= 32 && id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos && id[0] != '-'; }
 bool pack::goodFile(const std::string& n) {
   if (n.size() < 8 || n.size() > 200 || n.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-./ ") != std::string::npos || n.find("..") != std::string::npos || n.find("//") != std::string::npos) return false;
-  if (!(n.starts_with("world/") || n.starts_with("sound/")) || n.starts_with("world/leveleditor/") || n.ends_with("/painting_deadland.isc") || n.ends_with("/dlcadventure.isc") || ((n.ends_with(".isc") || n.ends_with(".tsc")) && n.find(' ') != std::string::npos)) return false; // the server knows no scenes with a space, and two scenes are made up by Catalog::standIn
+  if (!(n.starts_with("world/") || n.starts_with("sound/")) || n.starts_with("world/leveleditor/") || n.starts_with("world/sounds/") || n.ends_with("/painting_deadland.isc") || n.ends_with("/dlcadventure.isc") || ((n.ends_with(".isc") || n.ends_with(".tsc")) && n.find(' ') != std::string::npos)) return false; // the server knows no scenes with a space, and two scenes are made up by Catalog::standIn
   static const char* const KINDS[] = {"tga", "png", "tpl", "wav", "isc", "tsc", "act", "anm", "skl", "pbk", "fcg", "a3d", "gmt", "msh", "m3d", "s3d", "asc", "isg", "sgs", "tfn"}; const size_t dot = n.rfind('.'); if (dot == std::string::npos) return false;
   return std::any_of(std::begin(KINDS), std::end(KINDS), [&](const char* k) { return n.compare(dot + 1, std::string::npos, k) == 0; });
+}
+int pack::channels(const Bytes& b) {
+  auto u = [&](size_t o) { return uint32_t(b[o] | b[o + 1] << 8 | b[o + 2] << 16) | uint32_t(b[o + 3]) << 24; }; if (b.size() <= 0x4c || memcmp(&b[4], "RAKI", 4) || memcmp(&b[12], "Win pcm ", 8) || u(0x1c) != 2 || u(0x28) != 0x3c || u(0x34) != 0x4c || u(0x38) != b.size() - 0x4c || u(0x40) != 48000) return 0; const uint32_t f = u(0x3c), ch = f >> 16; return (f & 0xffff) == 1 && (ch == 1 || ch == 2) && u(0x48) == (16u << 16 | 2 * ch) && u(0x38) % (2 * ch) == 0 ? int(ch) : 0;
 }
 std::vector<Pack> pack::read(const std::wstring& game) { Archive a; if (!a.open(beside(game, L""))) return {}; return listOf(a); }
 
@@ -82,18 +85,18 @@ std::string pack::make(const std::wstring& game, std::vector<PackSource> add, co
   if (old.open(beside(game, L""))) for (auto& p : listOf(old)) {
     if (p.id == drop) continue; bool replaced = false; for (size_t k = 0; k < add.size(); k++) replaced |= p.id == add[k].info.id || (p.own && !add[k].info.own && std::any_of(p.files.begin(), p.files.end(), [&](auto& f) { return in[k].entries().count(COOKED + f + ".ckd"); })); if (replaced) continue;
     bool whole = true; auto keep = [&](const std::string& path) { auto e = old.entries().find(path); if (e == old.entries().end()) return false; all.push_back({path, e->second.size, e->second.packed, &old, e->second, {}}); return true; };
-    for (auto& f : p.files) { if (!goodFile(f) || taken.count(f)) continue; taken[f] = {p.name, all.size()}; if (!keep(COOKED + f + ".ckd")) whole = false; } keep(COOKED + outlines(p.id) + ".ckd"); if (!whole) return "RL_Maker.ipk is damaged. Delete it from the game's folder and add your assets again"; packs.push_back(p);
+    for (auto& f : p.files) { if ((!goodFile(f) && f != soundFile("@" + p.id)) || taken.count(f)) continue; taken[f] = {p.name, all.size()}; if (!keep(COOKED + f + ".ckd")) whole = false; } keep(COOKED + outlines(p.id) + ".ckd"); if (!whole) return "RL_Maker.ipk is damaged. Delete it from the game's folder and add your assets again"; packs.push_back(p);
   }
   for (size_t k = 0; k < add.size(); k++) {
     Archive& from = in[k]; Pack& info = add[k].info; if (!goodId(info.id)) return "The asset has no proper name"; if (from.entries().size() > MOST_FILES) return "It holds more than " + std::to_string(MOST_FILES) + " files";
     std::set<std::string> mine; uint64_t size = 0; Bytes outline, b, other; info.files.clear(); info.things.clear();
     for (auto& [path, e] : from.entries()) {
       if (path == "pack.json") continue; if (path == COOKED + "atlascontainer.ckd") { if (!from.read(path, outline)) return "A file in it is damaged: atlascontainer"; continue; }
-      const std::string name = path.starts_with(COOKED) && path.ends_with(".ckd") ? path.substr(COOKED.size(), path.size() - COOKED.size() - 4) : ""; if (!goodFile(name)) { report.left++; continue; } if (stock.has(name)) { report.replaced++; continue; }
+      const std::string name = path.starts_with(COOKED) && path.ends_with(".ckd") ? path.substr(COOKED.size(), path.size() - COOKED.size() - 4) : ""; const bool tone = name == soundFile("@" + info.id); if (!tone && !goodFile(name)) { report.left++; continue; } if (stock.has(name)) { report.replaced++; continue; }
       if ((size += e.size) > MOST_BYTES) return "It holds more than " + std::to_string(MOST_BYTES >> 20) + " MB"; if (!from.read(path, b) || b.size() != e.size || b.empty()) return "A file in it is damaged: " + name; // the game would trust the sizes
       if (auto t = taken.find(name); t != taken.end()) { Blob& was = all[t->second.second]; if (name.ends_with(".isc") || name.ends_with(".tsc") || was.size != e.size || !was.from || !was.from->read(path, other) || other != b) return "\"" + t->second.first + "\" already has a file by the same name: " + name; } // assets of one maker may share a picture
       else { taken[name] = {info.name, all.size()}; all.push_back({path, e.size, e.packed, &from, e, {}}); }
-      mine.insert(name);
+      mine.insert(name); if (tone) { const int ch = channels(b); if (!ch) return "The sound in it is damaged"; info.things.push_back({name, info.name, name, ch == 2 ? 'M' : 'N'}); }
     }
     if (mine.empty()) return report.replaced ? "Everything in it replaces files of the game. An asset can only add new ones" : "There is nothing in it that an asset can bring"; report.files += int(mine.size()); info.files.assign(mine.begin(), mine.end()); info.bytes = double(size);
     if (Bytes o = someOutlines(outline, info.files); !o.empty()) all.push_back({COOKED + outlines(info.id) + ".ckd", uint32_t(o.size()), 0, nullptr, {}, o}); std::set<std::string> seen;

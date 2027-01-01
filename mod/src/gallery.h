@@ -26,6 +26,8 @@ public:
   void sweep() const;
   /** Once per frame while the player is in the game itself. */
   void frame(float dt);
+  /** Once per frame while something else than the gallery may be shown. The game keeps the gallery behind a level, and would show in there what we hung up: it is put out of sight when the level begins to load, and taken out once it is there. */
+  void away(bool loading);
   /** The level whose painting somebody jumped into, once. */
   std::string entered();
   /** Puts the players in front of the painting of this level when the gallery shows again. */
@@ -48,5 +50,5 @@ private:
   bool arrange(); // true if nothing was left to do
   std::wstring game_; std::vector<Work> works_; std::vector<Hung> hung_; std::vector<Tag> tags_; std::map<std::string, float> glow_;
   std::string back_, under_, last_; float eyeY_ = 0, eyeZ_ = 0; // last_: the painting somebody jumped into; the height and distance the camera has in the gallery
-  unsigned seen_ = 0; int wait_ = 0, due_ = 0, hold_ = 0, still_ = 0, inside_ = 0; bool view_ = false; float camera_ = 0, base_ = 0, end_ = 0, height_ = 0, left_ = 0, perLength_ = 0; bool found_ = false; // left_: where the zone of the camera starts, perLength_: its scale for each metre
+  unsigned seen_ = 0; int wait_ = 0, due_ = 0, hold_ = 0, still_ = 0, inside_ = 0; bool view_ = false; float camera_ = 0, base_ = 0, end_ = 0, height_ = 0, left_ = 0, perLength_ = 0; bool found_ = false; unsigned cleared_ = 0, tidied_ = 0; bool hidden_ = false; // left_: where the zone of the camera starts, perLength_: its scale for each metre
 };

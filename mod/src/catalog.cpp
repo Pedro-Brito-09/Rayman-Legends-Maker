@@ -1,6 +1,7 @@
 #include "catalog.h"
 #include "kinds.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -49,7 +50,7 @@ void Catalog::openPacks(const std::wstring& folder) {
   auto ours = [&](const std::string& ref) { return !has(ref.substr(0, ref.find('#'))); }; std::erase_if(examples_, [&](auto& x) { return x.second.isNull() || ours(x.first); }); std::erase_if(recipes_, [&](auto& x) { return ours(x.first); }); std::erase_if(unseen_, [&](auto& x) { return ours(x.first); }); std::erase_if(marks_, [](auto& x) { return !x.first->pack.empty(); });
   std::erase_if(scenes_, [&](auto& x) { return ours(x.first); }); std::erase_if(recent_, [&](auto& x) { return !scenes_.count(x); });
   for (auto& p : packs_) for (auto& t : p.things) {
-    if (byRef_.count(t.ref)) continue; Entry n{t.kind == 'G' ? Entry::Ground : t.kind == 'L' ? Entry::Line : t.kind == 'S' ? Entry::Scenery : Entry::Object, "", t.name, t.ref, t.file, 0, t.pictures, t.size, -1, 1, false, {}}; n.pack = p.id;
+    if (byRef_.count(t.ref) || t.kind == 'M' || t.kind == 'N') continue; Entry n{t.kind == 'G' ? Entry::Ground : t.kind == 'L' ? Entry::Line : t.kind == 'S' ? Entry::Scenery : Entry::Object, "", t.name, t.ref, t.file, 0, t.pictures, t.size, -1, 1, false, {}}; n.pack = p.id;
     size_t k = 0; while (k < entries_.size() && !(entries_[k].gone && entries_[k].ref == t.ref)) k++; byRef_[t.ref] = k; if (k < entries_.size()) entries_[k] = n; else entries_.push_back(n);
   }
 }
@@ -70,8 +71,12 @@ bool Catalog::standIn(const std::string& path, Value& out) {
 }
 const Value* Catalog::scene(const std::string& path) {
   if (auto s = scenes_.find(path); s != scenes_.end()) return &s->second;
-  Bytes b; Value v;
-  const std::string file = "cache/itf_cooked/pc/" + path + ".ckd"; if (!standIn(path, v) && (!(archive_.read(file, b) || always_.read(file, b) || mods_.read(file, b)) || !codec_->read(b, "scene", v))) return nullptr;
+  Bytes b; Value v; const unsigned long long now = (unsigned long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); if (auto m = missed_.find(path); m != missed_.end() && now < m->second) return nullptr;
+  const std::string file = "cache/itf_cooked/pc/" + path + ".ckd"; if (!standIn(path, v)) {
+    const bool got = archive_.read(file, b) || always_.read(file, b) || mods_.read(file, b); if (!got && !has(path) && !mods_.entries().count(file)) return nullptr;
+    if (!got || !codec_->read(b, "scene", v)) { trouble_ = path + (got ? " cannot be understood: " + codec_->error() : " cannot be read"); missed_[path] = now + 2000; return nullptr; }
+  }
+  missed_.erase(path);
   if (recent_.size() >= 6) { scenes_.erase(recent_[0]); recent_.erase(recent_.begin()); }
   recent_.push_back(path);
   return &scenes_.emplace(path, std::move(v)).first->second;
@@ -88,7 +93,7 @@ bool Catalog::unseen(const Entry& e) {
 const Catalog::Recipe* Catalog::recipe(const std::string& ref) {
   const Entry* e = find(ref); std::string file = e ? e->file : std::string(); if (file.empty()) if (const Value* v = example(ref)) file = (*v)["LUA"]["dir"].str() + (*v)["LUA"]["file"].str();
   if (!file.ends_with(".tpl")) return nullptr; auto i = recipes_.find(file);
-  if (i == recipes_.end()) { auto r = std::make_unique<Recipe>(); if (read(file, r->file)) r->parts = codec_->parts(r->file); if (r->parts.of.empty()) r.reset(); i = recipes_.emplace(file, std::move(r)).first; }
+  if (i == recipes_.end()) { auto r = std::make_unique<Recipe>(); if (!read(file, r->file)) return nullptr; r->parts = codec_->parts(r->file); if (r->parts.of.empty()) r.reset(); i = recipes_.emplace(file, std::move(r)).first; }
   return i->second.get();
 }
 const Value* Catalog::stock(const std::string& ref, const std::string& where) {
@@ -104,7 +109,7 @@ const Value* Catalog::example(const std::string& ref) {
   size_t hash = ref.find('#'); if (hash == std::string::npos) return nullptr;
   const Value *scene = this->scene(ref.substr(0, hash)), *found = nullptr;
   for (const char* p = ref.c_str() + hash + 1; *p;) {
-    if (!scene) return nullptr;
+    if (!scene) { if (missed_.count(ref.substr(0, hash))) examples_.erase(ref); return nullptr; }
     bool ground = *p == 'f'; if (ground) p++;
     char* e; unsigned long n = strtoul(p, &e, 10); if (e == p) return nullptr;
     found = &(*scene)[ground ? "FRISE" : "ACTORS"][size_t(n)]; if (found->isNull()) return nullptr;
@@ -112,5 +117,5 @@ const Value* Catalog::example(const std::string& ref) {
     if (*e && *e != '/') return nullptr;
   }
   if (!found) return nullptr;
-  out = *found; return &out;
+  out = *found; return &out; // what is not there stays remembered as that, but not what only could not be read just now
 }

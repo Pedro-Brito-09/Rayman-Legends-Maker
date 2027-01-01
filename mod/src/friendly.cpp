@@ -72,6 +72,13 @@ void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
     if (bool tied = !i.setting(Cook::FREE); ui_.checkbox("tied", {x, y, w, 24}, "A Teensy is tied to it", tied)) { if (tied) { unset(i, Cook::FREE); numberTeensies({i.id}); } else i.set(Cook::FREE, 1); }
     if (ui_.hover({x, y, w, 24})) ui_.tip("Breaking the post frees the Teensy, which counts like any other. Off: it is only a post"); y += 32; any = true;
   }
+  if (e && !i.ground && Cook::cheer(e->file)) {
+    ui_.label("What it does", x, y + 10, 15); y += 24; any = true; const Value* s = i.setting(Cook::CHEER_LUMS); const int n = s ? s->i() : Cook::CHEER_STOCK; static int before = Cook::CHEER_STOCK; if (n > 0) before = n;
+    if (bool on = n > 0; ui_.checkbox("cheerlums", {x, y, w, 24}, "Gives lums", on)) { if (!on) i.set(Cook::CHEER_LUMS, 0); else if (before == Cook::CHEER_STOCK) unset(i, Cook::CHEER_LUMS); else i.set(Cook::CHEER_LUMS, before); } if (ui_.hover({x, y, w, 24})) ui_.tip("The players get lums while they cheer. They count for the cups"); y += 28;
+    if (n > 0) { float v = float(n); const int c = amount("cheern", "How many", "Normally 25", x, y, w, v, .05f, 1, float(Cook::CHEER_MOST), "%.0f", s); if (c == 1) { const int to = std::clamp(int(std::lround(v)), 1, Cook::CHEER_MOST); if (to != n) i.set(Cook::CHEER_LUMS, to); } if (c == 2) unset(i, Cook::CHEER_LUMS); }
+    if (bool on = i.setting(Cook::CHEER_ENDS) != nullptr; ui_.checkbox("cheerends", {x, y, w, 24}, "Ends the level", on)) { if (on) i.set(Cook::CHEER_ENDS, 1); else unset(i, Cook::CHEER_ENDS); } if (ui_.hover({x, y, w, 24})) ui_.tip("On: the level is finished after they cheered. Off: they go on playing"); y += 28;
+    if (!triggered(i.id)) { ui_.label("Link a chest or a trigger to it (L)", x, y + 4, 12, WARN); y += 20; }
+  }
   if (level_.goals.framed() && holdsTeensy(i)) { ui_.label("Teensy", x, y + 10, 15); y += 24; teensyRow(i, x, y, w); y += 4; }
   if (holdsTeensy(i)) {
     static const std::vector<std::pair<int, const char*>> WHO{{0, "Teensy"}, {1, "Baby"}, {2, "Jester"}, {3, "Princess"}, {4, "Prince"}, {5, "Queen"}, {6, "King"}};
@@ -89,18 +96,20 @@ void Editor::inspectBehaviour(Item& i, float x, float& y, float w) {
   }
   for (auto& f : FRIENDLY) {
     std::string p = placeOf(i, f.path); if (p.empty()) continue; const Value* s = i.setting(p);
-    if (f.only && !s && !(e && listed(f.only, e->name))) continue;
+    const bool growth = !strncmp(f.path, GROW, strlen(GROW)); // every kind of root has these, also those of the long list
+    if (f.only && !s && !(e && (listed(f.only, e->name) || (growth && !e->tested() && e->file.find("root", e->file.rfind('/') + 1) != std::string::npos)))) continue;
     if (f.needs && (f.is ? int(valueOf(i, f.needs)) != f.is : valueOf(i, f.needs) <= 0)) continue;
     if (!any) { any = true; ui_.label(e && e->family ? "How often" : "What it does", x, y + 10, 15); y += 24; }
-    float was = valueOf(i, p), v = shown(f, was);
+    const std::string same = !strcmp(f.path, GROW "retractSpeed") ? placeOf(i, GROW "useSameSpeed") : std::string(); const bool shared = !same.empty() && valueOf(i, same) != 0; // the game then only looks at how fast it grows
+    float was = valueOf(i, shared ? placeOf(i, GROW "growSpeed") : p), v = shown(f, was);
     Chain c; bool grows = (!strcmp(f.path, "7a3f8663/nbLumsInPattern") || !strcmp(f.path, "7a3f8663/distanceBetweenFinalPositions")) && chain(i, c); float spare = std::max(0.f, c.length - c.need);
     auto fit = [&] { if (grows) if (Chain n; chain(i, n)) lengthen(i, n.need + spare); }; // the way they fly stays as long as it was
     auto put = [&](float n) {
       i.set(p, catalog_.stock(i.ref, p)->type() == Value::Bool ? Value(n != 0) : Value(n));
       for (std::string q : f.with) { bool over = q.rfind("1:", 0) == 0; if (over) q = q.substr(2); if (!placeOf(i, q).empty()) i.set(q, over ? 1 / n : n); }
-      fit();
+      if (shared) i.set(same, catalog_.stock(i.ref, same)->type() == Value::Bool ? Value(false) : Value(0)); fit();
     };
-    auto drop = [&] { unset(i, p); for (std::string q : f.with) unset(i, q.rfind("1:", 0) == 0 ? q.substr(2) : q); fit(); };
+    auto drop = [&] { unset(i, p); for (std::string q : f.with) unset(i, q.rfind("1:", 0) == 0 ? q.substr(2) : q); if (!same.empty()) unset(i, same); fit(); };
     if (f.kind == Friendly::Switch) { bool on = was != 0; if (ui_.checkbox("s/" + p, {x, y, w, 24}, f.name, on)) put(on); if (ui_.hover({x, y, w, 24})) ui_.tip(f.tip); y += 26; }
     else if (f.kind == Friendly::Amount) {
       bool none = f.none && (std::fabs(v - f.off) < .005f || (f.off < 0 && v < 1));

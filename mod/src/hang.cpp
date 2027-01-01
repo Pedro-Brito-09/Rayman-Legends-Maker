@@ -7,6 +7,8 @@ std::wstring Editor::wallFile(const std::string& key) const { if (gallery_.game(
 void Editor::readWall() {
   gallery_.install(folder_); std::vector<Gallery::Work> all;
   for (auto& w : settings_["gallery"].items()) if (all.size() < Gallery::MOST && !w["id"].str().empty() && w["key"].str().rfind("wall", 0) == 0) all.push_back({w["id"].str(), w["name"].str(), w["by"].str(), w["key"].str(), std::clamp(w["hard"].i(), 0, 5)});
+  // Painted in another way since version 2.1.0: another name, so that they are made anew from the pictures that were kept.
+  for (auto& w : all) if (w.key.rfind("wall1_", 0) == 0) { const std::wstring from = wallFile(w.key); w.key[4] = '2'; MoveFileExW(from.c_str(), wallFile(w.key).c_str(), MOVEFILE_REPLACE_EXISTING); }
   gallery_.want(std::move(all)); gallery_.sweep(); wallCheck_ = true;
 }
 /** Paintings whose files are not there: the game was installed anew, or they were made by an older version. The pictures are kept. */

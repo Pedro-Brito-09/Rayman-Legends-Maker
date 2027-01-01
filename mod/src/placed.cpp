@@ -11,7 +11,7 @@ int groupAt(const std::string& name); // panels.cpp
 /** Whether the level shows little or nothing of it before it is played, so that it gets an icon and its name. */
 bool Editor::faint(const Entry& e) const {
   if (auto k = faint_.find(&e); k != faint_.end()) return k->second;
-  static const std::set<std::string> FAINT{"Lum bubble", "Big lum bubble", "Heart bubble", "Treasure chest", "Phial", "Fire patch", "Flame thrower", "Lava root", "Dark creature", "Baby piranha", "One-way portal", "Start", "Checkpoint", "Portal", "Wind up", "Wind zone", "Sideways wind", "Water current", "Root on a trigger", "Lightning strike", "Dark blocker", "Bone stack", "Ice block", "Bone block, wide", "Metal block, tall", "Force field"};
+  static const std::set<std::string> FAINT{"Lum bubble", "Big lum bubble", "King Lum", "Heart bubble", "Treasure chest", "Phial", "Fire patch", "Flame thrower", "Lava root", "Dark creature", "Baby piranha", "One-way portal", "Start", "Checkpoint", "Portal", "Wind up", "Wind zone", "Sideways wind", "Water current", "Root on a trigger", "Lightning strike", "Dark blocker", "Bone stack", "Ice block", "Bone block, wide", "Metal block, tall", "Force field"};
   auto has = [&](const char* s) { return e.file.find(s) != std::string::npos; };
   const bool is = (has("logicactor") && !Cook::ending(e.file)) || has("cameramodifier") || has("force/") || has("schematic_ground") || has("invisibleground") || has("shadowcastfrieze") || has("lightfrieze") || has("simplefog") || FAINT.count(e.name) || e.group == "Effects" || const_cast<Catalog&>(catalog_).unseen(e);
   return faint_[&e] = is;

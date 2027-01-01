@@ -1,0 +1,24 @@
+// Music and sounds of players: made from a .wav, put into the archive, and used by a level. Run by tunes.mjs in a folder that borrows the game's archives.
+#include <windows.h>
+#include <cstdio>
+#include "../src/cook.h"
+#include "../src/effects.h"
+#include "../src/tune.h"
+void logf(const char*, ...) {}
+static int bad; static void ok(bool b, const char* what) { printf("%s  %s\n", b ? "ok " : "BAD", what); bad += !b; }
+int wmain(int n, wchar_t** a) {
+  if (n < 2) return 2; const std::wstring dir = a[1]; if (n > 3) { Bytes b; const std::string why = tune::convert(a[2], b); printf("%s %zu channels %d\n", why.c_str(), b.size(), why.empty() ? pack::channels(b) : 0); FILE* f = _wfopen(a[3], L"wb"); if (f) fwrite(b.data(), 1, b.size(), f), fclose(f); return !why.empty(); }
+  auto make = [&](const wchar_t* file, const char* id) { Bytes b; std::string why = tune::convert(dir + L"\\" + file, b); if (!why.empty()) return why; std::vector<pack::Blob> all; all.push_back({"cache/itf_cooked/pc/" + pack::soundFile(std::string("@") + id) + ".ckd", uint32_t(b.size()), 0, nullptr, {}, b}); if (!pack::write(dir + L"\\t.ipk", all)) return std::string("cannot write"); PackReport r; Pack p; p.id = id; p.name = id; p.own = true; why = pack::make(dir, {{dir + L"\\t.ipk", p}}, "", r); return why.empty() ? pack::swap(dir) : why; };
+  ok(make(L"song.wav", "my-song").empty(), "a song is put in"); ok(make(L"beep.wav", "my-beep").empty(), "a sound is put in next to it"); ok(!make(L"silent.wav", "my-silence").empty(), "a silent file is not"); ok(!make(L"text.wav", "my-text").empty(), "a file that is no sound is not");
+  Catalog c; ok(c.open(dir), "the game opens"); c.openPacks(dir); ok(c.packs().size() == 2, "both are there"); const Pack *s = c.tone("@my-song"), *t = c.tone("@my-beep"); ok(s && t && s->things[0].kind == 'M' && t->things[0].kind == 'N', "one is music, one a sound"); ok(!c.tone("@my-silence") && !c.tone("my-song"), "others are not known"); if (!s || !t) return 1;
+  for (auto& e : c.entries()) if (e.pack == "my-song" || e.pack == "my-beep") ok(false, "the palette has no sounds"); ok(!pack::goodFile("world/sounds/my-song.wav"), "other assets cannot bring them");
+  Level l; l.music = "@my-song"; auto add = [&](const Entry* e, Vec2 at) -> Item& { Item i; i.id = int(l.items.size()) + 1; i.ref = e->ref; i.pos = at; l.items.push_back(i); return l.items.back(); };
+  add(c.named("Start"), {0, 1}); add(c.kind("/music_trees/common/music_stop.tpl"), {5, 1}).set(Cook::SONG, Value("@my-song")); add(c.kind("triggerinterpolator_jun_forest.tpl"), {10, 1}).set(Cook::TONE, Value("@my-beep")); add(c.kind("/trigger_box_once.tpl"), {15, 1}).set(Cook::TONE, Value("@my-beep")); add(c.kind("/trigger_relay.tpl"), {20, 1}).set(Cook::TONE, Value("@my-song"));
+  Level round; std::string why; const bool back = round.load(l.save(), why); ok(back && round.music == "@my-song" && round.items.size() == 5 && round.items[3].setting(Cook::TONE), "a level keeps them when it is saved"); const auto tones = Cook::tones(l); ok(tones.size() == 2, "the level knows which it needs");
+  Cook k(c); Bytes out; ok(k.level(l, true, nullptr, out), "the level is made"); Value v; ok(c.codec().read(out, "scene", v), "and can be read"); int sets = 0, zones = 0, hears = 0, links = 0; std::string names;
+  for (auto& [name, b] : k.files()) { const std::string text(b.begin(), b.end()); const bool song = text.find("my-song.wav") != std::string::npos, beep = text.find("my-beep.wav") != std::string::npos; Value q; const bool read = c.codec().readTemplate(b, q); if (song && !read && b.size() == Cook::songSet(s->things[0].file, 12, 1).size()) sets++; if (!read) continue; for (auto& x : q["actor"]["COMPONENTS"].items()) { if (x["$class"].str() == "f716679c" && beep) zones++; if (x["$class"].str() == "e355c68" && (song || beep)) hears++; } }
+  for (auto& x : v["ACTORS"].items()) { names += " " + x["USERFRIENDLY"].str(); for (auto& q : x["COMPONENTS"].items()) if (q["$class"].str() == "44376f1b") for (auto& w : q["Children"].items()) if (w["Path"]["id"].str() == "le_6m" || w["Path"]["id"].str() == "le_7m") links++; }
+  printf("sets %d zones %d hears %d links %d songs %zu |%s\n", sets, zones, hears, links, k.songs().size(), names.c_str()); ok(sets == 1, "one music set for both uses"); ok(zones == 1, "the zone plays the sound"); ok(hears == 2, "both sounds of triggers have a mover that makes them"); ok(links == 2, "which the trigger and the relay set off"); ok(k.songs().size() == 2 && k.songs()[0].tune == k.songs()[1].tune && k.songs()[0].tune, "both places ask for the song");
+  l.music = "@gone"; l.items[1].set(Cook::SONG, Value("@gone")); l.items[3].set(Cook::TONE, Value("@gone")); ok(k.level(l, true, nullptr, out), "a level with sounds that are not here is made without them"); ok(k.level(l, false, nullptr, out), "and can be edited");
+  printf("%d bad\n", bad); return bad;
+}

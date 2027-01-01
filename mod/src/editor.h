@@ -211,7 +211,7 @@ private:
   static int wayOf(const Item& i); bool isStop(const Item& i) const, isChest(const Item& i) const, inspectRoute(Item& i, float x, float& y, float w); std::vector<int> stopsFrom(const Item& i) const; const Item* chestOf(int stop) const; void addStop(int after), mendRoutes(const std::vector<int>& gone);
   bool inspectRescue(Item& i, float x, float& y, float w); void addEntrance(int door), rescueDoubts(std::vector<Doubt>& out) const; // rescue.cpp
   void inspectKind(Item& i, float x, float& y, float w), turnInto(Item& i, const char* file), settleTrigger(Item& i); // kinds.cpp
-  int pickRow(const char* id, float x, float& y, float w, const std::vector<std::pair<int, const char*>>& rows, int now, const char* tip); std::string opened_, songGroup_; int pickSong(const char* id, float x, float& y, float w, int now, const char* none, const char* tip);
+  int pickRow(const char* id, float x, float& y, float w, const std::vector<std::pair<int, const char*>>& rows, int now, const char* tip); std::string opened_, songGroup_; std::vector<const Pack*> tones(bool songs) const; bool pickTone(const char* id, float x, float& y, float w, std::string& now, const char* none, const char* tip), pickSong(const char* id, float x, float& y, float w, std::string& song, const char* none, const char* tip);
   void allSettings(Item& i, float x, float& y, float w);
   void effects(const Item& i);
 
@@ -251,7 +251,7 @@ private:
   bool importReport(Rect r);
   void importPage(Rect r), openImport(), levelsPage(Rect r);
   // assets.cpp
-  std::vector<std::string> missing(const Level& l); void askPacks(const std::vector<std::string>& scenes, std::function<void()> go, bool optional), mindPacks(), openAssets(), assetsPage(Rect r), needsPage(Rect r), packPicture(const std::string& url, Rect r, Rect inside); std::string ownAssets(); bool hasOffer(const Offer& o) const, packProgress(float x, float y, float w);
+  std::vector<std::string> missing(const Level& l); void askPacks(const std::vector<std::string>& scenes, std::function<void()> go, bool optional), mindPacks(), openAssets(), assetsPage(Rect r), needsPage(Rect r), packPicture(const std::string& url, Rect r, Rect inside, char kind); std::string ownAssets(); bool hasOffer(const Offer& o) const, packProgress(float x, float y, float w);
   // pause.cpp
   void pauseMenu(), leaveEditor(), pausePage(Rect r), settingsPage(Rect r), changesPage(Rect r);
   int pauseAt_ = 0; float pauseX_ = 0, pauseY_ = 0;
@@ -337,7 +337,7 @@ private:
   // retake.cpp
   void readyPortraits(), fetchPortraits(const Level& l), showPortrait(const std::string& id, const std::string& key), portraitFrame(float dt), portraitRow(Item& i, float x, float& y, float w), notThrough(const std::string& why), goThrough(std::function<void()> go); bool restoreTrip(), endTrip(), portraitsReady(const Level& l) const, copyText(const std::string& t); static std::string portraitOf(const Item& i); // (portrait.cpp)
   struct Placed { size_t at; bool sub; }; std::vector<Placed> nested() const; static std::string newHubKey(); static void ownHub(Level& l); bool noTeensies(std::vector<int>& made); // (hub.cpp)
-  void hubRow(float x, float& y, float w), sublevelRows(Item& i, float x, float& y, float w), fetchSubs(const std::string& id), subList(const Value& hub, Rect r), leaveHub(bool own); bool backToHub();
+  void hubRow(float x, float& y, float w), sublevelRows(Item& i, float x, float& y, float w), fetchSubs(const std::string& id), subList(const Value& hub, Rect r), leaveHub(bool own); bool backToHub(); void mindReturn(); void nowhere(const std::string& why);
   std::wstring wallFile(const std::string& key) const; void readWall(), remakeWall(), keepWall(std::vector<Gallery::Work> all), takeDown(const std::string& id), hangUp(const Value& l, const std::string& file), fetchWall(const Value& l), wallButton(const Value& l, Rect r), wallFrame(float dt), backToWall(), drawWallTags(); bool onWall(const std::string& id) const, wallPage(), wallTags() const;
   void retake(const std::string& id), retakeHere(), endFraming(), framePicture(), sendPicture(const std::string& photo);
   Page framing_ = Page::None; bool frameShot_ = false, framePan_ = false; Vec2 frameAt_; float flash_ = 0; // framing_: the page to go back to while a view is chosen
@@ -409,7 +409,7 @@ private:
   std::function<void()> later_, onward_; Level laterLevel_; float laterWait_ = 0; // later_: starts a level once its paintings are ready. onward_: goes to the level behind a painting once this one is finished
   double throughAt_ = 0; bool throughCounts_ = false; unsigned through_ = 0; // when somebody jumped into a painting whose level is on its way, and in which run
   struct Trip { Level level, kept; std::vector<Level> undo, redo; std::wstring file; bool dirty; }; std::unique_ptr<Trip> trip_; // the level being made, while one behind its paintings is played
-  struct HubStop { Level level; int rev; bool own, guest; Vec2 at; }; std::vector<HubStop> hubs_; Vec2 throughSpot_; std::optional<Vec2> startAt_; // the hubs whose paintings led here, the last one last. throughSpot_: in front of that painting. startAt_: where the next play() begins
+  struct HubStop { Level level; int rev; bool own, guest; Vec2 at; }; std::vector<HubStop> hubs_; Vec2 throughSpot_; std::optional<Vec2> startAt_; bool cameBack_ = false, over_ = false; /* cameBack_: in a hub, begun in front of a painting. over_: a run has just ended, so the level it was in must not stay */ // the hubs whose paintings led here, the last one last. throughSpot_: in front of that painting. startAt_: where the next play() begins
   std::map<std::string, Value> subs_; std::set<std::string> shut_; int subsFor_ = 0; float hubOut_ = 0; bool newHub_ = false; std::string newUnder_, newUnderName_; // subs_: by hub, the shared levels under it; shut_: those on this PC that do not
   Gallery gallery_; Value wallShot_; std::string fromWall_, wallSeen_; bool wallCheck_ = false; // wallShot_: the level whose page is to be photographed; fromWall_: the level that is played out of a painting
   std::atomic<bool> atPainting_{false}; bool byPad_ = false; uint16_t padWas_ = 0;
@@ -452,7 +452,7 @@ private:
   std::string server_, find_, listNote_; Value listed_, detail_, times_; std::string timesOf_, timesNote_; int timesAsk_ = 0; bool tools_ = false, talk_ = false; int visitRev_ = 0; Photos photos_; Dropper dropper_; bool sharing_ = false; bool moderator_ = false; int sort_ = 0, sortWas_ = 0, listPage_ = 0, listAsk_ = 0; float listWait_ = -1;
   std::string who_, accountOf_, maker_; bool accounts_ = false, synced_ = false; // the linked Discord name, for the server in `accountOf_`; whether that server has accounts
   Value profile_; std::string profileNote_, me_; float profileAt_ = -9; int profileAsk_ = 0; bool profiles_ = false, backwards_ = false; std::vector<Step> trail_; // me_: what others know this player by; profiles_: whether the server has them; trail_: pages to go back to
-  Market market_{folder_}; std::vector<Offer> getting_; bool packsOpen_ = false, again_ = false; int assetTab_ = 0; std::string assetFind_, dropAsk_; std::vector<std::wstring> mine_;
+  Market market_{folder_}; std::vector<Offer> getting_; bool packsOpen_ = false, again_ = false; int assetTab_ = 0, assetKind_ = 0; std::string assetFind_, dropAsk_; std::vector<std::wstring> mine_;
   std::vector<std::string> needs_; std::function<void()> needGo_; bool needOptional_ = false, needShut_ = false, needBusy_ = false; Page needFrom_ = Page::Browse; // what a level needs, and what goes on once it is there
   ImportJob import_; std::string importFind_; bool importing_ = false; // importing_: one scene was chosen, and its report is shown
   std::string link_, linkCode_; DWORD linkNext_ = 0; int linkAsk_ = 0; Page linkFrom_ = Page::Browse;

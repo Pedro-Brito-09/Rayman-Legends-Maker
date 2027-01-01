@@ -60,9 +60,15 @@ void Editor::subList(const Value& hub, Rect r) {
 
 /** When a painting in a hub is entered: where to come back to. */
 void Editor::leaveHub(bool own) { hubs_.push_back({level_, visitRev_, own, guest_, throughSpot_}); }
+/** Once a frame. Whoever comes back to a deadly place would die there again and again, so then the hub begins at its Start. */
+void Editor::mindReturn() {
+  if (!cameBack_) return; const auto s = stage_->state(); if (s != Stage::Playing && s != Stage::Starting) { cameBack_ = false; return; } bridge::mayBeLost(stage_->playTime() < 10); if (s != Stage::Playing) return;
+  bool gone = bridge::lost(); if (!gone && stage_->playTime() < 10) { float low = 1e9f; for (auto& i : level_.items) { if (i.points.empty()) low = std::min(low, i.pos.y); for (auto& p : i.points) low = std::min(low, p.at.y); } const auto all = bridge::joined(); gone = !all.empty() && std::all_of(all.begin(), all.end(), [&](Vec2 p) { return p.y < low - 30; }); }
+  if (gone) { cameBack_ = false; logf("no way to stay in front of the painting: the hub begins at its start"); play(false); }
+}
 /** After a level that was entered from a hub: in front of that painting again. False if there is no hub to go back to. */
 bool Editor::backToHub() {
   if (hubs_.empty()) return false; HubStop h = std::move(hubs_.back()); hubs_.pop_back(); cancel();
   if (h.own) { if (!restoreTrip()) return false; } else { forget(); level_ = kept_ = h.level; guest_ = h.guest; visiting_ = true; visitRev_ = h.rev; file_.clear(); dirty_ = false; }
-  chosen_.clear(); page_ = Page::None; findStart(); raceNobody(); startAt_ = h.at; play(true); return true;
+  chosen_.clear(); page_ = Page::None; findStart(); raceNobody(); startAt_ = h.at; play(true); cameBack_ = stage_->state() == Stage::Starting; return true;
 }

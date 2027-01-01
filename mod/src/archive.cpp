@@ -125,6 +125,9 @@ bool Archive::read(const std::string& path, Bytes& out) {
   return inflate(b.data(), b.size(), e.size, out);
 }
 bool Archive::raw(const Entry& e, Bytes& out) {
+#ifdef READ_TEST
+  if (broken) return false;
+#endif
   const uint32_t n = e.packed ? e.packed : e.size; if (!f_ || e.size > (256u << 20) || n > (256u << 20) || e.offset > (1ull << 40)) return false; // a damaged table must not make us ask for all the memory
   if (n > (1u << 20)) { _fseeki64(f_, 0, SEEK_END); if (base_ + e.offset + n > uint64_t(_ftelli64(f_))) return false; }
   out.resize(n); return !_fseeki64(f_, int64_t(base_ + e.offset), SEEK_SET) && fread(out.data(), 1, n, f_) == n;

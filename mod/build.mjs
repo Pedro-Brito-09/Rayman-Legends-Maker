@@ -18,7 +18,7 @@ const jobs = files.filter((f) => f.endsWith('.cpp')).map((f) => {
 });
 const objects = await Promise.all(jobs).catch((e) => { console.error(e.message); process.exit(1); }), dll = path.join(out, 'dinput8.dll');
 // Without -s the names and folders of this PC would be in the file.
-execFileSync(CXX, ['-shared', '-static', '-o', dll, ...objects, path.join(src, 'dinput8.def'), '-ld3d9', '-lbcrypt', '-lcrypt32', '-lole32', '-lwinhttp', ...(TEST ? [] : ['-s']), '-lgdi32', '-luser32', '-lshell32', '-Wl,--enable-stdcall-fixup'], { stdio: 'inherit' });
+execFileSync(CXX, ['-shared', '-static', '-o', dll, ...objects, path.join(src, 'dinput8.def'), '-ld3d9', '-lbcrypt', '-lcrypt32', '-lole32', '-lwindowscodecs', '-luuid', '-lwinhttp', ...(TEST ? [] : ['-s']), '-lgdi32', '-luser32', '-lshell32', '-Wl,--enable-stdcall-fixup'], { stdio: 'inherit' });
 console.log(`${dll}: ${fs.statSync(dll).size} bytes`);
 if (process.argv.includes('install')) {
   const to = path.join(GAME, 'dinput8.dll');

@@ -17,7 +17,6 @@ constexpr float WALL = 4.9f;                             // how far left of the 
 constexpr float WIDE = 6.2f, TALL = 4.9f;               // the frame, which has air around it in its texture
 constexpr float INNER_W = 4.55f, INNER_H = 2.95f;       // the picture, which goes on a little behind the frame
 constexpr const char* TILES[] = {"home_tile_01", "home_tile_02", "home_tile_03"};
-constexpr int SIDE = 512;
 std::mutex lock; std::string wentInto;
 std::string nodeOf(const std::string& key) { return "le_" + key + "_node"; }
 void went(const char* name, bool inside) {
@@ -27,7 +26,7 @@ void went(const char* name, bool inside) {
 std::wstring wide(const std::string& s) { return {s.begin(), s.end()}; }
 }
 
-std::string Gallery::keyOf(const std::string& id, const std::string& picture, int hard) { char b[40]; snprintf(b, sizeof b, "wall1_%08x%08x", stringId(id), stringId(id + " " + picture + (hard ? " " + std::to_string(hard) : ""))); return b; }
+std::string Gallery::keyOf(const std::string& id, const std::string& picture, int hard) { char b[40]; snprintf(b, sizeof b, "wall2_%08x%08x", stringId(id), stringId(id + " " + picture + (hard ? " " + std::to_string(hard) : ""))); return b; }
 void Gallery::install(const std::wstring& folder) { game_ = folder; bridge::onPainting(went); }
 std::string Gallery::entered() { std::string key; { std::lock_guard<std::mutex> hold(lock); key.swap(wentInto); } for (auto& w : works_) if (w.key == key) { inside_ = 300; last_ = w.id; return w.id; } return {}; }
 bool Gallery::made(const std::string& key) const { return GetFileAttributesW((Shop::folder(game_) + wide(key) + L".isc.ckd").c_str()) != INVALID_FILE_ATTRIBUTES; }
@@ -37,22 +36,11 @@ void Gallery::sweep() const {
   for (auto& n : gone) DeleteFileW((at + n).c_str());
 }
 
-/** A screenshot does not look like it belongs in a frame: each spot takes the calmest of the four patches around it, which leaves strokes and sharp edges as a brush does. */
+/** The picture of the level as it is: as much of it as has the shape of the frame. */
 Canvas Gallery::paint(const Canvas& shot) {
-  Canvas big(SIDE, SIDE); const float w = float(shot.width()), h = float(shot.height()); if (w < 8 || h < 8) return big;
-  const float part = std::min(1.f, INNER_W / INNER_H * h / w), cut = w * part, high = std::min(h, cut * INNER_H / INNER_W); // as much of it as has the shape of the frame
-  big.draw(shot, {(w - cut) / 2, (h - high) / 2}, {(w + cut) / 2, (h + high) / 2}, {{SIDE / 2.f, SIDE / 2.f}, {SIDE / cut, SIDE / high}});
-  Canvas out(SIDE, SIDE); constexpr int R = 4;
-  for (int y = 0; y < SIDE; y++) for (int x = 0; x < SIDE; x++) {
-    Colour best{0, 0, 0}; float least = 1e9f;
-    for (int q = 0; q < 4; q++) {
-      Colour s{0, 0, 0, 0}; float two = 0; int n = 0; const int dx = q & 1 ? 1 : -1, dy = q & 2 ? 1 : -1;
-      for (int j = 0; j <= R; j++) for (int k = 0; k <= R; k++) { const int px = std::clamp(x + dx * k, 0, SIDE - 1), py = std::clamp(y + dy * j, 0, SIDE - 1); const Colour& c = big.at(px, py); const float light = c.r * .3f + c.g * .59f + c.b * .11f; s = {s.r + c.r, s.g + c.g, s.b + c.b}; two += light * light; n++; }
-      const float m = float(n), mean = (s.r * .3f + s.g * .59f + s.b * .11f) / m, spread = two / m - mean * mean; if (spread < least) { least = spread; best = {s.r / m, s.g / m, s.b / m}; }
-    }
-    const float grey = best.r * .3f + best.g * .59f + best.b * .11f; auto lively = [&](float v) { return std::clamp(grey + (v - grey) * 1.12f, 0.f, 1.f); }; out.at(x, y) = {lively(best.r), lively(best.g), lively(best.b), 1};
-  }
-  return out;
+  constexpr int W = 1024, H = 512; Canvas out(W, H); const float w = float(shot.width()), h = float(shot.height()); if (w < 8 || h < 8) return out;
+  const float part = std::min(1.f, INNER_W / INNER_H * h / w), cut = w * part, high = std::min(h, cut * INNER_H / INNER_W);
+  out.draw(shot, {(w - cut) / 2, (h - high) / 2}, {(w + cut) / 2, (h + high) / 2}, {{W / 2.f, H / 2.f}, {W / cut, H / high}}); return out;
 }
 /** Picture, frame and shade of the game's own paintings of levels; the trigger of its "Heroes" painting, and the kind of door that lets players out of such a painting again. */
 bool Gallery::scene(Shop& shop, const std::string& key, int hard) {
@@ -89,13 +77,13 @@ void Gallery::make(const std::string& key, Canvas picture, int hard) const {
 /** Makes what hangs there what should hang there, and the gallery as long as that takes. */
 bool Gallery::arrange() {
   const auto all = bridge::everything(); auto there = [&](void* o) { return std::any_of(all.begin(), all.end(), [&](const bridge::Object& e) { return e.at == o; }); };
+  for (void* p : bridge::spawned("wall2_")) if (std::none_of(hung_.begin(), hung_.end(), [&](const Hung& h) { return h.piece == p; })) bridge::remove(p); tidied_ = bridge::loads(); // the game keeps the gallery while a level is played, with what we hung there the last time
   const bridge::Object* end = nullptr; for (auto& o : all) if (o.name.rfind("home_end_spawned", 0) == 0 && std::fabs(o.pos.x) < 5000) end = &o;
   if (!end) { if (!found_) logf("the gallery has no end here"); found_ = true; return true; } bool still = true;
   if (!found_ || std::fabs(end->pos.x - end_) > .1f) { base_ = end->pos.x; height_ = end->pos.y; found_ = true; perLength_ = 0; logf("the gallery ends at %.2f", base_); } // the game puts it there, again when it hangs a painting of its own
   // The camera, and with it the players, stay in one zone, which the game has made to reach from the left end to the right one.
   const bridge::Object* zone = nullptr; for (auto& o : all) if (o.name.rfind("cameramodifier", 0) == 0 && std::fabs(o.pos.y - height_) < 5 && o.lo.x < base_ - 20 && o.hi.x > base_ - 6 && o.hi.x < base_ + 6 + LENGTH * MOST) zone = &o;
   if (zone && !perLength_) { left_ = zone->lo.x; perLength_ = zone->scale.x / (zone->hi.x - zone->lo.x); logf("the camera goes from %.2f to %.2f", zone->lo.x, zone->hi.x); }
-  if (hung_.empty()) for (auto& o : all) if (!o.piece && o.name.rfind("wall1_", 0) == 0) bridge::remove(o.at);  // the game keeps the gallery while a level is played, with what we hung there the last time
   std::vector<const Work*> show; for (auto& w : works_) if (show.size() < MOST && made(w.key)) show.push_back(&w);
   const float was = end_; end_ = base_ + LENGTH * float(show.size());
   std::erase_if(hung_, [&](Hung& h) {
@@ -116,9 +104,15 @@ bool Gallery::arrange() {
   return still;
 }
 constexpr int HELD = 120; // frames
+void Gallery::away(bool loading) {
+  if (!loading && bridge::level() == LEVEL) { hidden_ = false; return; }
+  if (loading) { if (hidden_) return; hidden_ = true; } else { if (cleared_ == bridge::loads() || bridge::activeViews() != 1 || bridge::players().empty()) return; cleared_ = bridge::loads(); }
+  const auto all = bridge::spawned("wall2_"); for (void* p : all) { bridge::move(p, {0, 8 * AWAY}, 0, 0); if (!loading) bridge::remove(p); } // not yet taken out while somebody is still going into one
+  if (!all.empty()) logf("%zu paintings of the gallery %s", all.size(), loading ? "hidden" : "taken out of the level"); if (loading) letGo(); hung_.clear(); tags_.clear(); under_.clear(); due_ = 0;
+}
 void Gallery::letGo() { if (view_) bridge::freeCamera(); view_ = false; }
 void Gallery::frame(float dt) {
-  if (bridge::level() != LEVEL || (works_.empty() && hung_.empty())) { if (bridge::level() != LEVEL) { hung_.clear(); found_ = false; seen_ = 0; } letGo(); tags_.clear(); under_.clear(); return; }
+  if (bridge::level() != LEVEL || (works_.empty() && hung_.empty() && tidied_ == bridge::loads())) { if (bridge::level() != LEVEL) { hung_.clear(); found_ = false; seen_ = 0; } letGo(); tags_.clear(); under_.clear(); return; }
   if (seen_ != bridge::loads()) { seen_ = bridge::loads(); wait_ = 0; due_ = 0; hold_ = still_ = inside_ = 0; eyeZ_ = 0; letGo(); hung_.clear(); found_ = false; tags_.clear(); under_.clear(); }
   if (wait_ < 20) { wait_ = bridge::activeViews() == 1 && !bridge::joined().empty() ? wait_ + 1 : 0; return; }
   if (inside_ > 0) inside_--; // somebody goes into a painting: the game still needs it, also to bring them back if there is no level

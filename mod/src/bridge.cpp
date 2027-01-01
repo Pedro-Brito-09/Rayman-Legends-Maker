@@ -1,5 +1,6 @@
 #include <d3d9.h>
 #include "bridge.h"
+#include "scene.h"
 #include <atomic>
 #include <windows.h>
 #include <algorithm>
@@ -356,6 +357,17 @@ static void __fastcall onChestHears(void* chest, int, void* event) {
   chestHears(chest, event); if (!playLoads || !event || !(*static_cast<bool(__thiscall***)(void*, uint32_t)>(event))[1](event, A_MARK)) return;
   uint32_t& mark = field<uint32_t>(event, THE_MARK); if (mark == OPENS_MARK && field<int>(chest, CHEST_DOES) == OPENING) { char* t = field<char*>(chest, 4); int &given = field<int>(t, CHEST_GIVES), was = given; given = std::clamp(field<int>(t, CHEST_LUMS), 0, 1000); mark = LUMS_MARK; chestHears(chest, event); mark = OPENS_MARK; given = was; }
 }
+// The cutscene after a chest frees a Teensy, for which the game always gives 25 lums. The number a level asks for comes along with that Teensy, and is put where the game has its own just before it reads that.
+constexpr uint32_t CHEER = 0x683a90, CHEER_CALL = 0x5d27f1, CHEER_GIVES = 0x5d2870; static void(__fastcall* freeOne)(void*, int, uint32_t*) = nullptr; static uint8_t* cheerLums = nullptr; constexpr uint32_t NOBODYS = 9999;
+static void __fastcall onCheer(void* session, int edx, uint32_t* which) {
+  uint32_t lums = 25; if (which && *which >> 28 == 1) { lums = *which >> 8 & 0xffff; *which = NOBODYS; } DWORD old;
+  if (VirtualProtect(cheerLums, 4, PAGE_EXECUTE_READWRITE, &old)) { memcpy(cheerLums, &lums, 4); FlushInstructionCache(GetCurrentProcess(), cheerLums, 4); VirtualProtect(cheerLums, 4, old, &old); } if (!which || *which != NOBODYS) freeOne(session, edx, which); // in our levels nobody is freed by it: the game's eighth Teensy would count as rescued
+}
+static void cheerAsAsked() {
+  uint8_t* c = has(CHEER_GIVES) && has(CHEER_CALL) ? at<uint8_t*>(CHEER_GIVES) : nullptr; static const uint8_t IS[] = {0xc7, 0x85, 0x58, 0xff, 0xff, 0xff, 25, 0, 0, 0}; if (!c || !code(c) || memcmp(c, IS, sizeof IS)) { logf("the chest cutscene always gives 25 lums"); return; }
+  cheerLums = c + 6; if (!divert(CHEER_CALL, CHEER, reinterpret_cast<void*&>(freeOne), reinterpret_cast<void*>(onCheer))) cheerLums = nullptr;
+}
+bool bridge::cheers() { return cheerLums != nullptr; }
 // Whoever dies in flight goes on flying only from the checkpoints made for flights. A plain one counts as such when it was reached in flight.
 constexpr uint32_t FLY_AGAIN = 0x926f50, FLY_AGAIN_SLOT = 0xddd118, F_SPOTS = 0x30, F_SPOT_COUNT = 0x34; constexpr int FLYING = 1; static void(__thiscall* flyAgain)(void*, uint32_t) = nullptr;
 static void __fastcall onFlyAgain(void* m, int, uint32_t checkpoint) {
@@ -380,7 +392,8 @@ void bridge::minds() {
 
 // Going back to a checkpoint while there is only the start is a new run, so the level restarts as from the pause menu.
 constexpr uint32_t GO_BACK_CALL = 0x5c6bf8, DO_NEXT = 0x5c3390, RESTART_LEVEL = 0x5c36b0; static uint32_t startPoint = 0; static void(__thiscall* doNext)(void*, void*) = nullptr;
-static void __fastcall onGoBack(char* g, int, void* what) { if (playLoads && startPoint && field<uint32_t>(g, CHECKPOINT) == startPoint) { logf("no checkpoint yet: the level restarts"); at<void(__thiscall*)(void*)>(RESTART_LEVEL)(g); } else doNext(g, what); }
+static bool backHere = false, isLost = false; void bridge::mayBeLost(bool may) { backHere = may; if (!may) isLost = false; } bool bridge::lost() { const bool l = isLost; isLost = false; return l; }
+static void __fastcall onGoBack(char* g, int, void* what) { if (playLoads && (!startPoint || field<uint32_t>(g, CHECKPOINT) == startPoint) && backHere) { isLost = true; return; } if (playLoads && startPoint && field<uint32_t>(g, CHECKPOINT) == startPoint) { logf("no checkpoint yet: the level restarts"); at<void(__thiscall*)(void*)>(RESTART_LEVEL)(g); } else doNext(g, what); }
 void bridge::startsHere() { char* g = *at<char**>(GAME); startPoint = g ? field<uint32_t>(g, CHECKPOINT) : 0; }
 
 bool bridge::install() {
@@ -390,7 +403,7 @@ bool bridge::install() {
   for (uint32_t c : SET_MARKS_CALLS) divert(c, SET_MARKS, reinterpret_cast<void*&>(setMarks), reinterpret_cast<void*>(onSetMarks));
   if (has(SAVE)) { const int n = divertAll(SAVE, reinterpret_cast<void*&>(save), reinterpret_cast<void*>(onSave)); logf("%d places save", n); diverted = n >= 8; } if (!diverted) logf("saving is switched off the other way");
   for (uint32_t c : TICKET_CALLS) divert(c, TICKET, reinterpret_cast<void*&>(ticket), reinterpret_cast<void*>(onTicket));
-  hook(CHEST_HEARS_SLOT, CHEST_HEARS, chestHears, reinterpret_cast<decltype(chestHears)>(onChestHears)); hook(SCENE_READY_SLOT, SCENE_READY, sceneReady, reinterpret_cast<decltype(sceneReady)>(onSceneReady)); hook(DUCKS_AGAIN_SLOT, DUCKS_AGAIN, ducksAgain, reinterpret_cast<decltype(ducksAgain)>(onDucksAgain)); hook(FLY_AGAIN_SLOT, FLY_AGAIN, flyAgain, reinterpret_cast<decltype(flyAgain)>(onFlyAgain)); hook(CAM_BACK_SLOT, CAM_BACK, camBack, reinterpret_cast<decltype(camBack)>(onCamBack)); hook(CAM_TURN_SLOT, CAM_TURN, camTurn, reinterpret_cast<decltype(camTurn)>(onCamTurn));
+  cheerAsAsked(); hook(CHEST_HEARS_SLOT, CHEST_HEARS, chestHears, reinterpret_cast<decltype(chestHears)>(onChestHears)); hook(SCENE_READY_SLOT, SCENE_READY, sceneReady, reinterpret_cast<decltype(sceneReady)>(onSceneReady)); hook(DUCKS_AGAIN_SLOT, DUCKS_AGAIN, ducksAgain, reinterpret_cast<decltype(ducksAgain)>(onDucksAgain)); hook(FLY_AGAIN_SLOT, FLY_AGAIN, flyAgain, reinterpret_cast<decltype(flyAgain)>(onFlyAgain)); hook(CAM_BACK_SLOT, CAM_BACK, camBack, reinterpret_cast<decltype(camBack)>(onCamBack)); hook(CAM_TURN_SLOT, CAM_TURN, camTurn, reinterpret_cast<decltype(camTurn)>(onCamTurn));
   hook(TEENSY_NEWS_SLOT, TEENSY_NEWS, teensyNews, onTeensyNews); divert(COPY_FREED_CALL, COPY_FREED, reinterpret_cast<void*&>(copyFreed), reinterpret_cast<void*>(onCopyFreed));
   divert(ENTER_LEVEL_CALL, ENTER_LEVEL, reinterpret_cast<void*&>(enterLevel), reinterpret_cast<void*>(onEnterLevel));
   for (uint32_t c : TEENSY_ROOM_CALLS) divert(c, TEENSY_ROOM, reinterpret_cast<void*&>(teensyRoom), reinterpret_cast<void*>(onTeensyRoom));
@@ -444,6 +457,7 @@ constexpr uint32_t FILES = 0xee1690, FILES_MOUNT = 8, FILES_UNMOUNT = 0xc, OUTLI
 bool bridge::openPacks(const std::vector<std::string>& outlines) {
   static int turn = 0; void *files = *at<void**>(FILES), *cuts = *at<void**>(OUTLINES); if (!started() || !files || !cuts || !field<int>(cuts, OUTLINES_READY)) return false; char** calls = *reinterpret_cast<char***>(files); auto name = [] { return "rl_maker" + std::to_string(turn); };
   if (turn) reinterpret_cast<int(__thiscall*)(void*, GamePath*)>(calls[FILES_UNMOUNT / 4])(files, gamePath(name()));
+  // A mod's patch_PC.ipk has the same rank, 3, and the game knows no higher one. Of two such it asks the one first whose name comes later in the alphabet: ours, as long as it is called rl_maker.
   turn++; if (outlines.empty()) return true; reinterpret_cast<void(__thiscall*)(void*, GamePath*, int, int, const char*, int)>(calls[FILES_MOUNT / 4])(files, gamePath(name()), 0, 3, nullptr, 0);
   for (auto& o : outlines) at<void(__thiscall*)(void*, GamePath*, int)>(ADD_OUTLINES)(cuts, gamePath(o), 1); logf("%u asset packs opened", unsigned(outlines.size())); return true;
 }
@@ -457,7 +471,7 @@ namespace { GamePath* instead(GamePath* p, GamePath& room) {
   memset(&room, 0, sizeof room); room.id = 0xffffffff; setPath(room, other); return &room;
 } }
 void bridge::loadLevel(const std::string& path) {
-  ours = true; playLoads = path.find("/le_play") != std::string::npos; lastCheckpoint = startPoint = 0; ducksThere = flewThere = false;
+  ours = true; playLoads = path.find("/le_play") != std::string::npos; lastCheckpoint = startPoint = 0; backHere = isLost = false; ducksThere = flewThere = false;
   if (void* game = *at<void**>(GAME)) (*reinterpret_cast<void(__thiscall***)(void*, GamePath*)>(game))[0x3c / 4](game, gamePath(path));
   ours = false;
 }
@@ -632,6 +646,11 @@ static std::vector<bridge::Object> gather(bool menus) {
 }
 std::vector<bridge::Object> bridge::objects() { return gather(false); }
 std::vector<bridge::Object> bridge::everything() { return gather(true); }
+std::vector<void*> bridge::spawned(const std::string& begin) {
+  std::vector<void*> all; void* m = *at<void**>(WORLDS); if (!m) return all; void** list = field<void**>(m, 4);
+  for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) if (void* w = list[i]) for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) if (void* s = field<void**>(w, WORLD_SCENES)[k]) for (uint32_t j = 0; j < field<uint32_t>(s, SCENE_COUNT); j++) { void* o = field<void**>(s, SCENE_LIST)[j]; const char* q = o ? field<const char*>(o, OBJ_NAME) : nullptr; if (q && !(field<uint32_t>(o, OBJ_STATE) & STATE_REMOVED) && !strncmp(q, begin.c_str(), begin.size())) all.push_back(o); }
+  return all;
+}
 std::vector<std::pair<std::string, Vec2>> bridge::cast() {
   const auto ghosts = phantoms();
   static const std::set<std::string> OTHERS{"camera", "drcplayer", "scorelum", "prisonermedal", "trail_tiny", "dialogballoon_character"};
@@ -710,6 +729,11 @@ static void __fastcall onMusicNews(void* man, int e, int* v) {
 }
 void bridge::songs(std::vector<SongSpot> all) { static bool once, fine; if (!all.empty() && !once) { once = true; fine = hook(MUSIC_NEWS_SLOT, MUSIC_NEWS, musicNews, onMusicNews); if (!fine) logf("only one set of songs a level"); } spots = std::move(all); }
 #ifdef EDITOR_TEST
+/** Which archive the game takes a file from, asked of its own search, and the order it goes through those of the highest rank. */
+void bridge::whose(const std::string& file) {
+  char* all = *at<char**>(0xe461a8); char *end = all + 4 + 0x18, *n = field<char*>(all, 4 + 0x1c); GamePath* p = gamePath(file); void* got = reinterpret_cast<void*(__thiscall*)(void*, GamePath*)>(exe() + 0x4f3570 - BASE)(all, p); void* from = got ? field<void*>(got, 0xb8) : nullptr;
+  logf("WHOSE %s: %p rank %d", file.c_str(), got, got ? field<int>(got, 0xd8) : -1); for (int k = 0; n != end && k < 30; k++) { char* a = field<char*>(n, 0xa0); logf("  %d %s id %08x rank %d%s%s", k, n + 0x10, field<uint32_t>(n, 0x94), field<int>(a, 0x40), reinterpret_cast<int(__thiscall*)(void*, GamePath*)>(exe() + 0x8b0c40 - BASE)(a, p) ? " HAS IT" : "", a == from ? " <- TAKEN" : ""); n = reinterpret_cast<char*(__cdecl*)(char*)>(exe() + 0x4e8da0 - BASE)(n); }
+}
 void bridge::nodes() { void* m = *at<void**>(WORLDS); void** list = field<void**>(m, 4); for (uint32_t i = 0, n = field<uint32_t>(m, 8); i < n; i++) { void* w = list[i]; if ((field<uint32_t>(w, WORLD_FLAGS) & 3) != 3) continue; std::vector<Object> in; for (uint32_t k = 0; k < field<uint32_t>(w, WORLD_SCENE_COUNT); k++) if (void* s = field<void**>(w, WORLD_SCENES)[k]) collect(s, s, in);
   for (auto& o : in) if (o.name == "le_door_node" || o.name == "le_door_painting") { std::string t; uint32_t c = field<uint32_t>(o.at, 0x21c); void** parts = field<void**>(o.at, 0x220); for (uint32_t k = 0; k < c && k < 40 && parts; k++) { char b[32]; snprintf(b, sizeof b, " %x", parts[k] ? unsigned(field<uint8_t*>(parts[k], 0) - exe() + BASE) : 0); t += b; } logf("parts of %s kind %d count %u:%s", o.name.c_str(), int(o.kind), c, t.c_str()); }
   for (auto& o : in) { if (o.kind != Kind::Actor) continue; uint32_t c = field<uint32_t>(o.at, 0x21c); void** parts = field<void**>(o.at, 0x220); if (c > 60 || !parts) continue; for (uint32_t k = 0; k < c; k++) if (parts[k] && field<void*>(parts[k], 0) == at<void*>(0xdb47a8)) { char* p = (char*)parts[k]; auto u = [&](int j) { return field<uint32_t>(p, j * 4); }; logf("node %s at %.1f %.1f world %d flags %x/%x focus %x skip %x id %08x zone %p enter %x", o.name.c_str(), o.pos.x, o.pos.y, i, u(8), u(9), u(11), u(0x9a), u(0x3e), (void*)u(5), u(0x4c)); if (u(5)) logf("   detector count %u, 40 %x handle0 %x state0 %x", field<uint32_t>((void*)u(5), 0x14), u(0x10), u(0x87), u(0x77)); } } } }

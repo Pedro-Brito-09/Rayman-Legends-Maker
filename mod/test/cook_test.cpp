@@ -1,3 +1,5 @@
+#include <chrono>
+#include <thread>
 #include <set>
 #include "../src/songs.h"
 #include "../src/recaps.h"
@@ -64,7 +66,17 @@ int wmain(int, wchar_t** a) {
     }
     if (wrong) return 1; puts("settings right");
   }
-  Cook k(c); Level all; int bad = 0, n = 0, curves = 0; float x = 0; const wchar_t only = a[2] ? a[2][0] : 0; bool everything = only; int part = everything && a[3] ? int(a[3][0] - L'0') : 0; // all: every thing there is; changes: any setting to any number; named: those with a friendly name
+  Cook k(c); Level all; int bad = 0, n = 0, curves = 0, tips = 0; float x = 0; const wchar_t only = a[2] ? a[2][0] : 0; bool everything = only; int part = everything && a[3] ? int(a[3][0] - L'0') : 0; // all: every thing there is; changes: any setting to any number; named: those with a friendly name
+  if (!only) { // the cutscene after a chest: its lums, its exit, and two of them in a level
+    const Entry* e = nullptr; for (auto& q : c.entries()) if (Cook::cheer(q.file)) e = &q; auto run = [&](std::vector<std::pair<int, bool>> all, std::vector<std::string>& tpl) { Level l; for (auto& [lums, ends] : all) { Item i; i.ref = e->ref; i.pos = {5.f * float(l.items.size()), 2}; if (lums >= 0) i.set(Cook::CHEER_LUMS, lums); if (ends) i.set(Cook::CHEER_ENDS, 1); l.add(i); } Bytes b; Value v; tpl.clear(); int exits = 0; if (!k.level(l, true, nullptr, b) || !c.codec().read(b, "scene", v)) return -1; for (auto& a : v["ACTORS"].items()) { const std::string n = a["USERFRIENDLY"].str(); exits += n == "exitritualmanager_incinematic"; if (n == "le_1" || n == "le_2") tpl.push_back(a["LUA"]["file"].str()); } return exits; };
+    auto frees = [&](const std::string& f) -> uint32_t { auto i = k.files().find(f); if (i == k.files().end()) return 0; const Bytes& b = i->second; for (size_t p = 0; p + 16 <= b.size(); p++) if (b[p] == 0x7e && b[p + 1] == 0x1c && b[p + 2] == 0xf6 && b[p + 3] == 0x11) return uint32_t(b[p + 12]) << 24 | b[p + 13] << 16 | b[p + 14] << 8 | b[p + 15]; return 1; }; auto asks = [&](const std::string& f) { auto i = k.files().find(f); return i == k.files().end() || std::string(i->second.begin(), i->second.end()).find("exitritualmanager_incinematic") != std::string::npos; };
+    std::vector<std::string> t; auto is = [&](bool ok, const char* what) { if (!ok) { printf("BAD cheer: %s\n", what); bad++; } }; is(e != nullptr, "not there"); if (e) { is(run({{-1, false}}, t) == 0 && t.size() == 1 && frees(t[0]) == (0x10000007u | 25 << 8), "as it was"); is(run({{-1, true}}, t) == 1 && frees(t[0]) == (0x10000007u | 25 << 8), "ends"); is(run({{0, false}}, t) == 0 && frees(t[0]) == 0x10000007, "no lums"); is(run({{60, true}}, t) == 1 && frees(t[0]) == (0x10000007u | 60 << 8) && asks(t[0]), "60 lums"); is(run({{100, true}, {-1, false}}, t) == 1 && t.size() == 2 && asks(t[0]) && !asks(t[1]) && frees(t[1]) == (0x10000007u | 25 << 8), "two of them"); is(run({{-1, true}, {-1, true}}, t) == 1, "one exit for both"); puts("cheers"); }
+  }
+  if (!only) { // what could not be read once is there again later, and what does not exist is not
+    const Entry* e = c.named("Upright wooden bridge"); Catalog fresh; if (!e || !fresh.open(a[1])) { printf("BAD no bridge to read\n"); bad++; } else {
+      Archive::broken = true; const bool first = fresh.example(e->ref), named = fresh.trouble().find("cannot be read") != std::string::npos; Archive::broken = false; const bool soon = fresh.example(e->ref); std::this_thread::sleep_for(std::chrono::milliseconds(2100)); const bool later = fresh.example(e->ref), none = fresh.example("world/none.isc#0") || fresh.example(e->ref.substr(0, e->ref.find('#')) + "#9999");
+      if (first || !named || soon || !later || none) { printf("BAD reading again: %d %d %d %d %d\n", first, named, soon, later, none); bad++; } else printf("a failed read is tried again\n"); }
+  }
   if (!only || only == L'a') for (auto& e : c.entries()) {
     if (!everything && !e.tested()) continue;
     if (everything && n % 4 != part) { n++; continue; }
@@ -75,7 +87,8 @@ int wmain(int, wchar_t** a) {
     if (std::vector<Vec2> at, way; !i.ground) if (Cook::pathOf(*c.example(e.ref), at, way); at.size() > 1 && at.size() < Cook::PATH_MOST) { // a curve with one more point is written as asked
       curves++; at.push_back(at.back() + Vec2{3, -2}); way.push_back({1, 1}); std::string s; for (size_t q = 0; q < at.size(); q++) { char w[100]; snprintf(w, 100, "%s%.4g,%.4g,%.3g,%.3g", q ? ";" : "", double(at[q].x), double(at[q].y), double(way[q].x), double(way[q].y)); s += w; }
       Item j = i; j.set(Cook::PATH, Value(s)); Value r; std::vector<Vec2> to, by; bool ok = s.size() < 300 && k.piece(j, "x", b) && c.codec().read(b, "scene", r); if (ok) Cook::pathOf(r["ACTORS"][0], to, by);
-      ok = ok && to.size() == at.size(); for (size_t q = 0; ok && q < at.size(); q++) ok = (to[q] - at[q]).length() < .02f + .001f * at[q].length(); if (!ok) { printf("BAD curve of %s, %d of %d points\n", e.name.c_str(), int(to.size()), int(at.size())); bad++; }
+      ok = ok && to.size() == at.size(); for (size_t q = 0; ok && q < at.size(); q++) ok = (to[q] - at[q]).length() < .02f + .001f * at[q].length(); if (ok) { auto thick = [](const Value& t, size_t k) { for (auto& q : t["COMPONENTS"].items()) if (q["$class"].str() == "760b164e") return std::fabs(q["branch"]["nodes"].items()[k]["scale"].f()); return 0.f; }; const Value& was = *c.example(e.ref); const size_t last = at.size() - 2; const float a = thick(was, last - 1), z = thick(was, last), now = thick(r["ACTORS"][0], last), end = thick(r["ACTORS"][0], last + 1); if (z < .1f * a ? now != a || end != z : now != z || end != z) { printf("BAD thickness of %s: %g %g became %g %g\n", e.name.c_str(), double(a), double(z), double(now), double(end)); bad++; } else if (z < .1f * a) tips++; }
+      if (!ok) { printf("BAD curve of %s, %d of %d points\n", e.name.c_str(), int(to.size()), int(at.size())); bad++; }
     }
     if (!everything) { i.points.empty() ? void(i.pos = {x * 1.1f, x / 3}) : void(i.points[0].at.x += .1f); i.angle = i.ground ? 0 : x / 7; i.set("a/b", x / 9); i.set("a/c", "text \"quoted\""); i.motion.kind = n % 4; i.motion.offset = i.motion.kind ? .3f : 0; i.motion.waits = i.motion.kind && n % 3 == 0; all.add(i); if (n > 1) all.items.back().links = {1}; }
   }
@@ -166,5 +179,5 @@ int wmain(int, wchar_t** a) {
     }
     printf("%d friendly settings\n", named);
   }
-  printf("%d things, %d curves, %d bad\n", n, curves, bad); return bad != 0;
+  printf("%d things, %d curves (%d with a tip), %d bad\n", n, curves, tips, bad); return bad != 0;
 }

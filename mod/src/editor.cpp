@@ -42,11 +42,14 @@ bool Editor::editing() const { return stage_->state() == Stage::Editing && !gues
 /** Back from a level of the browser, to where it was picked. */
 void Editor::endVisit() { visiting_ = false; backToList(); if (detail_["id"].str() == level_.online) page_ = Page::Details; }
 void Editor::welcome(float dt) {
+  if (const bool off = !stage_ || stage_->state() == Stage::Off; ready()) { if (!off) gallery_.away(true); if (off || bridge::level() != Gallery::LEVEL) gallery_.away(false); }
   atPainting_ = false; bool asked = doors_.pressed(); if (open() || shooting_) return;
   if (!stage_ || stage_->state() == Stage::Off) { doors_.frame(); if (ready()) { wallFrame(dt); atPainting_ = wallTags() && !gallery_.standing().empty(); } }
   if (asked | doors_.entered()) toggle();
 }
-void Editor::startEditing() { open_ = true; glide_.reset(); zoomTo_ = 0; if (stage_->state() == Stage::Off) home_ = bridge::level(); if (!stage_->edit(level_)) say("Cannot open the level: " + stage_->error(), true); }
+void Editor::startEditing() { open_ = true; glide_.reset(); zoomTo_ = 0; if (stage_->state() == Stage::Off) home_ = bridge::level(); if (!stage_->edit(level_)) nowhere("Cannot open the level: " + stage_->error()); }
+/** The next level does not open. After a run nobody may stay in the old one: its end is over, so there is no way out of it. */
+void Editor::nowhere(const std::string& why) { const bool out = over_; over_ = false; logf("%s", why.c_str()); if (out) { hubs_.clear(); fromWall_.clear(); restoreTrip(); backToGame(); } say(why, true); }
 void Editor::mindSave(float dt) {
   pressing_ = false;
   if (awaiting_) {
@@ -117,7 +120,7 @@ void Editor::play(bool here, bool watch) {
   Vec2 at = under(world(ui_.in.x, ui_.in.y), 0); if (here && ui_.overPanel()) at = {cam_.x, cam_.y}; if (startAt_) at = *startAt_, startAt_.reset();
   if (!visiting_) raceNobody();
   fromHere_ = here; std::vector<int> exits; for (auto& i : level_.items) if (auto* e = catalog_.find(i.ref); e && Cook::ending(e->file)) exits.push_back(i.id);
-  if (!stage_->play(level_, here ? &at : nullptr, exits, watch, visiting_ && !here && level_.hub.empty())) return say("Cannot play the level: " + stage_->error(), true);
+  if (!stage_->play(level_, here ? &at : nullptr, exits, watch, visiting_ && !here && level_.hub.empty())) return nowhere("Cannot play the level: " + stage_->error());
   open_ = false; messageTime_ = 0; ui_.noise(Sound::Go);
 }
 void Editor::remember() {
@@ -351,7 +354,7 @@ Item Editor::make(const Entry& e, Vec2 at) {
   if (auto t = TURNED.find(e.name); t != TURNED.end() && !i.ground) i.angle = t->second * PI / 180;
   freshen(i, e); return i;
 }
-void Editor::freshen(Item& i, const Entry& e) { i.settings.clear(); if (Cook::post(e.file)) i.set(Cook::FREE, 1); if (e.first >= 0) i.set("/AtlasIndex", e.first); if (Cook::paces(e.file)) { i.set("476de974/camModifier/moveSpeed/0", Cook::FLIGHT); i.set("476de974/camModifier/moveSpeed/1", 0.f); i.set("476de974/camModifier/zOffset", Cook::FLY_FAR); } if (e.name == "Laser") i.set("d6ae6b90/LaserSendPafAlone", 1); if (e.name == "Geyser") i.set("4890020d/startOpen", 1); if (e.name == "Wagon") for (auto& [k, v] : {std::pair{"anchorData/pivotPos/0", 0.f}, {"move/initPos", 0.f}, {"move/minPosLimit", 0.f}, {"move/maxPosLimit", 8.f}}) i.set(std::string("fff2ff90/") + k, v); if (e.name == "Murphy's wheel") { i.set("9b9ee530/angleMin", -70); i.set("9b9ee530/angleMax", 70); } if (e.name == "Lum chain") if (Chain c; chain(i, c)) lengthen(i, c.need + 4);
+void Editor::freshen(Item& i, const Entry& e) { i.settings.clear(); if (Cook::post(e.file)) i.set(Cook::FREE, 1); if (Cook::cheer(e.file)) i.set(Cook::CHEER_ENDS, 1); if (e.first >= 0) i.set("/AtlasIndex", e.first); if (Cook::paces(e.file)) { i.set("476de974/camModifier/moveSpeed/0", Cook::FLIGHT); i.set("476de974/camModifier/moveSpeed/1", 0.f); i.set("476de974/camModifier/zOffset", Cook::FLY_FAR); } if (e.name == "Laser") i.set("d6ae6b90/LaserSendPafAlone", 1); if (e.name == "Geyser") i.set("4890020d/startOpen", 1); if (e.name == "Wagon") for (auto& [k, v] : {std::pair{"anchorData/pivotPos/0", 0.f}, {"move/initPos", 0.f}, {"move/minPosLimit", 0.f}, {"move/maxPosLimit", 8.f}}) i.set(std::string("fff2ff90/") + k, v); if (e.name == "Murphy's wheel") { i.set("9b9ee530/angleMin", -70); i.set("9b9ee530/angleMax", 70); } if (e.name == "Lum chain") if (Chain c; chain(i, c)) lengthen(i, c.need + 4);
   static const std::map<std::string, float> THIN{{"Fog", .45f}, {"Shadow", .5f}, {"Dark shade", .5f}, {"Light rays", .6f}}; if (auto t = THIN.find(e.name); t != THIN.end()) i.set("/PrimitiveParameters/colorFactor/3", t->second); // at full strength nothing is seen through them
   if (e.dig()) { i.set("c4bd15d/Brush_Radius", 1.6f); i.set("c4bd15d/Regeneration_Speed", 0.f); i.set("c4bd15d/Regeneration_StartDelay", 1.5f); i.set("c4bd15d/Brush_ActionFill", 0); } // one stock example is filled by Murphy instead
   if (e.name == "Rising platform") i.set("394ed704/move/initPos", 0); // stands low until Murphy lifts it
@@ -380,7 +383,7 @@ void Editor::cancel() { if (message_.rfind("Click to place", 0) == 0) messageTim
 
 std::vector<std::string> Editor::problems() {
   std::vector<std::string> out; const Entry *s = catalog_.named("Start"); int starts = 0, exits = 0, gone = 0; float low = 1e9f; Vec2 at{}; bool floor = false;
-  for (auto& i : level_.items) { const Entry* e = catalog_.find(i.ref); if (!e && !catalog_.knows(i.ref)) gone++; else if (e) { if (s && e == s) { starts++; at = i.pos; } if (Cook::ending(e->file) || (Cook::painting(i) && level_.hub.empty() && i.setting(Cook::COMPLETES) && !portraitOf(i).empty())) exits++; } if (i.ground) for (auto& p : i.points) low = std::min(low, p.at.y); }
+  for (auto& i : level_.items) { const Entry* e = catalog_.find(i.ref); if (!e && !catalog_.knows(i.ref)) gone++; else if (e) { if (s && e == s) { starts++; at = i.pos; } if (Cook::ending(e->file) || (Cook::cheer(e->file) && i.setting(Cook::CHEER_ENDS)) || (Cook::painting(i) && level_.hub.empty() && i.setting(Cook::COMPLETES) && !portraitOf(i).empty())) exits++; } if (i.ground) for (auto& p : i.points) low = std::min(low, p.at.y); }
   for (auto& i : level_.items) if (i.ground && i.closed) { Bounds b = bounds(i); floor |= at.x > b.lo.x && at.x < b.hi.x && b.lo.y < at.y && b.hi.y > at.y - 25; }
   if (!starts) out.push_back("No Start: add one from Basics"); if (starts > 1) out.push_back("More than one Start: only the first is used");
   if (starts && !floor) out.push_back("No ground under the Start");
@@ -473,8 +476,8 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
   if (atPainting_ && !open_ && (now.key(SUITCASE) || (now.pad & ~padWas_ & SUITCASE_PAD))) { std::erase(now.keys, SUITCASE); atPainting_ = false; toggle(); }
   padWas_ = now.pad;
   mindSave(dt); welcome(dt); follow(dt); root(dt);
-  portraitFrame(dt); if (stage_ && watching_ && stage_->finished()) stopWatching();
-  if (stage_ && stage_->finished()) { open_ = true; Replay run; if (stage_->reachedExit() && !fromHere_) run = stage_->race.taken(stage_->playTime()); bool won = stage_->reachedExit(), proof = won && !fromHere_ && !visiting_; std::string b = (won ? "Finished in " : "Left after ") + clock(stage_->playTime());
+  portraitFrame(dt); if (stage_) mindReturn(); over_ = false; if (stage_ && watching_ && stage_->finished()) stopWatching();
+  if (stage_ && stage_->finished()) { open_ = over_ = true; Replay run; if (stage_->reachedExit() && !fromHere_) run = stage_->race.taken(stage_->playTime()); bool won = stage_->reachedExit(), proof = won && !fromHere_ && !visiting_; std::string b = (won ? "Finished in " : "Left after ") + clock(stage_->playTime());
     if (!level_.hub.empty()) won = proof = false, b = "Left \"" + level_.name + "\"";
     if (proof) { bool saved = !file_.empty() && !dirty_; keepRun(level_.cleared, {}); level_.cleared = kept_.cleared = level_.fingerprint(); level_.time = kept_.time = stage_->playTime(); level_.lums = kept_.lums = stage_->haul().lums; level_.all = kept_.all = stage_->haul().all; keepRun(level_.cleared, run); if (saved) save(); b += ". You can share it now"; cheer("You did it!", stage_->playTime()); } else if (won && !visiting_ && !level_.proven()) b += ". Finish it from the start to share it";
     auto quiet = [this] { if (cheer_.empty()) return; say(cheer_ + " " + clock(cheerTime_)); cheer_.clear(); }; // the players are on their way already: a line instead of the banner, which waits for the menu

@@ -42,6 +42,11 @@ bool Canvas::read(const Bytes& b) {
   return true;
 }
 
+Canvas Canvas::sized(int w, int h) const {
+  auto weigh = [](int from, int to) { std::vector<std::vector<std::pair<int, float>>> all(static_cast<size_t>(to)); const double k = double(from) / to, r = std::max(1., k); for (int n = 0; n < to; n++) { const double c = (n + .5) * k - .5; double sum = 0; auto& l = all[size_t(n)]; for (int q = int(std::ceil(c - r)); q <= int(std::floor(c + r)); q++) if (const double v = 1 - std::fabs(q - c) / r; v > 0) { l.push_back({std::clamp(q, 0, from - 1), float(v)}); sum += v; } for (auto& e : l) e.second = float(e.second / sum); } return all; };
+  auto add = [](Colour& to, const Colour& c, float v) { to.r += c.r * v; to.g += c.g * v; to.b += c.b * v; to.a += c.a * v; }; const auto across = weigh(w_, w), down = weigh(h_, h); Canvas mid(w, h_), out(w, h);
+  for (int y = 0; y < h_; y++) for (int x = 0; x < w; x++) for (auto& [q, v] : across[size_t(x)]) add(mid.at(x, y), at(q, y), v); for (int y = 0; y < h; y++) for (auto& [q, v] : down[size_t(y)]) for (int x = 0; x < w; x++) add(out.at(x, y), mid.at(x, q), v); return out;
+}
 Bytes Canvas::cook() const {
   Canvas now = *this; Bytes data(128); int levels = 0;
   for (;; levels++) {

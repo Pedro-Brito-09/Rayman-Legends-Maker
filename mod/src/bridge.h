@@ -83,13 +83,17 @@ unsigned pauseSteps();
 bool restarting();
 void doings();
 /** The run begins: until players reach a checkpoint, dying restarts the whole level. */
+/** Whether dying before a checkpoint tells lost() rather than restarting the level: the players came back to a place that may kill them every time. */
+void mayBeLost(bool may);
+/** True once after that happened. */
+bool lost();
 void startsHere();
 /** Where the player characters are. */
 std::vector<Vec2> players();
 /** Where those are who play right now, without Murphy. players() also has the heroes nobody plays, which the game keeps at 0, 0. */
 std::vector<Vec2> joined();
 /** Sends Murphy away once a trigger said he is not needed any more. The game itself only does that with the next level. To be asked each frame of play. */
-void murphyLeaves(); void minds(); // minds: keeps what the players were at the last checkpoint
+bool cheers(); /* whether the chest cutscene can give another number of lums */ void murphyLeaves(); void minds(); // minds: keeps what the players were at the last checkpoint
 #ifdef EDITOR_TEST
 void tellForms(); void tryForm(int n);
 #endif
@@ -141,6 +145,8 @@ struct Object { void* at; Kind kind; std::string name; Vec2 pos; float z, angle;
 std::vector<Object> objects();
 /** The same in every world there is, menus too: for levels of the game, which have no name of ours in them. */
 std::vector<Object> everything();
+/** The scenes we spawned whose names begin like this, wherever the game still keeps them, also in a level that waits behind the one that is played. */
+std::vector<void*> spawned(const std::string& begin);
 /** Of the zones of Murphy that somebody is in, he goes to the one with the highest `rank`. Returns how often he has done what there is to do there, -1 if this is no such zone. */
 int rankZone(void* object, unsigned rank);
 void move(void* object, Vec2 pos, float z, float angle);
@@ -169,6 +175,7 @@ void moveDepth(void* object, float z);
 void speed(float s);
 void watchMusic(), musicAgain(), musicState(), musicVolume(float v);
 void nodes();
+void whose(const std::string& file);
 void logCast();
 std::string worlds(), views();
 /** Address of any object, menus included. */

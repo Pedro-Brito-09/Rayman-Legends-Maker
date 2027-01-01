@@ -15,6 +15,8 @@ public:
   bool read(const Bytes& cooked);
   /** As a texture the game loads: DXT5 with smaller copies. The sides have to be powers of two. */
   Bytes cook() const;
+  /** The same picture at another size. */
+  Canvas sized(int w, int h) const;
   int width() const { return w_; }
   int height() const { return h_; }
   /** Colours are multiplied by their alpha. */

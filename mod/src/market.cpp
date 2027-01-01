@@ -1,8 +1,10 @@
 #include "market.h"
+#include "picture.h"
 #include <windows.h>
 #include <algorithm>
 #include <thread>
 #include "release.h"
+#include "tune.h"
 #include "value.h"
 
 namespace {
@@ -21,8 +23,8 @@ std::string plain(const std::string& s, size_t most) { std::string r; for (char 
 
 bool Market::parse(const std::string& text, std::vector<Offer>& out) {
   Value v; if (!Value::parse(text, v) || !v["packs"].isArray()) return false;
-  for (auto& p : v["packs"].items()) {
-    Offer o; o.id = p["id"].str(); o.name = plain(p["name"].str(), 40); o.author = plain(p["author"].str(), 40); o.about = plain(p["about"].str(), 200); o.sha256 = p["sha256"].str(); o.url = p["url"].str(); o.picture = p["picture"].str(); o.version = std::max(1, p["version"].i(1)); o.scene = p["scene"].str(); const std::string& kind = p["kind"].str(); if (kind.size() == 1) o.kind = kind[0]; o.size = p["size"].num();
+  for (const char* list : {"packs", "sounds"}) for (auto& p : v[list].items()) { // sounds are apart, as version 2.0.0 does not know them
+    Offer o; o.id = p["id"].str(); o.name = plain(p["name"].str(), 40); o.author = plain(p["author"].str(), 40); o.about = plain(p["about"].str(), 200); o.sha256 = p["sha256"].str(); o.url = p["url"].str(); o.picture = p["picture"].str(); o.version = std::max(1, p["version"].i(1)); o.scene = p["scene"].str(); const std::string& kind = p["kind"].str(); if (kind.size() == 1) o.kind = kind[0]; if (*list == 's' && o.scene != pack::soundFile("@" + o.id)) continue; o.size = p["size"].num();
     if (!o.picture.starts_with(FILES)) o.picture.clear(); if (pack::goodId(o.id) && !o.id.starts_with("my-") && !o.name.empty() && o.url.starts_with(FILES) && o.sha256.size() == 64 && o.size > 0 && o.size <= double(MOST) && out.size() < 5000) out.push_back(std::move(o));
   }
   return true;
@@ -50,9 +52,11 @@ void Market::get(const std::vector<Offer>& all) {
   }).detach();
 }
 void Market::add(const std::wstring& file, const std::string& id, const std::string& name) {
-  if (!begin({id})) return; std::thread([s = s_, file, id, name, game = game_] { PackReport r; Pack p; p.id = id; p.name = name; p.own = true; const std::string bad = pack::make(game, {{file, p}}, "", r); end(*s, bad, r); }).detach();
+  if (!begin({id})) return; std::thread([s = s_, file, id, name, game = game_] {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); PackReport r; Pack p; p.id = id; p.name = name; p.own = true; if (!tune::audio(file) && !picture::image(file)) { const std::string bad = pack::make(game, {{file, p}}, "", r); end(*s, bad, r); return; }
+    Bytes b; std::vector<pack::Blob> all; const bool seen = picture::image(file); std::string bad = seen ? picture::convert(file, id, all) : tune::convert(file, b); const std::wstring to = game + L"\\LevelEditor\\own.tmp"; if (bad.empty()) { if (!seen) all.push_back({"cache/itf_cooked/pc/" + pack::soundFile("@" + id) + ".ckd", uint32_t(b.size()), 0, nullptr, {}, std::move(b)}); if (!pack::write(to, all)) bad = "Cannot write into the game's folder. Is the disk full?"; } if (bad.empty()) bad = pack::make(game, {{to, p}}, "", r); DeleteFileW(to.c_str()); end(*s, bad, r); }).detach();
 }
 void Market::drop(const std::string& id) { if (!begin({id})) return; std::thread([s = s_, id, game = game_] { PackReport r; const std::string bad = pack::make(game, {}, id, r); end(*s, bad, r); }).detach(); }
 void Market::picture(const std::string& url) { std::thread([s = s_, url] { Bytes b; if (bring(url, 1u << 20, b) != 200) b.clear(); std::lock_guard<std::mutex> hold(s->lock); s->pictures.push_back({url, std::string(b.begin(), b.end())}); }).detach(); }
-std::vector<std::wstring> Market::mine() const { std::vector<std::wstring> all; WIN32_FIND_DATAW d; HANDLE h = FindFirstFileW((folder() + L"\\*.ipk").c_str(), &d); if (h == INVALID_HANDLE_VALUE) return all; do if (!(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && all.size() < 200) all.push_back(d.cFileName); while (FindNextFileW(h, &d)); FindClose(h); std::sort(all.begin(), all.end()); return all; }
+std::vector<std::wstring> Market::mine() const { std::vector<std::wstring> all; WIN32_FIND_DATAW d; HANDLE h = FindFirstFileW((folder() + L"\\*").c_str(), &d); if (h == INVALID_HANDLE_VALUE) return all; do { const std::wstring n = d.cFileName; if (!(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && all.size() < 200 && (tune::audio(n) || picture::image(n) || (n.size() > 4 && !_wcsicmp(n.c_str() + n.size() - 4, L".ipk")))) all.push_back(n); } while (FindNextFileW(h, &d)); FindClose(h); std::sort(all.begin(), all.end()); return all; }
 std::string Market::ownId(const std::wstring& file) { std::string id = "my-"; for (wchar_t c : file.substr(0, file.rfind(L'.'))) { c = wchar_t(towlower(c)); id += (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ? char(c) : '-'; } return id.substr(0, 32); }

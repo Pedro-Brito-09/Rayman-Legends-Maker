@@ -34,7 +34,12 @@ void Stage::sweep() {
   }
 }
 void Stage::endRace() { for (int k = 0; k < 300 && !race.stop(); k++) ::Sleep(1); }
+bool Stage::writeTemplates() { for (auto& [file, t] : cook_.files()) if (!templates_.count(file)) { if (!Shop::write(game_, std::wstring(file.begin(), file.end()) + L".ckd", t.data(), t.size())) { error_ = "Cannot write into the game folder"; return false; } templates_.insert(file); } return true; }
+void Stage::absent(int id, const Item& i, const char* why) {
+  if (!absent_.insert(id).second || absent_.size() > 50) return; MEMORYSTATUSEX m{}; m.dwLength = sizeof m; GlobalMemoryStatusEx(&m); logf("missing: %s, %s, %s; %u MB of memory left for the game", i.name.c_str(), i.ref.c_str(), why, unsigned(m.ullAvailVirtual >> 20));
+}
 bool Stage::load(const Level& l, bool play, const Vec2* from) {
+  if (failNext) { failNext = false; error_ = "this is a test"; return false; }
   aside_ = {}; bool first = true; for (auto& i : l.items) { std::vector<Vec2> all{i.pos}; for (auto& p : i.points) all.push_back(p.at); for (Vec2 p : all) { aside_ = {first ? p.x : std::min(aside_.x, p.x), first ? p.y : std::max(aside_.y, p.y)}; first = false; } } aside_.y += 60;
   if (look_) from = &aside_; cook_.keepStart = look_; // whoever plays begins out of sight: the game does not let them be moved at once
   // Never the file of the level that is still open: the game would mix the two up and crash. And no name twice, also not another day: the game remembers Teensies and cups by it, and whoever plays a level would have those of the last one.
@@ -43,7 +48,7 @@ bool Stage::load(const Level& l, bool play, const Vec2* from) {
   std::string mood = "level" + std::to_string(++serial_); // tells this load from the one before, which may still be showing
   if (!cook_.level(l, play, from, b, mood)) { error_ = cook_.error(); return false; } bridge::songs(cook_.songs());
   if (!write(name.c_str(), b)) return false;
-  for (auto& [file, t] : cook_.files()) if (!templates_.count(file)) { if (!Shop::write(game_, std::wstring(file.begin(), file.end()) + L".ckd", t.data(), t.size())) { error_ = "Cannot write into the game folder"; return false; } templates_.insert(file); }
+  if (!writeTemplates()) return false; absent_.clear();
   if (!before2_.empty()) DeleteFileW((folder_ + std::wstring(before2_.begin(), before2_.end()) + L".isc.ckd").c_str()); before2_ = before1_; before1_ = name;
   endRace(); bridge::endRunClock(); bridge::hush(false, false); bridge::still(false); bridge::allowSaving(false); watching_ = false;
   for (auto& [id, v] : live_) if (v.piece) for (void* p : v.parts) bridge::remove(p);
@@ -85,7 +90,7 @@ void Stage::help(const std::vector<bridge::Object>& all) {
   std::vector<Cook::Reach> at; for (auto& j : jobs_) { auto *a = get(j.what.from), *b = get(j.what.to), *own = get(j.what.owner); Cook::Reach r{1e6f, j.what.zone == helped_}; if (own && own->on && a && b && !(j.what.once && j.done > 0)) { r.away = 1e5f; for (Vec2 p : who) r.away = std::min(r.away, Cook::apart(p, a->pos, b->pos)); } at.push_back(r); }
   const std::vector<unsigned> ranks = Cook::rank(at); for (size_t k = 0; k < jobs_.size(); k++) if (auto* z = get(jobs_[k].what.zone)) { jobs_[k].done = bridge::rankZone(z->at, ranks[k]); if (ranks[k] == jobs_.size()) helped_ = jobs_[k].what.zone; }
 }
-bool Stage::play(const Level& l, const Vec2* from, std::vector<int> exits, bool watch, bool countdown) { settle(); counts_ = countdown; menu_ = false; look_ = watch; exits_.clear(); for (int id : exits) exits_.push_back(Cook::liveName(id)); reached_ = there_ = sure_ = again_ = false; bent_.clear(); for (auto& i : l.items) if (i.ground && i.motion.shapes()) { Bent b; b.own = i; std::vector<Vec2> at; cook_.outline(i, at, b.base, b.sign); b.on = Motion::spots(i.points, at, i.closed); bent_.push_back(std::move(b)); } ties_.clear(); for (auto& i : l.items) if (i.parent && i.leaves) ties_.push_back({Cook::liveName(i.parent), i.id}); if (!load(l, true, from)) return false; watching_ = watch; watchAt_ = 0; jobs_.clear(); helped_.clear(); for (auto& j : cook_.jobs()) jobs_.push_back({j}); teensies_ = cook_.teensies(); got_ = {}; before_ = bridge::haul(); state_ = Starting; bridge::freeCamera(); return true; }
+bool Stage::play(const Level& l, const Vec2* from, std::vector<int> exits, bool watch, bool countdown) { settle(); counts_ = countdown; menu_ = false; look_ = watch; exits_.clear(); for (int id : exits) exits_.push_back(Cook::liveName(id)); reached_ = there_ = sure_ = again_ = false; bent_.clear(); for (auto& i : l.items) if (i.ground && i.motion.shapes()) { Bent b; b.own = i; std::vector<Vec2> at; cook_.outline(i, at, b.base, b.sign); b.on = Motion::spots(i.points, at, i.closed); bent_.push_back(std::move(b)); } ties_.clear(); for (auto& i : l.items) if (i.parent && i.leaves) ties_.push_back({Cook::liveName(i.parent), i.id}); cook_.cheers = bridge::cheers(); if (!load(l, true, from)) return false; watching_ = watch; watchAt_ = 0; jobs_.clear(); helped_.clear(); for (auto& j : cook_.jobs()) jobs_.push_back({j}); teensies_ = cook_.teensies(); got_ = {}; before_ = bridge::haul(); state_ = Starting; bridge::freeCamera(); return true; }
 void Stage::leave() { endRace(); bridge::endRunClock(); bridge::hush(false, false); watching_ = false; state_ = Off; live_.clear(); partOf_.clear(); moodName_ = "level"; moodNext_.clear(); sweep(); bridge::still(false); bridge::freeCamera(); bridge::stayIn(""); }
 
 bool Stage::measured(const Item& i) const { auto s = shapes_.find(i.id); return state_ == Editing && s != shapes_.end() && s->second.ref == i.ref && s->second.settings == i.settings; }
@@ -114,8 +119,8 @@ void Stage::drop(const std::string& name, void* at, void* piece, const std::vect
 void Stage::respawn(Live& v, const Item& i) {
   std::string name = Cook::liveName(i.id) + "v" + std::to_string(++serial_); Bytes b;
   v.since = GetTickCount(); v.comingItem = i; v.failed = v.stale = false;
-  if (!cook_.piece(i, name, b)) { v.shown = i; v.failed = true; logf("cannot make %s: %s", i.ref.c_str(), cook_.error().c_str()); return; } // e.g. an outline without area
-  if (!write(name.c_str(), b) || !bridge::spawn(DIR + name + ".isc")) return;
+  if (!cook_.piece(i, name, b)) { v.shown = i; v.failed = true; absent(i.id, i, cook_.error().c_str()); return; } // e.g. an outline without area
+  if (!writeTemplates() || !write(name.c_str(), b) || !bridge::spawn(DIR + name + ".isc")) return;
   v.coming = name;
 }
 void Stage::moved(Live& v, const Item& i) {
@@ -149,7 +154,7 @@ void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool bu
     bool player = false; for (auto& o : all) player |= o.name == "rayman" || o.name == "camera";
     sawLoading_ |= bridge::activeViews() > 1 || now - began_ > 20000; // until then the previous level is still showing
     if (bridge::loads() == loads_ || !sawLoading_ || !here || !player || bridge::activeViews() > 1) ready_ = 0; else if (!ready_) { ready_ = now; frames_ = 0; }
-    if (ready_ && ++frames_ > FADE_FRAMES && now - ready_ > FADE) { state_ = state_ == Loading ? Editing : Playing; logf("level ready after %.1f s", float(now - began_) / 1000); }
+    if (ready_ && ++frames_ > FADE_FRAMES && now - ready_ > FADE + slowPc) { state_ = state_ == Loading ? Editing : Playing; logf("level ready after %.1f s", float(now - began_) / 1000); }
   }
   sweep(); if (state_ == Starting) { count(false); if (sawLoading_ && bridge::loads() != loads_) bridge::runClock(0, false); } // everything waits at its start for the run
   if (watching_ && state_ == Playing) bridge::runClock(watchAt_, false);
@@ -211,9 +216,10 @@ void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool bu
     auto n = live_.find(it.id); Item other; if (reeling && n != live_.end() && !n->second.parts.empty() && it.scale != n->second.shown.scale) { other = it; other.scale = n->second.shown.scale; } const Item& i = other.id ? other : it;
     if (n == live_.end()) { if (made++ < 8) respawn(live_[i.id], i); return; } // a few per frame, so pasting much does not freeze the game
     Live& v = n->second;
-    if (!v.coming.empty()) { if (now - v.since > 5000) v.coming.clear(); return; }
+    if (!v.coming.empty()) { if (now - v.since > 5000) { absent(it.id, i, "the game did not load it"); v.coming.clear(); } return; }
     if (!v.at && v.failed && !(i == v.shown)) { if (now - v.since > 60) respawn(v, i); return; } // e.g. a line whose first two points were at the same place
-    if (!v.at) { if (now - v.since > 5000 && now - ready_ > 5000 && v.since) respawn(v, i); return; }
+    if (!v.at && v.failed && !i.ground) { if (now - v.since > 3000) respawn(v, i); return; } // perhaps its file could only not be read just then
+    if (!v.at) { if (now - v.since > 5000 && now - ready_ > 5000) { absent(it.id, i, "it is no longer there"); respawn(v, i); } return; }
     if (!looksSame(i, v.shown)) { if (!busy && now - v.since > 120) respawn(v, i); return; }
     if (i.pos != v.shown.pos || i.z != v.shown.z || i.angle != v.shown.angle || i.scale != v.shown.scale || i.flip != v.shown.flip || i.points != v.shown.points) {
       int stays = cook_.rooted(i) || cook_.digs(i.ref) ? 2 : cook_.stays(i); if (stays == 2) { if (!reeling && now - v.since > 100) respawn(v, i); return; }
