@@ -1,4 +1,5 @@
 #include "import.h"
+#include "chest.h"
 #include "effects.h"
 #include <windows.h>
 #include <algorithm>
@@ -72,6 +73,7 @@ bool Importer::convert(const Value& scene, ImportSource* from, Level& out) {
   for (auto& w : wishes_) {
     Scope* at = w.scope; for (auto& l : (*w.path)["levels"].items()) { if (!at) break; if (l["parent"].truthy()) at = at->up; else { auto k = at->inside.find(l["name"].str()); at = k == at->inside.end() ? nullptr : k->second; } }
     if (!at) continue; auto t = at->things.find((*w.path)["id"].str()); if (t == at->things.end()) continue;
+    route(w, t->second);
     if (Item* i = level_.find(w.from)) for (int id : t->second) if (id != w.from && i->links.size() < 200 && std::find(i->links.begin(), i->links.end(), id) == i->links.end()) i->links.push_back(id);
   }
   for (auto& k : knots_) if (Item* i = level_.find(k.id); i && !i->parent) { auto t = k.scope->things.find(k.to); if (t == k.scope->things.end() || t->second.empty() || level_.hangs(t->second[0], k.id)) { report_.still++; report_.why["tied to " + k.to]++; continue; } i->parent = t->second[0]; i->leaves = k.leaves; }
@@ -157,6 +159,14 @@ Importer::Tie Importer::tie(const Value& t, const Place& p, Scope& scope_, Vec2 
   return many();
 }
 
+/** A chest's stop: what its links say about the way to the next one is kept on that next one. */
+void Importer::route(const Wish& w, const std::vector<int>& to) {
+  const Item* from = level_.find(w.from); const Entry* e = from ? catalog_.find(from->ref) : nullptr; if (!e || !w.tags) return; const bool chest = Cook::chest(e->file); if (!chest && !Cook::stop(e->file)) return;
+  for (int id : to) { Item* i = level_.find(id); const Entry* k = i ? catalog_.find(i->ref) : nullptr; if (!k || id == w.from || !Cook::stop(k->file)) continue;
+    if (chest) { if ((i->pos - from->pos).length() >= SAME_PLACE) level_.find(w.from)->set(AT_FIRST, 1); continue; }
+    for (auto& t : w.tags->items()) { const double tag = t["Tag"].num(); const std::string& v = t["Value"].str(); if (tag == WAY_TAG) { for (int n = 1; n < WAY_COUNT; n++) if (v == WAYS[n].tag) i->set(WAY, n); }
+      for (auto& p : PACES) if (tag == p.tag) if (const float f = strtof(v.c_str(), nullptr); f > 0 && f < 1000) i->set(p.key, Value(std::round(double(f) * 100) / 100)); for (auto& q : TURNS) if (tag == q.tag && v == "true") i->set(q.key, q.is); } }
+}
 void Importer::object(const Value& a, const Place& p, Scope& s, const Motion* moved) {
   std::string f = file(a["LUA"]);
   if (const Value* c = part(a, SKY)) { level_.mood.sky = rgb((*c)["clearColor"]); level_.mood.light = rgb((*c)["clearFrontLightColor"]); level_.mood.back = rgb((*c)["clearBackLightColor"]); return; }
@@ -169,11 +179,11 @@ void Importer::object(const Value& a, const Place& p, Scope& s, const Motion* mo
   if (e->dig()) if (const Value* c = part(a, "c4bd15d")) { i.scale = {(*c)["Grid_Width"].f(), (*c)["Grid_Heigth"].f()}; i.pos = p.point(vec(a["POS2D"]) + i.scale * .5f); i.angle = 0; i.flip = false; }
   Tie t = tie(a, p, s, i.pos); if (t.kind == 1) i.motion = t.motion; else if (moved) i.motion = *moved; if (t.kind == 2) report_.still++; if (i.motion.kind) report_.moving++;
   if (!cook_.thing(i).isNull()) differences(i, a); else { report_.unknown++; report_.missing[f]++; return; }
-  report_.objects++; if (f.find("exitritual") != std::string::npos) report_.exit = true;
+  report_.objects++; if (Cook::ending(f)) report_.exit = true;
   int id = level_.add(std::move(i)).id; s.things[a["USERFRIENDLY"].str()].push_back(id); if (t.kind == 3) knots_.push_back({id, a["parentBind"]["parentPath"]["id"].str(), &s, a["parentBind"]["removeWithParent"].truthy()}); if (t.kind == 1 && t.motion.waits) s.things[a["parentBind"]["parentPath"]["id"].str()].push_back(id);
   if (t.kind == 1 && t.motion.signals() && t.kids) for (auto& c : (*t.kids)["Children"].items()) wishes_.push_back({id, &c["Path"], &s});
   if (check) starts_.push_back({(*check)["INDEX"].num(), id});
-  if (const Value* l = part(a, LINKS)) for (auto& c : (*l)["Children"].items()) wishes_.push_back({id, &c["Path"], &s});
+  if (const Value* l = part(a, LINKS)) for (auto& c : (*l)["Children"].items()) wishes_.push_back({id, &c["Path"], &s, &c["TagValues"]});
 }
 
 /** Notes every setting that is not as on the stock example. */

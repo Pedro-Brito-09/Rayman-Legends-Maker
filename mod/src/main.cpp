@@ -240,6 +240,12 @@ extern "C" HRESULT WINAPI DirectInput8Create(HINSTANCE i, DWORD v, REFIID id, vo
   return r;
 }
 
+// The archive of the asset packs has one name for the game and another in its folder.
+decltype(&CreateFileA) realCreateFile; decltype(&GetFileAttributesA) realAttributes; decltype(&GetFileAttributesExA) realAttributesEx;
+HANDLE WINAPI onCreateFile(LPCSTR f, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES a, DWORD how, DWORD flags, HANDLE like) { if (bridge::wantsPacks(f)) return CreateFileW((folder + L"\\RL_Maker.ipk").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, a, OPEN_EXISTING, flags, like); return realCreateFile(f, access, share, a, how, flags, like); }
+DWORD WINAPI onAttributes(LPCSTR f) { return bridge::wantsPacks(f) ? GetFileAttributesW((folder + L"\\RL_Maker.ipk").c_str()) : realAttributes(f); }
+BOOL WINAPI onAttributesEx(LPCSTR f, GET_FILEEX_INFO_LEVELS level, LPVOID out) { return bridge::wantsPacks(f) ? GetFileAttributesExW((folder + L"\\RL_Maker.ipk").c_str(), level, out) : realAttributesEx(f, level, out); }
+
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, void*) {
   if (why == DLL_PROCESS_ATTACH) {
     DisableThreadLibraryCalls(h);
@@ -249,6 +255,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, void*) {
     realKey = reinterpret_cast<decltype(realKey)>(hookImport("USER32.dll", "GetKeyState", reinterpret_cast<void*>(onKey)));
     realAsyncKey = reinterpret_cast<decltype(realAsyncKey)>(hookImport("USER32.dll", "GetAsyncKeyState", reinterpret_cast<void*>(onAsyncKey)));
     realPad = reinterpret_cast<decltype(realPad)>(hookImport("XINPUT1_3.dll", MAKEINTRESOURCEA(2), reinterpret_cast<void*>(onPad)));
+    auto sameFor = [](const char* name, auto& real, auto* ours) { real = reinterpret_cast<std::remove_reference_t<decltype(real)>>(hookImport("KERNEL32.dll", name, reinterpret_cast<void*>(ours))); }; sameFor("CreateFileA", realCreateFile, onCreateFile); sameFor("GetFileAttributesA", realAttributes, onAttributes); sameFor("GetFileAttributesExA", realAttributesEx, onAttributesEx);
     logf("level editor " EDITOR_VERSION " loaded%s", realKey && realAsyncKey && realPad ? "" : ", but the input hooks are incomplete");
   }
   return TRUE;

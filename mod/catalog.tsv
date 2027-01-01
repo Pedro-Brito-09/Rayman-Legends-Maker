@@ -506,7 +506,7 @@ s	Scenery	Blurred grass	world/music/level/mu_rl_1_upright_inv/subscene/graph/mu_
 O		bouncetarget	world/challenge/common_challenge/actor/treasurerope.isc#0/1	world/common/logicactor/bouncetarget.tpl	8161	0	1
 O		commonsnake node	world/mountain/level/mo_rl_2_mazecube/subscene/ld/room/mo_rl_2_mazecube_room_6_ld.isc#1	world/common/platform/snake/commonsnake_node.tpl	6092	0	1.9
 O		am trajectorynode	world/challenge/drc/drc_run/brick/wait/subscene/ld/wait_longue_001_ld.isc#3	world/common/logicactor/automurphy/component/am_trajectorynode.tpl	5585	0	1
-O		chesttrajectorynode	world/music/level/pal/subscene/ld/fo_rl_pal_nodrc_bascketballparty1_ld.isc#12	world/common/friendly/chest/components/chesttrajectorynode.tpl	4078	0	1
+O	Logic	Chest stop	world/music/level/pal/subscene/ld/fo_rl_pal_nodrc_bascketballparty1_ld.isc#12	world/common/friendly/chest/components/chesttrajectorynode.tpl	4078	0	1
 O		tween notype	world/challenge/shaolinplaza/brick/medium/subscene/graph/shaolin_brick_medium_028_graph.isc#0/2	world/common/logicactor/tweening/tweeneditortype/components/tween_notype.tpl	2945	0	1
 O		trigger box murphyforcedaction	world/mountain/level/pal/subscene/ld/mo_rl_pal_drc_protect_missile_shield_ld_am.isc#19	world/common/logicactor/automurphy/component/trigger_box_murphyforcedaction.tpl	2339	0	6.8
 O		seadragon wp	world/mountain/level/mo_rl_3_hellgate/page/subscene/cine/mo_rl_3_hellgate_page2_cine.isc#13	world/ocean/common/enemy/seadragon/component/seadragon_wp.tpl	1451	0	5.6
@@ -565,7 +565,7 @@ O		ld cammod 13@22	world/music_retro/level/cages/subscene/mu_windwave_ld.isc#0	w
 O		mu rl 3 twn islandfloat02	world/music/level/mu_rl_5_bosstoad/page/subscene/ld/mu_rl_5_bosstoad_page1_ld.isc#106	world/music/level/mu_rl_3_flyingright/actor/tween/mu_rl_3_twn_islandfloat02.tpl	277	0	1
 O		fxwind verticalfadewithfeedback	world/jungle/level/ju_rl_5_goingdown_inv/page/subscene/graph/ju_rl_5_goingdown_inv_graph.isc#50	world/common/force/wind/components/fxwind_verticalfadewithfeedback.tpl	274	0	1
 O		simplemusicaljacquouille	world/challenge/musical/castlesiege/subscene/musical_2_blackbetilla_ld.isc#6/1/0	world/common/enemy/jacquouille/simplemusicaljacquouille/components/simplemusicaljacquouille.tpl	273	0	1
-O		palritual	world/jungle/level/pal/subscene/ld/ju_rl_pal_nodrc_bascketballparty_ld.isc#4	world/common/logicactor/exitritual/palritual/components/palritual.tpl	265	0	1
+O	Basics	Rescue ritual	world/jungle/level/pal/subscene/ld/ju_rl_pal_nodrc_bascketballparty_ld.isc#4	world/common/logicactor/exitritual/palritual/components/palritual.tpl	265	0	1
 O		tween metalunderwatertype	world/ocean/level/oc_rl_6_seadragon/page/subscene/ld/oc_rl6_seadragon_page1_ld.isc#154	world/common/logicactor/tweening/tweeneditortype/components/tween_metalunderwatertype.tpl	264	0	1
 O		beanstalk	world/music/level/mu_rl_1_upright/page/subscene/ld/mu_rl_1_upright_page3_ld.isc#98/0	world/music/beanstalk/playground/ldground/beanstalk/components/beanstalk.tpl	264	0	1
 O		liana zipline freelength	world/challenge/run/challengerun/brick/medium/subscene/ld/runbrick_medium_38_ld.isc#1	world/jungle/common/platform/liana/liana_zipline/components/liana_zipline_freelength.tpl	262	0	1
@@ -1418,7 +1418,7 @@ O		music foodinferno action	world/food_retro/level/fo_b1/subscene/fo_b1_sound.is
 O		spikybasicorganicmove	world/jungle_retro/level/ju_shooter_b/subscene/ju_shooter_b_ld.isc#35	world/jungle_retro/level/ju_shooter_b/tweening/components/spikybasicorganicmove.tpl	16	0	1
 O		lightningclouds triggerable	world/mountain_retro/level/mo_shooter_a/subscene/mo_shooter_a_ld.isc#100/0	world/mountain/common/enemy/lightningcloud/actors/lightningclouds_triggerable.tpl	16	0	1
 O		confetti tween	world/adversarial/soccerpunch/subscene/huns_football_ld.isc#9/0	world/adversarial/soccerpunch/wip/testactors/confetti_tween.tpl	16	0	1
-O		smalldoor enchantedforest	world/jungle/level/ju_rl_2_movingroots_inv/page/subscene/ld/ju_rl_2_movingroots_page1inv_ld.isc#16/0	world/common/pagesystem/pal/smalldoor/component/smalldoor_enchantedforest.tpl	15	0	1
+O	Basics	Rescue door	world/jungle/level/ju_rl_2_movingroots_inv/page/subscene/ld/ju_rl_2_movingroots_page1inv_ld.isc#16/0	world/common/pagesystem/pal/smalldoor/component/smalldoor_enchantedforest.tpl	15	0	1
 O		friendlyroot enchanted	world/jungle/level/pal/subscene/ld/ju_rl_pal_nodrc_climbingsuicide_ld.isc#11	world/jungle/common/platform/friendlyroot/components/friendlyroot_enchanted.tpl	15	0	1
 O		batdrclifeelement3	world/jungle/level/ju_rl_1b_scooby/page/subscene/ld/ju_rl_1b_scooby_page3_ld.isc#58	world/common/lifeelements/bat/components/batdrclifeelement3.tpl	15	0	1.2
 O		ejection pique	world/jungle/level/ju_rl_1_castle_inv/page/subscene/ld/ju_rl_1_castleinv_page0_ld.isc#48	world/jungle/level/ju_rl_1_castle_inv/actor/tweening/ejection_pique.tpl	15	0	1
@@ -2557,7 +2557,7 @@ O		triggermusic ju rl 3 ropsnroll explo	world/jungle/level/ju_rl_3_ropesnroll/pa
 O		triggermusic music stop 5s prio 15	world/jungle/level/ju_rl_3_ropesnroll/page/subscene/sound/ju_rl_3_ropesnroll_page1_sound.isc#27	sound/common/music_trees/01_jungle_legends/ju_rl_3_ropsnroll/triggermusic_music_stop_5s_prio_15.tpl	3	0	9.8
 O		triggermusic music stop 5s prio 600	world/jungle/level/ju_rl_3_ropesnroll/page/subscene/sound/ju_rl_3_ropesnroll_page1_sound.isc#39	sound/common/music_trees/01_jungle_legends/ju_rl_3_ropsnroll/triggermusic_music_stop_5s_prio_600.tpl	3	0	10
 O		triggermusic ju rl 3 ropsnroll outro	world/jungle/level/ju_rl_3_ropesnroll/page/subscene/sound/ju_rl_3_ropesnroll_page1_sound.isc#41	sound/common/music_trees/01_jungle_legends/ju_rl_3_ropsnroll/triggermusic_ju_rl_3_ropsnroll_outro.tpl	3	0	9
-O		smalldoor enchantedforest noreturn	world/jungle/level/ju_rl_2_movingroots_inv/page/subscene/ld/ju_rl_2_movingroots_page1inv_ld.isc#25	world/common/pagesystem/pal/smalldoor/component/smalldoor_enchantedforest_noreturn.tpl	3	0	1
+O	Basics	Rescue entrance	world/jungle/level/ju_rl_2_movingroots_inv/page/subscene/ld/ju_rl_2_movingroots_page1inv_ld.isc#25	world/common/pagesystem/pal/smalldoor/component/smalldoor_enchantedforest_noreturn.tpl	3	0	1
 O		fx discoendmap 02	world/jungle/level/ju_rl_2_movingroots/page/subscene/graph/ju_rl_2_movingroots_page1_graph.isc#97/4	world/common/fx/endmap/fx_discoendmap_02.tpl	3	0	1
 O		musictree ju rl 1b scooby inv	world/jungle/level/ju_rl_1b_scooby_inv/page/subscene/sound/ju_rl_1b_scooby_page1_sound.isc#5	sound/common/music_trees/01_jungle_legends/ju_rl_1b_scooby_inv/musictree_ju_rl_1b_scooby_inv.tpl	3	0	1
 O		triggermusic ju rl 1b scooby inv	world/jungle/level/ju_rl_1b_scooby_inv/page/subscene/sound/ju_rl_1b_scooby_page1_sound.isc#8	sound/common/music_trees/01_jungle_legends/ju_rl_1b_scooby_inv/triggermusic_ju_rl_1b_scooby_inv.tpl	3	0	2.8

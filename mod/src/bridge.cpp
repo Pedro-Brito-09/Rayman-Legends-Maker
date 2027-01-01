@@ -208,6 +208,12 @@ void letLevelsRun() { // all of it or nothing
   if (!divert(STILL_PICTURE_CALL, STILL_PICTURE, reinterpret_cast<void*&>(stillPicture), reinterpret_cast<void*>(onStillPicture)) || !divert(MENU_STEP_CALL, MENU_STEP, reinterpret_cast<void*&>(menuStep), reinterpret_cast<void*>(onMenuStep)) || !divert(WORLD_STEP_CALL, WORLD_STEP, reinterpret_cast<void*&>(worldStep), reinterpret_cast<void*>(onWorldStep))) return;
   if (swapEntry(table + 1, thaw, onThaw) && hook(FREEZE_SLOT, FREEZE, freeze, onFreeze)) swapEntry(table + 2, pauseGame, onPauseGame);
 }
+/** Only the last two places in the counter, those of the Queen and the King, belong to a rescue in the game. In a custom level any Teensy with a ritual does: only that one is ever told. */
+constexpr uint32_t ANY_RESCUED = 0x764a12;
+void rescueAnyone() {
+  uint8_t* c = has(ANY_RESCUED) ? at<uint8_t*>(ANY_RESCUED) : nullptr; DWORD old; if (!c || !code(c) || c[0] != 0x75 || c[1] != 0x1b || !VirtualProtect(c, 2, PAGE_EXECUTE_READWRITE, &old)) { logf("only the King and the Queen can be rescued in a room"); return; }
+  c[0] = c[1] = 0x90; FlushInstructionCache(GetCurrentProcess(), c, 2); VirtualProtect(c, 2, old, &old);
+}
 void __fastcall onSetMarks(void* gauge, int edx, uint32_t most) {
   if (float* part = field<uint32_t>(gauge, MARK_COUNT) == 4 ? field<float*>(gauge, MARK_PARTS) : nullptr) {
     bool own = !stay.empty() && goal.cups[2] > 0; if (own) most = uint32_t(goal.cups[2]);
@@ -339,24 +345,52 @@ static void __fastcall onSceneReady(void* g, int, void* c, int* p) { if (!c && p
 
 // After every restart the game turns all players into ducks if a level has ducks at all, as its own duck levels are for ducks only. Here they get back what they were at the checkpoint.
 constexpr uint32_t DUCKS_AGAIN = 0x927440, DUCKS_AGAIN_SLOT = 0xddd170, TURN_INTO = 0x4176e0, CHECKPOINT = 0xf8, FORM_NOW = 0x48; constexpr int DUCK = 2;
-static uint32_t lastCheckpoint = 0; static bool ducksThere = false; static void(__thiscall* ducksAgain)(void*, uint32_t) = nullptr; static void* playerAt(uint32_t n);
+static uint32_t lastCheckpoint = 0; static bool ducksThere = false, flewThere = false; static void(__thiscall* ducksAgain)(void*, uint32_t) = nullptr; static void* playerAt(uint32_t n);
 static void __fastcall onDucksAgain(void* m, int, uint32_t checkpoint) {
   char* g = *at<char**>(GAME); if (!playLoads || !g || ducksThere) return ducksAgain(m, checkpoint);
   for (uint32_t k = 0; k < 8; k++) if (void* p = playerAt(k); p && field<int>(p, FORM_NOW) == DUCK) at<void(__thiscall*)(void*, void*, int, int)>(TURN_INTO)(g, p, 0, 1);
 }
+// A chest opens at a mark in its animation. The game can also give lums, at a mark that none of its animations has any more and from a number that is always 0. Here that mark follows the first, with the number that was meant for it.
+constexpr uint32_t CHEST_HEARS = 0xac7ec0, CHEST_HEARS_SLOT = 0xdf43d8, A_MARK = 0xa2242335, OPENS_MARK = 0xbc597fcf, LUMS_MARK = 0xd916144e, THE_MARK = 0x10, CHEST_DOES = 0x12c, CHEST_LUMS = 0x34, CHEST_GIVES = 0xdc; constexpr int OPENING = 14; static void(__thiscall* chestHears)(void*, void*) = nullptr;
+static void __fastcall onChestHears(void* chest, int, void* event) {
+  chestHears(chest, event); if (!playLoads || !event || !(*static_cast<bool(__thiscall***)(void*, uint32_t)>(event))[1](event, A_MARK)) return;
+  uint32_t& mark = field<uint32_t>(event, THE_MARK); if (mark == OPENS_MARK && field<int>(chest, CHEST_DOES) == OPENING) { char* t = field<char*>(chest, 4); int &given = field<int>(t, CHEST_GIVES), was = given; given = std::clamp(field<int>(t, CHEST_LUMS), 0, 1000); mark = LUMS_MARK; chestHears(chest, event); mark = OPENS_MARK; given = was; }
+}
+// Whoever dies in flight goes on flying only from the checkpoints made for flights. A plain one counts as such when it was reached in flight.
+constexpr uint32_t FLY_AGAIN = 0x926f50, FLY_AGAIN_SLOT = 0xddd118, F_SPOTS = 0x30, F_SPOT_COUNT = 0x34; constexpr int FLYING = 1; static void(__thiscall* flyAgain)(void*, uint32_t) = nullptr;
+static void __fastcall onFlyAgain(void* m, int, uint32_t checkpoint) {
+  if (!playLoads || !flewThere || !m) return flyAgain(m, checkpoint); uint32_t*& spots = field<uint32_t*>(m, F_SPOTS); uint32_t& n = field<uint32_t>(m, F_SPOT_COUNT); for (uint32_t k = 0; k < n; k++) if (spots[k] == checkpoint) return flyAgain(m, checkpoint);
+  uint32_t* const was = spots; const uint32_t many = n; uint32_t one = checkpoint; spots = &one; n = 1; flyAgain(m, checkpoint); spots = was; n = many;
+}
+// The camera of a flight starts over from the last checkpoint made for flights, so at a plain one its place, speed and distance are kept for later.
+constexpr uint32_t FLIGHT_CAM = 0xf03eb4, CAM_BACK = 0xa14d10, CAM_BACK_SLOT = 0xdeaee8, CAM_TURN = 0xa14010, CAM_TURN_SLOT = 0xdeae94, CAM_OBJECT = 8, CAM_FROM = 0x1c, CAM_TO = 0xd0, CAM_PACE = 0xd4, HELPED = 0xe44; static void(__thiscall* camBack)(void*) = nullptr; static void(__thiscall* camTurn)(void*, void*) = nullptr;
+static struct { float place[3]; char state[CAM_TO - CAM_FROM]; float pace[4]; } keptCam;
+static bool flightSpot(uint32_t checkpoint) { char* g = *at<char**>(GAME); char** all = g ? field<char**>(g, 0x16c) : nullptr; char* m = all ? all[1] : nullptr; if (!m) return false; for (uint32_t k = 0; k < field<uint32_t>(m, F_SPOT_COUNT); k++) if (field<uint32_t*>(m, F_SPOTS)[k] == checkpoint) return true; return false; }
+static void __fastcall onCamBack(void* cam, int) {
+  camBack(cam); char* g = *at<char**>(GAME); if (!playLoads || !flewThere || !g || field<uint32_t>(g, CHECKPOINT) != lastCheckpoint || flightSpot(lastCheckpoint)) return;
+  void* o = field<void*>(cam, CAM_OBJECT); if (!o) return; memcpy(static_cast<char*>(cam) + CAM_FROM, keptCam.state, sizeof keptCam.state); memcpy(static_cast<char*>(cam) + CAM_PACE, keptCam.pace, sizeof keptCam.pace); at<void(__thiscall*)(void*, float, float*)>(MOVE)(o, field<float>(o, OBJ_ANGLE), keptCam.place);
+}
+// With one player and Murphy the game leaves the camera of flights off, as there Murphy would be the one who is played.
+static void __fastcall onCamTurn(void* cam, int, void* event) { char* g = *at<char**>(GAME); if (!playLoads || !g) return camTurn(cam, event); const int was = field<int>(g, HELPED); field<int>(g, HELPED) = -1; camTurn(cam, event); field<int>(g, HELPED) = was; }
 void bridge::minds() {
-  char* g = *at<char**>(GAME); if (!g) return; const uint32_t c = field<uint32_t>(g, CHECKPOINT); if (c == lastCheckpoint) return; lastCheckpoint = c; ducksThere = false;
-  for (uint32_t k = 0; k < 8; k++) if (void* p = playerAt(k); p && field<int>(p, P_JOINED) && field<int>(p, FORM_NOW) == DUCK) ducksThere = true;
+  char* g = *at<char**>(GAME); if (!g) return; const uint32_t c = field<uint32_t>(g, CHECKPOINT); if (c == lastCheckpoint) return; lastCheckpoint = c; ducksThere = flewThere = false;
+  for (uint32_t k = 0; k < 8; k++) if (void* p = playerAt(k); p && field<int>(p, P_JOINED) && field<int>(p, FORM_NOW)) (field<int>(p, FORM_NOW) == DUCK ? ducksThere : flewThere) = true;
+  if (char* cam = *at<char**>(FLIGHT_CAM); flewThere && cam) if (void* o = field<void*>(cam, CAM_OBJECT)) { memcpy(keptCam.place, static_cast<char*>(o) + OBJ_POS, sizeof keptCam.place); memcpy(keptCam.state, cam + CAM_FROM, sizeof keptCam.state); memcpy(keptCam.pace, cam + CAM_PACE, sizeof keptCam.pace); } else flewThere = false; else flewThere = false;
 }
 
+// Going back to a checkpoint while there is only the start is a new run, so the level restarts as from the pause menu.
+constexpr uint32_t GO_BACK_CALL = 0x5c6bf8, DO_NEXT = 0x5c3390, RESTART_LEVEL = 0x5c36b0; static uint32_t startPoint = 0; static void(__thiscall* doNext)(void*, void*) = nullptr;
+static void __fastcall onGoBack(char* g, int, void* what) { if (playLoads && startPoint && field<uint32_t>(g, CHECKPOINT) == startPoint) { logf("no checkpoint yet: the level restarts"); at<void(__thiscall*)(void*)>(RESTART_LEVEL)(g); } else doNext(g, what); }
+void bridge::startsHere() { char* g = *at<char**>(GAME); startPoint = g ? field<uint32_t>(g, CHECKPOINT) : 0; }
+
 bool bridge::install() {
-  letLevelsRun();
+  letLevelsRun(); rescueAnyone(); divert(GO_BACK_CALL, DO_NEXT, reinterpret_cast<void*&>(doNext), reinterpret_cast<void*>(onGoBack));
   hook(TWEEN_SLOT, TWEEN, tween, reinterpret_cast<decltype(tween)>(onTween));
   for (uint32_t c : BEAT_STEP_CALLS) divert(c, BEAT_STEP, reinterpret_cast<void*&>(beatStep), reinterpret_cast<void*>(onBeatStep));
   for (uint32_t c : SET_MARKS_CALLS) divert(c, SET_MARKS, reinterpret_cast<void*&>(setMarks), reinterpret_cast<void*>(onSetMarks));
   if (has(SAVE)) { const int n = divertAll(SAVE, reinterpret_cast<void*&>(save), reinterpret_cast<void*>(onSave)); logf("%d places save", n); diverted = n >= 8; } if (!diverted) logf("saving is switched off the other way");
   for (uint32_t c : TICKET_CALLS) divert(c, TICKET, reinterpret_cast<void*&>(ticket), reinterpret_cast<void*>(onTicket));
-  hook(SCENE_READY_SLOT, SCENE_READY, sceneReady, reinterpret_cast<decltype(sceneReady)>(onSceneReady)); hook(DUCKS_AGAIN_SLOT, DUCKS_AGAIN, ducksAgain, reinterpret_cast<decltype(ducksAgain)>(onDucksAgain));
+  hook(CHEST_HEARS_SLOT, CHEST_HEARS, chestHears, reinterpret_cast<decltype(chestHears)>(onChestHears)); hook(SCENE_READY_SLOT, SCENE_READY, sceneReady, reinterpret_cast<decltype(sceneReady)>(onSceneReady)); hook(DUCKS_AGAIN_SLOT, DUCKS_AGAIN, ducksAgain, reinterpret_cast<decltype(ducksAgain)>(onDucksAgain)); hook(FLY_AGAIN_SLOT, FLY_AGAIN, flyAgain, reinterpret_cast<decltype(flyAgain)>(onFlyAgain)); hook(CAM_BACK_SLOT, CAM_BACK, camBack, reinterpret_cast<decltype(camBack)>(onCamBack)); hook(CAM_TURN_SLOT, CAM_TURN, camTurn, reinterpret_cast<decltype(camTurn)>(onCamTurn));
   hook(TEENSY_NEWS_SLOT, TEENSY_NEWS, teensyNews, onTeensyNews); divert(COPY_FREED_CALL, COPY_FREED, reinterpret_cast<void*&>(copyFreed), reinterpret_cast<void*>(onCopyFreed));
   divert(ENTER_LEVEL_CALL, ENTER_LEVEL, reinterpret_cast<void*&>(enterLevel), reinterpret_cast<void*>(onEnterLevel));
   for (uint32_t c : TEENSY_ROOM_CALLS) divert(c, TEENSY_ROOM, reinterpret_cast<void*&>(teensyRoom), reinterpret_cast<void*>(onTeensyRoom));
@@ -378,6 +412,9 @@ bool bridge::restarting() { // the game keeps a list of what it is in the middle
   for (uint32_t k = 0, n = field<uint32_t>(g, DOING_COUNT); k < n && k < DOING_MOST; k++) if (field<char**>(g, DOING + k * 4) == reinterpret_cast<char**>(g + RESTART)) return !field<int>(g + RESTART, DONE);
   return false;
 }
+#ifdef EDITOR_TEST
+void bridge::doings() { static std::string was; char* g = *at<char**>(GAME); if (!g) return; char b[24]; std::string s; for (uint32_t k = 0; k < field<uint32_t>(g, 0xdc8) && k < 10; k++) { snprintf(b, sizeof b, " %x", unsigned(field<char*>(g, 0xda0 + k * 4) - g)); s += b; } snprintf(b, sizeof b, " cp %x", field<uint32_t>(g, CHECKPOINT)); s += b; if (s != was) logf("doing%s", s.c_str()); was = s; }
+#endif
 bool bridge::paused() { return pauseMenu && GetTickCount() - pauseSeen < 500; }
 unsigned bridge::pauseSteps() { return pauseCount; }
 
@@ -402,6 +439,15 @@ static GamePath* gamePath(const std::string& path) {
   if (!made) { memset(&p, 0, sizeof p); p.id = 0xffffffff; made = true; }
   setPath(p, path); return &p;
 }
+// The game's archives are opened by name, and it puts _PC.ipk behind that. Opened like a patch, ours is known to all of its threads. Each time it gets another name, as what the game remembers of an archive goes by that; main.cpp leads all of them to the same file.
+constexpr uint32_t FILES = 0xee1690, FILES_MOUNT = 8, FILES_UNMOUNT = 0xc, OUTLINES = 0xee16b0, OUTLINES_READY = 0x34, ADD_OUTLINES = 0x4c4620;
+bool bridge::openPacks(const std::vector<std::string>& outlines) {
+  static int turn = 0; void *files = *at<void**>(FILES), *cuts = *at<void**>(OUTLINES); if (!started() || !files || !cuts || !field<int>(cuts, OUTLINES_READY)) return false; char** calls = *reinterpret_cast<char***>(files); auto name = [] { return "rl_maker" + std::to_string(turn); };
+  if (turn) reinterpret_cast<int(__thiscall*)(void*, GamePath*)>(calls[FILES_UNMOUNT / 4])(files, gamePath(name()));
+  turn++; if (outlines.empty()) return true; reinterpret_cast<void(__thiscall*)(void*, GamePath*, int, int, const char*, int)>(calls[FILES_MOUNT / 4])(files, gamePath(name()), 0, 3, nullptr, 0);
+  for (auto& o : outlines) at<void(__thiscall*)(void*, GamePath*, int)>(ADD_OUTLINES)(cuts, gamePath(o), 1); logf("%u asset packs opened", unsigned(outlines.size())); return true;
+}
+bool bridge::wantsPacks(const char* file) { if (!file) return false; const char* n = file; for (const char* p = file; *p; p++) if (*p == '/' || *p == '\\') n = p + 1; const size_t l = strlen(n); return l > 15 && l < 24 && !_strnicmp(n, "rl_maker", 8) && !_stricmp(n + l - 7, "_pc.ipk"); }
 static std::atomic<const char*> recapScene{nullptr}; // files are also opened from other threads
 void bridge::recap(const char* scene) { recapScene = scene; }
 namespace { GamePath* instead(GamePath* p, GamePath& room) {
@@ -411,7 +457,7 @@ namespace { GamePath* instead(GamePath* p, GamePath& room) {
   memset(&room, 0, sizeof room); room.id = 0xffffffff; setPath(room, other); return &room;
 } }
 void bridge::loadLevel(const std::string& path) {
-  ours = true; playLoads = path.find("/le_play") != std::string::npos; lastCheckpoint = 0; ducksThere = false;
+  ours = true; playLoads = path.find("/le_play") != std::string::npos; lastCheckpoint = startPoint = 0; ducksThere = flewThere = false;
   if (void* game = *at<void**>(GAME)) (*reinterpret_cast<void(__thiscall***)(void*, GamePath*)>(game))[0x3c / 4](game, gamePath(path));
   ours = false;
 }

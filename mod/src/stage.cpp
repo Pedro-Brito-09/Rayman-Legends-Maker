@@ -159,13 +159,16 @@ void Stage::frame(const Level& l, const std::vector<const Item*>& extra, bool bu
   if (watching_ && state_ == Playing) { bridge::park(aside_); if (bridge::leftLevel()) { finished_ = true; reached_ = false; } else race.look(watchAt_); return; }
   menu_ = bridge::pauseSteps() != menuSteps_; menuSteps_ = bridge::pauseSteps();
   if (state_ == Playing) {
+#ifdef EDITOR_TEST
+    bridge::doings();
+#endif
     if (bridge::restarting()) { if (!again_) { before_ = bridge::haul(); restartAt_ = now; } if (now - restartAt_ > 700) bridge::runClock(0, false); /* not before the screen is dark */ got_ = {}; count(false); again_ = true; ready_ = now; frames_ = 0; race.stop(); return; }
     count(!again_); if (again_) bridge::runClock(0, false);
     if (again_ && !bridge::leftLevel()) { // a new run, which begins when the level can be seen, as the first one did
       if (++frames_ <= FADE_FRAMES || now - ready_ <= FADE) return;
       runs_++; again_ = reached_ = there_ = sure_ = false; logf("the player restarted after %.3f s", playTime_); playTime_ = reachedAt_ = 0; settle();
     } else if (again_) { finished_ = true; reached_ = false; return; }
-    if (wait_ != Wait::Over) { if (bridge::leftLevel()) { finished_ = true; reached_ = false; return; } bridge::runClock(0, false); if (!begin(step)) return; step = 0; bridge::runClock(0, true); }
+    if (wait_ != Wait::Over) { if (bridge::leftLevel()) { finished_ = true; reached_ = false; return; } bridge::runClock(0, false); if (!begin(step)) return; step = 0; bridge::runClock(0, true); bridge::startsHere(); }
     bool there = false; for (auto& e : all) if (std::find(exits_.begin(), exits_.end(), e.name) != exits_.end()) for (auto& o : all) if (o.name == "rayman" || o.name == "globox") there |= std::fabs(o.pos.x - e.pos.x) < 4 && std::fabs(o.pos.y - e.pos.y) < 6;
     if (bridge::Exit e = bridge::exits(); e != bridge::Exit::None) { sure_ = true; there = e == bridge::Exit::Entered; } else if (sure_) there = there_; // only if the level has none of the game's exits does it matter who stands where
     if (there && !there_ && !(sure_ && reached_)) { reachedAt_ = std::max(playTime_, .001); if (sure_) logf("a player went into the exit after %.3f s", reachedAt_); } // the score screen after it does not count

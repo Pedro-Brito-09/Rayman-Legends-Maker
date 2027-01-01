@@ -55,7 +55,7 @@ void Editor::drawHidden() {
   ui_.cover(r); if (ui_.button("unhide", r, t)) { veils_ = 0; veiled_.clear(); } if (ui_.hover(r)) ui_.tip("Shift+N. 1, 2 and 3 hide what is behind, at and in front of the players");
 }
 
-void Editor::goLevelPage() { page_ = Page::Level; older_ = store_.older(file_); doubts_ = doubts(); }
+void Editor::goLevelPage() { ui_.scrollTo("about", 0); page_ = Page::Level; older_ = store_.older(file_); doubts_ = doubts(); }
 /** Going back to how the level was at an earlier save. It is a change like any other, so Ctrl+Z takes it back. */
 void Editor::olderRows(float x, float y, float w) {
   if (older_.empty()) return; ui_.label("Older versions", x, y + 10, 17); y += 26; FILETIME f; GetSystemTimeAsFileTime(&f); const uint64_t now = uint64_t(f.dwHighDateTime) << 32 | f.dwLowDateTime; const float each = (w - 15) / 4;

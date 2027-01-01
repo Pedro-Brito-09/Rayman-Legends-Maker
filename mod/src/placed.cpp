@@ -13,7 +13,7 @@ bool Editor::faint(const Entry& e) const {
   if (auto k = faint_.find(&e); k != faint_.end()) return k->second;
   static const std::set<std::string> FAINT{"Lum bubble", "Big lum bubble", "Heart bubble", "Treasure chest", "Phial", "Fire patch", "Flame thrower", "Lava root", "Dark creature", "Baby piranha", "One-way portal", "Start", "Checkpoint", "Portal", "Wind up", "Wind zone", "Sideways wind", "Water current", "Root on a trigger", "Lightning strike", "Dark blocker", "Bone stack", "Ice block", "Bone block, wide", "Metal block, tall", "Force field"};
   auto has = [&](const char* s) { return e.file.find(s) != std::string::npos; };
-  const bool is = (has("logicactor") && !has("exitritual")) || has("cameramodifier") || has("force/") || has("schematic_ground") || has("invisibleground") || has("shadowcastfrieze") || has("lightfrieze") || has("simplefog") || FAINT.count(e.name) || e.group == "Effects" || const_cast<Catalog&>(catalog_).unseen(e);
+  const bool is = (has("logicactor") && !Cook::ending(e.file)) || has("cameramodifier") || has("force/") || has("schematic_ground") || has("invisibleground") || has("shadowcastfrieze") || has("lightfrieze") || has("simplefog") || FAINT.count(e.name) || e.group == "Effects" || const_cast<Catalog&>(catalog_).unseen(e);
   return faint_[&e] = is;
 }
 /** Half the size of the icon over a thing, 0 without one. */

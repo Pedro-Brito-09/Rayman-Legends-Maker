@@ -21,7 +21,7 @@ void Editor::goBack() {
   while (page_ == Page::Profile && !trail_.empty() && trail_.back().page == Page::Profile && trail_.back().about["who"].str() == here) trail_.pop_back();
   if (trail_.empty()) return backToList();
   Step to = trail_.back(); trail_.pop_back(); page_ = to.page;
-  if (page_ == Page::Details) { detail_ = to.about; tools_ = false; fetchTimes(detail_["id"].str().substr(0, 40)); } else if (page_ == Page::Profile) { profileAsk_++; profileNote_.clear(); showProfile(to.about); }
+  if (page_ == Page::Details) { detail_ = to.about; tools_ = false; if (talk_ && commentsOn_) fetchTalk(); fetchTimes(detail_["id"].str().substr(0, 40)); } else if (page_ == Page::Profile) { profileAsk_++; profileNote_.clear(); showProfile(to.about); }
 }
 /** A name that opens its owner's profile; only a name if the server has none. `who`: their number or their maker code. */
 void Editor::nameLink(const std::string& id, const std::string& who, const std::string& text, float x, float y, float w, float size, uint32_t colour, float align) {
@@ -46,9 +46,11 @@ void Editor::face(const Value& p, float x, float y, float radius) {
   if (in < 1) { static const uint32_t COLOURS[] = {0xff5865f2, 0xff2f9e6e, 0xffd9822b, 0xffc2415c, 0xff7a52c7, 0xff2b8fb8}; int sum = 0; for (char q : who) sum += q; gfx_.circle(c, radius * s, COLOURS[sum % 6]); ui_.label(name.empty() ? "?" : std::string(1, char(toupper(uint8_t(name[0])))), x, y, radius * 1.1f, WHITE, .5f); }
   if (photo) gfx_.disc(*photo, c, radius * s, fade(WHITE, in));
 }
+/** With the tabs on top when it was not opened from another page: then it is the player's own. */
 void Editor::profilePage(Rect r) {
+  const Rect page = r; const bool tabs = trail_.empty(); if (tabs) { if (menuTabs(r, MenuTab::Me)) return; r.y += 38; r.h -= 38; } auto out = [&](Rect b) { if (tabs) return menuClose(page); if (!ui_.button("back", b, "Back")) return false; goBack(); return true; };
   const Value p = profile_; float x = r.x + 40, w = r.w - 80, m = r.x + r.w / 2, foot = r.y + r.h - 54; bool you = p["you"].truthy();
-  if (p.isNull()) { ui_.label("Player", m, r.y + 40, 24, INK, .5f); ui_.note(profileNote_, m, r.y + 260, 17, INK); if (ui_.button("back", {m - 70, foot, 140, 34}, "Back")) goBack(); return; }
+  if (p.isNull()) { if (!tabs) ui_.label("Player", m, r.y + 40, 24, INK, .5f); ui_.note(profileNote_, m, r.y + 260, 17, INK); out({m - 70, foot, 140, 34}); return; }
   float age = ui_.time() - profileAt_, pop = std::min(1.f, age / .45f), e = 1 - (1 - pop) * (1 - pop) * (1 - pop), tx = x + 124;
   ui_.grow({x, r.y + 34, 100, 100}, .6f + .4f * e + .12f * std::sin(pop * 3.1416f)); face(p, x + 52, r.y + 84, 46); gfx_.pop();
   ui_.labelFit(p["name"].str().substr(0, 40), tx, r.y + 56, w - 124, 28, BLUE); float ty = r.y + 86;
@@ -65,21 +67,11 @@ void Editor::profilePage(Rect r) {
   y += 84; const auto& all = p["levels"].items(); int shared = p["shared"].i(); ui_.label(you ? "Your levels" : "Levels by " + p["name"].str().substr(0, 24), x, y, 18, INK); if (shared > int(all.size())) ui_.label("the newest " + std::to_string(all.size()), x + w, y, 14, BROWN, 1);
   y += 16; float bottom = r.y + r.h - 66;
   if (all.empty()) ui_.label(you ? "You have not shared a level yet" : "None yet", m, y + (bottom - y) / 2, 16, INK, .5f);
-  else ui_.scroll("theirs", {x, y, w, bottom - y}, [&](float t) {
-    float t0 = t; for (size_t k = 0; k < all.size(); k++, t += 62) {
-      if (t < y - 62 || t > bottom) continue; const Value& l = all[k]; std::string n = std::to_string(k), id = l["id"].str().substr(0, 40); auto row = ui_.row("theirs", t); float lit = ui_.glow("their" + id, ui_.hover({x, t, w - 14, 56})), more = 3 * lit;
-      gfx_.fill({x * ui_.s, t * ui_.s, (w - 14) * ui_.s, 56 * ui_.s}, fade(0xff406fb4, .1f + .18f * lit)); picture(l, {x + 3 - more, t + 3 - more * .56f, 88.9f + 2 * more, 50 + 1.12f * more}, {x, y, w, bottom - y});
-      ui_.labelFit(l["name"].str(), x + 102, t + 17, 300, 17, INK); int plays = l["plays"].i(), likes = l["likes"].i(); { float at = fact(Mark::Plays, std::to_string(plays), x + 102, t + 40, 13, BROWN, "Played " + amount(plays, "time", "times")); at = fact(Mark::Likes, std::to_string(likes), at, t + 40, 13, BROWN, amount(likes, "like", "likes")); if (const Value* c = l.find("teensies")) fact(Mark::Teensies, std::to_string(c->i()), at, t + 40, 13, BROWN, c->i() ? amount(c->i(), "Teensy", "Teensies") + " to free" : "No Teensies to free"); }
-      if (l["hidden"].truthy()) ui_.label("hidden", x + 412, t + 40, 13, 0xffb03020); else if (Best best = bestOf(id); best.time > 0) fact(Mark::Best, clock(best.time), x + 412, t + 40, 13, 0xff287a30, "Your best time");
-      if (ui_.button("tplay" + n, {x + w - 148, t + 13, 58, 30}, "Play", true)) leaveFor([this, id, l, p] { trail_.push_back({Page::Profile, p}); detail_ = l; tools_ = false; fetchLevel(id, true); });
-      if (ui_.button("tmore" + n, {x + w - 82, t + 13, 58, 30}, "More")) openDetails(l);
-    }
-    return t - t0;
-  });
+  else cards("theirs", {x, y, w, bottom - y}, all);
   if (page_ != Page::Profile) return;
   if (you && !who_.empty()) {
-    if (ui_.button("renew", {x, foot, 190, 34}, "Update from Discord")) startLink();
-    if (ui_.button("account", {r.x + r.w - 40 - 130, foot, 130, 34}, "Account")) { follow(); page_ = Page::Account; }
+    if (ui_.button("renew", {x, foot, 190, 28}, "Update from Discord")) startLink();
+    if (ui_.button("account", {r.x + r.w - 40 - 130, foot, 130, 28}, "Account")) { follow(); page_ = Page::Account; }
   }
-  if (ui_.button("back", {m - 70, foot, 140, 34}, "Back")) goBack();
+  out({m - 70, foot, 140, 34});
 }

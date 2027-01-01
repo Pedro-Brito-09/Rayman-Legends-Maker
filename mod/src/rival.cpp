@@ -81,6 +81,6 @@ void Editor::chooseRival(const std::string& id) {
 int Editor::raceMode() const { const Value* v = settings_.find("race"); return v ? std::clamp(v->i(), 0, 2) : 1; }
 void Editor::raceButton(Rect r) {
   constexpr const char* WHO[] = {"Ghost: nobody", "Ghost: your best", "Ghost: the fastest"}; int m = raceMode();
-  if (ui_.button("race", r, WHO[m], m > 0)) { settings_.at("race") = (m + 1) % 3; store_.saveSettings(settings_); }
+  if (ui_.button("race", r, WHO[m])) { settings_.at("race") = (m + 1) % 3; store_.saveSettings(settings_); }
   if (ui_.hover(r)) ui_.tip("Who runs along when you play. Click for the next, or press Race next to a time");
 }

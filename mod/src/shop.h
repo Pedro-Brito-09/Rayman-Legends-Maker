@@ -8,7 +8,7 @@
 struct Shop {
   std::wstring game; Catalog catalog; GameFiles files; bool ok;
   explicit Shop(const std::wstring& folder) : game(folder) { ok = catalog.open(game); files.open(game); }
-  bool read(const std::string& path, Value& v) { Bytes b; return ok && files.read(path + ".ckd", b) && catalog.codec().read(b, "scene", v); }
+  bool read(const std::string& path, Value& v) { Bytes b; return ok && (catalog.standIn(path, v) || (files.read(path + ".ckd", b) && catalog.codec().read(b, "scene", v))); }
   bool save(const Value& v, const std::string& name) { Bytes b; return catalog.codec().write(v, "scene", b) && write(game, std::wstring(name.begin(), name.end()), b.data(), b.size()); }
   /** The folder of our own files, with a \ at its end. */
   static std::wstring folder(const std::wstring& game) { return game + L"\\cache\\itf_cooked\\pc\\world\\leveleditor\\"; }

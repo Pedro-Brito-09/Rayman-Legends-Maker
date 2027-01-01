@@ -71,7 +71,16 @@ void Ui::panel(Rect r, const std::string& title) {
   if (r.has(in.x, in.y)) over_ = true;
   if (!title.empty()) label(title, r.x + r.w / 2, r.y + 44, 20, INK, .5f);
 }
+bool Ui::area(const std::string& id, Rect r) {
+#ifdef PANELS
+  spots[id] = r;
+#endif
+  const bool over = hover(r); if (over && in.pressed) hot_ = id; if (!(over && in.released && hot_ == id)) return false; noise(Sound::Click); return true;
+}
 bool Ui::button(const std::string& id, Rect r, const std::string& text, bool active, bool enabled) {
+#ifdef PANELS
+  spots[id] = r;
+#endif
   bool over = enabled && hover(r), click = false;
   if (over && in.pressed) hot_ = id;
   bool press = over && in.down && hot_ == id;
@@ -122,6 +131,9 @@ bool Ui::slider(const std::string& id, Rect r, float& v, float lo, float hi) {
   return changed;
 }
 bool Ui::textField(const std::string& id, Rect r, std::string& v, const std::string& hint, size_t max) {
+#ifdef PANELS
+  spots[id] = r;
+#endif
   if (hover(r) && in.pressed) { if (focus_ == id && in.dbl && !v.empty()) marked_ = id; else marked_.clear(); focus_ = id; blink_ = 0; }
   bool on = focus_ == id, changed = false; if (!on && marked_ == id) marked_.clear();
   if (on) {

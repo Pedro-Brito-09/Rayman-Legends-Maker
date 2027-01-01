@@ -48,23 +48,14 @@ void Editor::sublevelRows(Item& i, float x, float& y, float w) {
 /** Asks for the levels under a shared hub, once until something may have changed. */
 void Editor::fetchSubs(const std::string& id) {
   if (subs_.count(id)) return; subs_[id]; connect();
-  online_.ask("GET", "/levels?hub=" + Online::escape(id), "", [this, id](int status, const Value& v, const std::string&) { if (status != 200) { subs_.erase(id); spread_.erase(id); return say(v["error"].str(), true); } subs_[id] = v["levels"]; ui_.replay("subs"); });
+  online_.ask("GET", "/levels?hub=" + Online::escape(id), "", [this, id](int status, const Value& v, const std::string&) { if (status != 200) { subs_.erase(id); return say(v["error"].str(), true); } subs_[id] = v["levels"]; ui_.replay("subs"); });
 }
 /** What stands on the page of a hub where other levels have their best times. */
 void Editor::subList(const Value& hub, Rect r) {
   const std::string id = hub["id"].str().substr(0, 40); fetchSubs(id); const auto found = subs_.find(id); if (found == subs_.end()) return; const Value list = found->second;
   ui_.label("Levels in this hub", r.x, r.y + 8, 18, INK); if (list.isArray()) ui_.label(amount(int(list.size()), "level", "levels"), r.x + r.w, r.y + 8, 14, BROWN, 1); const float top = r.y + 26, high = r.h - 26;
   if (!list.size()) { ui_.label(list.isArray() ? "Nothing here yet" : "Looking for levels...", r.x + r.w / 2, top + 40, 15, BROWN, .5f); return; }
-  ui_.scroll("subs", {r.x, top, r.w, high}, [&](float t) {
-    const float t0 = t; for (size_t k = 0; k < list.items().size(); k++, t += 50) {
-      if (t < top - 50 || t > top + high) continue; const Value& l = list.items()[k]; const std::string sub = l["id"].str().substr(0, 40), n = std::to_string(k); auto row = ui_.row("subs", t); const float w = r.w - 14, lit = ui_.glow("sub" + sub, ui_.hover({r.x, t, w, 46})); gfx_.fill({r.x * ui_.s, t * ui_.s, w * ui_.s, 46 * ui_.s}, fade(0xff406fb4, .1f + .18f * lit));
-      picture(l, {r.x + 3, t + 3, 71, 40}, {r.x, top, r.w, high}); ui_.labelFit(l["name"].str(), r.x + 84, t + 23, w - 84 - 370, 16, INK); float at = r.x + w - 360; if (int h = l["hard"].i(); h && skullsOn_) skulls("", at, t + 23, 15, std::min(h, 5)); at += 100;
-      if (Best best = bestOf(sub); best.time > 0) fact(Mark::Best, clock(best.time), at, t + 23, 13, 0xff287a30, "Your best time");
-      if (ui_.button("sp" + n, {r.x + w - 134, t + 8, 62, 30}, "Play", true)) { leaveFor([this, sub, l] { detail_ = l; tools_ = false; fetchLevel(sub, true); }); return t - t0; }
-      if (ui_.button("sm" + n, {r.x + w - 66, t + 8, 60, 30}, "More")) { openDetails(l); return t - t0; }
-    }
-    return t - t0;
-  });
+  cards("subs", {r.x, top + 4, r.w, high - 4}, list.items());
 }
 
 /** When a painting in a hub is entered: where to come back to. */

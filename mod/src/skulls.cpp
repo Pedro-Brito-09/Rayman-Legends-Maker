@@ -51,7 +51,7 @@ void Editor::rate(const std::string& act, int n, bool again) {
       return online_.ask("POST", "/me", Value::object({{"done", Value::object({{id, Value::array({b.time, b.rev})}})}}).dump(), [this, id, act, n](int, const Value&, const std::string&) { if (detail_["id"].str() == id) rate(act, n, true); });
     if (status != 200) return say(v["error"].str(), true);
     if (vote) { Best b = bestOf(id); b.vote = n; keepBest(id, b); store_.saveSettings(settings_); }
-    if (detail_["id"].str() == id) detail_ = v; auto& now = listed_.at("levels").items(); for (auto& l : now) if (l["id"].str() == id) l = v;
+    renewed(v);
     say(act == "lock" ? n ? "Locked at " + std::string(WORDS[n]) : "Unlocked. The votes decide again" : vote ? "Thank you for your vote" : "Changed for everyone");
   });
 }

@@ -37,6 +37,8 @@ While you are in the editor or a custom level, the game does not save, so nothin
   - Scenery made with **Dress it up** and attached objects do not follow single points, only the ground as a whole.
   - After the last step it can **Go back** the same way, **Start over**, or **Stay** there.
 - **Trigger** (in Logic): one object for everything that sets something off. Choose when: a player gets in, every player is in, a player hits it, the camera sees it, or all enemies in it are beaten. Then choose how often, and whether it sets things off, turns them on or turns them off. **Delay** makes it wait before that happens.
+- **Treasure chest** (in Collectibles): press **Add a stop** in its panel and drag the stop where the chest should go. Every stop says how the chest gets there: run, jump, take off, fly, land, swim, dive, along the ceiling, wait there for the players, or tease them there until a trigger linked to the chest goes off again. It can also have speeds of its own, and from any stop on the chest can be open to hits or not, and in view of the camera or not. **Add a stop after this** puts one in between. The chest sets off when a player comes close, or when a trigger linked to it goes off, and can be hit open at its last stop, where it gives its lums.
+- **Rescue rooms** (in Basics) are hidden rooms with a small challenge and a Teensy, mostly the King or the Queen. Place a **Rescue door** in the level and press **Add its entrance** in its panel; drag the entrance to where the room is. Doors seen from the side are entered, and left, on the side their opening faces (**H** turns them); touching their back hurts. Build the challenge there, with a Teensy cage at the end and a **Rescue ritual** next to the cage. Once the Teensy is free the players celebrate, come back next to the door and get a heart from the Teensy. A Checkpoint next to the door counts as reached from then on; without one the mod adds an unseen one. The ritual takes the closest Teensy and the door of its own room; link it (L) to another cage or door to choose yourself. A rescue does not end the level: that still takes an Exit door.
 - **Relay:** passes a trigger on to what it is linked to. It can also pause and resume what moves, or turn things on and off, and it has a **Delay** of its own.
 - **Camera shake:** link a trigger to it. Choose a small jolt, a big jolt or a rumble.
 - **Music trigger:** plays another song when a player gets in, or stops the music. **Sound zone** plays rain, wind and other sounds of the game around the players.
@@ -74,32 +76,34 @@ While you are in the editor or a custom level, the game does not save, so nothin
 - **Camera zone** (in Logic): changes the camera's distance while a player is inside, as usual, slowly or at once. With **View stays inside it** the camera stops at the zone's edges; in a zone no larger than the screen it stands still. **Left**, **Right**, **Top** and **Bottom** stop it at just those edges. The edge of the screen then stops the players too, so where they should leave, let a second zone with a higher **Priority** overlap.
 - **Sounds:** the editor uses the game's own menu sounds, as loud as sound effects are in the game's options. Turn them off under Help (F1), "Editor sounds".
 - **Cups and Teensies:** **About level** sets how many lums the bronze, silver and gold cup take (normally 150, 300 and 600). There is no lucky ticket in custom levels. The Teensy counter is out of 10, or out of 3 if you choose that. You can also type any other number: then a Teensy with the count shows when one is freed and in the pause menu, instead of the game's own counter. **None** leaves the counter out. Out of 10 or 3, each Teensy you place gets the next index in the counter; its panel shows it and lets you change it.
+- **Teensies' looks:** select a Teensy, or anything one waits in, and pick **Who it is** and **Clothes**: yellow, orange, green, blue or purple, the colours they wear in the five worlds of the game. A **Leaf screw** can have a Teensy inside too: choose it under **What is inside**. Players ground pound next to the plant to pull out a cage, then hit the cage. It counts like any other.
 - **3D view:** the **3D** button or C shows the level from the side. Drag with the right button to look around, hold W and S to fly forward and back through the depth, A and D to go sideways, and E and Q to go up and down (while nothing is selected). F takes you to the selected object, whatever its depth. The blue handle of a selected object pulls it nearer or pushes it away. C goes back.
 - **Handles:** **Normal**, **Move**, **Rotate** and **Scale** at the top left of the level (or M) choose what a selected object's handles do. Move has an arrow for each direction (also depth, in the 3D view) and a square for moving freely; Rotate has a ring; Scale has one handle for the width, one for the height and a square for both. They also work on ground and on several objects at once, which always keep their proportions. Hold Ctrl for no snapping.
 - **Grid:** the **Grid** button shows or hides the grid (as does G) and sets its size. Snapping has its own button and also works while the grid is hidden.
 - **Tint and fog:** a selected object has a **Tint**, which colours its picture, and a **Fog colour**, which fades it towards one colour, as the game does with far-away scenery (Ubi-Canvas calls it ColorFog).
 - **Mood:** music (203 songs from the game, sorted by world, with the musical levels, the dojo, invasions, bosses and Back to Origins), sky colour, light and picture effects. The light has three parts: **Background** (deeper than -0.9), **Middle** (where the players are) and **Foreground** (nearer than 0.9), each with a light from the front and one from behind that shines on the edges. If the foreground has its own light, light objects only light their own part. Music starts when you play the level, not in the editor. If you hear none, check that music is turned up in the game's own options.
+- **Modded assets:** **Modded** in the palette holds objects other players made, and **Get more assets** opens the marketplace. A level that uses them asks players to download them before it starts. They are kept in a file of their own in the game's folder, `RL_Maker.ipk`; no file of the game is changed. How to make and share your own: [assets/README.md](../assets/README.md).
 - **F1** lists every key.
 
 Levels are saved in `LevelEditor\levels`, one small `.json` file each. They only name the game's objects and contain none of its art, so they are safe to pass on.
 
 ## Share
 
-**About level > Share online** uploads the open level. First finish it yourself, from the start (F5) through the exit door; after any change to its objects you finish it again. This keeps out levels that cannot be done, but someone who edits the file by hand can get around it. **Levels > Online** lists everyone's: play or like them, or edit a copy of those whose maker allows it. Only the maker can update or remove a level.
+**About level > Share online** uploads the open level. First finish it yourself, from the start (F5) through the exit door; after any change to its objects you finish it again. This keeps out levels that cannot be done, but someone who edits the file by hand can get around it. **Levels** lists everyone's as cards with their picture. Point at a card and press **Play**, or click it to open its page, where you can also like it or edit a copy if its maker allows that. Only the maker can update or remove a level.
 
 **Who can remix it:** nobody but you can open your shared level in the editor, unless you tick **Others can remix this** under **About level** and share it. To change your mind later, tick or untick it and press **Share the new version**. This is a rule of the mod, not a lock: to play a level the game has to download it, so someone with tools of their own could still get at it.
 
 That right belongs to the secret `id` in `LevelEditor\settings.json`, so keep that file private and backed up.
 
-**More** on a level shows all about it: plays, likes, Teensies, objects, times and how many lums each cup takes. Point at a picture to read what it stands for. Levels shared before 1.9.7 say nothing about Teensies and cups until their maker shares them again. There you can report it (rude, broken, copied, something else), hide it, or hide everything by its maker. Hiding is only for you; undo it under **My levels > Shared online > Hidden**.
+The page of a level shows all about it: plays, likes, Teensies, objects, times and how many lums each cup takes. Point at a picture to read what it stands for. Levels shared before 1.9.7 say nothing about Teensies and cups until their maker shares them again. Under **More** on that page you can report it (rude, broken, copied, something else), hide it, or hide everything by its maker. Hiding is only for you; undo it under **My levels > Shared online > Hidden**.
 
-**Add to gallery**, at the bottom right of that page, hangs a painting of the level at the right end of your Main Gallery, which grows to make room. Jump into it to play, like into any other painting; afterwards you are back in front of it. Stand under it and press the suitcase button (**P**, or **Y** on a gamepad) to open the page of the level. Its frame shows how hard the level is. On that page the same button takes the painting down again. Up to 12 levels can hang there, and only you see them.
+**Add to gallery**, under **More** on that page, hangs a painting of the level at the right end of your Main Gallery, which grows to make room. Jump into it to play, like into any other painting; afterwards you are back in front of it. Stand under it and press the suitcase button (**P**, or **Y** on a gamepad) to open the page of the level. Its frame shows how hard the level is. The same button takes the painting down again. Up to 12 levels can hang there, and only you see them.
 
-**Painting** (in Basics) takes players to another shared level. Open that level's page, press **Copy id**, and paste it as the painting's **Level Id**: it then shows that level's picture and difficulty by itself. Players jump into it as into the game's own paintings. With **Count as completion** on, jumping in finishes your level, with the time and lums so far; such a painting can take the place of the exit. Off, players leave without finishing. When you try it from the editor, F2 or finishing the other level brings you back to yours.
+**Painting** (in Basics) takes players to another shared level. Open that level's page, press **More**, then **Copy id**, and paste it as the painting's **Level Id**: it then shows that level's picture and difficulty by itself. Players jump into it as into the game's own paintings. With **Count as completion** on, jumping in finishes your level, with the time and lums so far; such a painting can take the place of the exit. Off, players leave without finishing. When you try it from the editor, F2 or finishing the other level brings you back to yours.
 
-**Hubs.** A hub is a level that leads to other levels of yours. Tick **Make it a hub** on the New level page, or **This is a hub** under About level. It needs a Start and an Exit door, but nobody has to finish it before you share it, and it has no Teensies, times or difficulty. Under Your levels, **+ Add level** next to a hub makes a level under it; for a level you already have, pick the hub at **Under** on its About level page. Levels under a hub show indented below it, on your PC and online, and on the page of the hub in place of the best times. Put a Painting in the hub for each of them: its panel lists them to pick from, once they are shared. Players who finish or leave such a level come back to the hub, in front of its painting. Share again after you change which hub a level is under.
+**Hubs.** A hub is a level that leads to other levels of yours. Tick **Make it a hub** on the New level page, or **This is a hub** under About level. It needs a Start and an Exit door, but nobody has to finish it before you share it, and it has no Teensies, times or difficulty. Under Your levels, **+ Add level** next to a hub makes a level under it; for a level you already have, pick the hub at **Under** on its About level page. Levels under a hub show indented below it, on your PC, and online on the page of the hub in place of the best times. Put a Painting in the hub for each of them: its panel lists them to pick from, once they are shared. Players who finish or leave such a level come back to the hub, in front of its painting. Share again after you change which hub a level is under.
 
-When you share, the game takes a screenshot of the view behind the **About level** page, without the editor's panels. Move the view first to choose it; sharing again replaces it. To change only the picture, press **Retake picture** on the page of your level (**More**) or in **About level**, move the view and press **Take picture**. A level without a screenshot shows a small picture of its busiest spot, drawn on your PC with your palette pictures. If you see dots in place of objects, open a level and press **Show pictures** on the left once.
+When you share, the game takes a screenshot of the view behind the **About level** page, without the editor's panels. Move the view first to choose it; sharing again replaces it. To change only the picture, press **Retake picture** under **More** on the page of your level or in **About level**, move the view and press **Take picture**. A level without a screenshot shows a small picture of its busiest spot, drawn on your PC with your palette pictures. If you see dots in place of objects, open a level and press **Show pictures** on the left once.
 
 Both need a level server. The mod uses https://rayman-legends-editor.duckdns.org; players cannot change it in the game. To try another one, close the game and set `"server"` in `LevelEditor\settings.json`. To move everyone, change the address in `mod/src/browse.cpp` and hand out a new version.
 
@@ -108,19 +112,29 @@ Both need a level server. The mod uses https://rayman-legends-editor.duckdns.org
 Levels have one to five skulls, the ones the game uses itself.
 
 - **The maker's guess:** pick skulls under **About level** before you share. You can change it later on the level's page.
-- **Votes:** the first time you finish somebody else's level, the game asks how hard it was. Only players with a linked Discord account who finished the level can vote, once each. Change your vote under **More** on that level.
+- **Votes:** the first time you finish somebody else's level, the game asks how hard it was. Only players with a linked Discord account who finished the level can vote, once each. Change your vote on the page of that level.
 - **What is shown:** the maker's guess until 3 players voted, then the average of the votes. A level without a guess shows the votes from the first one on.
 - **Finding levels:** the skull button above the list shows only levels of one difficulty. Click it again for the next.
 - **Moderators** see a **Lock** button there. It keeps the difficulty as it is; clicking a skull sets another one and locks that. Votes are still counted meanwhile, and decide again after **Unlock**.
+
+## Comments
+
+**Comments** on the page of a shared level or hub shows what players wrote about it, newest first. Everyone can read them; to write one, link your Discord account. A comment has up to 200 letters. A level keeps its newest 100 comments, and up to 20 by the same player. Letters the game's font does not have become plain ones, or a question mark.
+
+- **Delete** takes away your own comment. On your own level you can delete anyone's.
+- **Report** tells the moderators about one. After reports from 3 different addresses it disappears until a moderator looks.
+- Your comments go when you delete your account, and all comments of a level go when it is removed.
 
 ## Moderators
 
 A level disappears for everyone once 3 different addresses reported it, until a moderator looks. To make yourself a moderator:
 
-1. In the game open **Levels > Online** and click your name at the bottom, then **Account**. Your maker code is there.
+1. In the game open the level browser and click your name at the top, then **Account**. Your maker code is there.
 2. Run `powershell -ExecutionPolicy Bypass -File tools\vps.ps1 -Vps <address> -Key <key file> moderator` and type the code, or run `levels moderator <code>` on the VPS itself. The same command again undoes it. (On a PC: `node relay/server.mjs moderator <code>`, then restart the server.)
 
-You then get a **Reports** tab, and more buttons under **More**: *It is fine* (clears the reports and shows the level again), *Hide for everyone*, *Block maker* (all their levels disappear and they cannot share or report) and *Remove for ever*.
+You then get a **Reports** button next to the search, and more buttons under **More** on the page of a level: *It is fine* (clears the reports and shows the level again), *Hide for everyone*, *Block maker* (all their levels disappear and they cannot share or report) and *Remove for ever*.
+
+Levels with reported comments are in that list too. Next to a reported comment are *It is fine*, *Delete* and *Block*, which hides all levels and comments of its writer.
 
 - A blocked maker stays blocked with that Discord account, but could make another one. On a server without accounts, deleting the mod's `settings.json` is enough.
 - If the server runs behind a proxy, set `"trustProxy": true` in its settings. Otherwise all reports seem to come from one address and nothing is hidden by itself. Without a proxy leave it out, or anyone can fake their address.
@@ -138,7 +152,7 @@ Name and picture are taken from Discord when you link. After changing them there
 
 ## Best times
 
-**More** on a level shows its leaderboards, 50 places each, and how many players finished it:
+**Best times** on the page of a level shows its leaderboards, 50 places each, and how many players finished it:
 
 - **Fastest**: the best times.
 - **All Teensies**: the best times of runs in which every Teensy of the level was freed. Nobody gets on it in a level without Teensies.
@@ -156,7 +170,7 @@ When you finish a level from its start, the mod keeps a recording of your best r
 
 An online level begins with a quick **3, 2, 1, GO** (one second in all), when you join and when you restart it. Until GO everybody stands at the start and only the pause menu works; then the clock, the recording and the ghosts start together. When you try your own level from the editor there is no countdown, but the clock also waits until you have landed. Runs from before version 1.9.10 began a moment after the player could move, so those ghosts have a small lead.
 
-**More** on a level has a **Ghost** button that says who runs along whenever you press **Play**: nobody, your best, or the fastest. **Race** next to a time picks that run for one go, on any of the three leaderboards. At the end you see how much faster or slower you were.
+The page of a level has a **Ghost** button that says who runs along whenever you press **Play**: nobody, your best, or the fastest. **Race** next to a time picks that run for one go, on any of the three leaderboards. At the end you see how much faster or slower you were.
 
 To race several at once, tick the boxes next to their times, on one leaderboard or on all three, and press **Race them**. Each ghost then has its name above it. The game can show four characters at once, so four ghosts fit, or fewer when a run was made by several players.
 
@@ -201,7 +215,7 @@ By default only this PC can reach the server. For other players it has to run on
 
 ## Remove the mod
 
-Delete `dinput8.dll` and `LevelEditor` from the game's folder, and `cache\itf_cooked\pc\world\leveleditor`. Copy `LevelEditor\levels` first if you want to keep your levels.
+Delete `dinput8.dll`, `RL_Maker.ipk` and `LevelEditor` from the game's folder, and `cache\itf_cooked\pc\world\leveleditor`. Copy `LevelEditor\levels` first if you want to keep your levels.
 
 ### How it saves space and requests
 
@@ -215,6 +229,8 @@ Levels and the list are packed before they are stored (`relay/pack.mjs`): levels
 | Link Discord for the first time | 4 at most |
 | Look at a level's leaderboard | 1 the first time, then 0 while the server remembers it |
 | Open a level | 1 the first time, then 0 while the server remembers it |
+| Read a level's comments | 1 the first time, then 0 while the server remembers them; 0 if there are none |
+| Write, delete or report comments | 1 for all changes to a level's comments within a minute, and 1 for its piece of the list |
 | Set a new best time with its run | 1 for the run; the time goes with the leaderboard and the account |
 | Set a new best with all Teensies or most lums | 1 for its run, if it is not the best time too; the rest goes with the leaderboard |
 | Race a ghost | 1 the first time, then 0 while the server remembers it |

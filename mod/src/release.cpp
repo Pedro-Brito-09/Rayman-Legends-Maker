@@ -15,8 +15,9 @@ const std::string LATEST = "https://api.github.com/repos/Pedro-Brito-09/Rayman-L
 constexpr size_t MOST = 64u << 20;
 constexpr const char* OFFLINE = "GitHub cannot be reached. Check your internet connection";
 struct Handle { HINTERNET h; ~Handle() { if (h) WinHttpCloseHandle(h); } operator HINTERNET() const { return h; } };
+}
 /** The status, or 0 without an answer. WinHTTP follows redirects, but never from https to http. */
-int fetch(const std::string& url, size_t most, Bytes& out, const std::function<void(size_t)>& came = {}) {
+int release::fetch(const std::string& url, size_t most, Bytes& out, const std::function<void(size_t)>& came) {
   std::wstring u(url.begin(), url.end()), host(256, 0), path(2048, 0); URL_COMPONENTS c{}; c.dwStructSize = sizeof c; c.lpszHostName = host.data(); c.dwHostNameLength = 256; c.lpszUrlPath = path.data(); c.dwUrlPathLength = 2048;
   if (!WinHttpCrackUrl(u.c_str(), 0, 0, &c)) return 0;
   Handle s{WinHttpOpen(L"RaymanLevelEditor/1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0)}; if (!s) return 0; WinHttpSetTimeouts(s, 8000, 8000, 15000, 30000);
@@ -27,10 +28,11 @@ int fetch(const std::string& url, size_t most, Bytes& out, const std::function<v
   Bytes b(65536); for (;;) { if (!WinHttpReadData(r, b.data(), DWORD(b.size()), &n)) return 0; if (!n) break; if (out.size() + n > most) return 0; out.insert(out.end(), b.begin(), b.begin() + n); if (came) came(out.size()); }
   return int(status);
 }
-std::string sha256(const Bytes& b) {
+std::string release::sha256(const Bytes& b) {
   uint8_t h[32]; BCRYPT_ALG_HANDLE a = nullptr; if (BCryptOpenAlgorithmProvider(&a, BCRYPT_SHA256_ALGORITHM, nullptr, 0)) return "";
   const bool ok = !BCryptHash(a, nullptr, 0, const_cast<PUCHAR>(b.data()), ULONG(b.size()), h, 32); BCryptCloseAlgorithmProvider(a, 0); std::string s; if (ok) for (uint8_t x : h) { s += "0123456789abcdef"[x >> 4]; s += "0123456789abcdef"[x & 15]; } return s;
 }
+namespace {
 uint32_t number(const Bytes& b, size_t at, int size) { uint32_t v = 0; for (int k = 0; k < size; k++) v |= at + size_t(k) < b.size() ? uint32_t(b[at + size_t(k)]) << 8 * k : 0; return v; }
 /** One file out of a zip, found through the list at its end. */
 bool unzip(const Bytes& z, const std::string& name, Bytes& out) {

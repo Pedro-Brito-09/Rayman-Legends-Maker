@@ -76,24 +76,25 @@ void Editor::palette() {
     Rect r{x, y, 194, 25}; if (y > 680 || y < 60) return;
     bool over = ui_.hover(r), on = brush_ == &e; float lit = ui_.glow("e/" + e.name + e.file, over || on, 18); if (lit > 0) gfx_.fill({r.x * ui_.s, r.y * ui_.s, r.w * ui_.s, r.h * ui_.s}, fade(on ? 0xffffc93c : 0xff406fb4, (on ? .56f : .32f) * lit));
     ui_.labelFit(advanced_ ? e.name : e.title(), x + 8 + 4 * lit, y + 12.5f, 180, 14, INK);
-    if (over) { if (e.tested()) ui_.tip("The game uses it " + std::to_string(e.uses) + " times"); else ui_.tip(e.file); if (ui_.in.pressed) usePalette(e); }
+    if (over) { if (!e.pack.empty()) ui_.tip("Made by another player"); else if (e.tested()) ui_.tip("The game uses it " + std::to_string(e.uses) + " times"); else ui_.tip(e.file); if (ui_.in.pressed) usePalette(e); }
   };
   auto tile = [&](const Entry& e, Rect r) {
     if (r.y > 680 || r.y + r.h < 60) return;
     Rect at; float s = ui_.s; bool over = ui_.hover(r), on = brush_ == &e; float lit = ui_.glow("t/" + e.name + e.file, over || on); gfx_.fill({r.x * s, r.y * s, r.w * s, r.h * s}, on ? 0xffffc93c : over ? 0x90406fb4 : 0x287a5030);
-    if (pictures_.find(e.ref, at)) { ui_.grow({r.x + 9, r.y + 3, 76, 76}, 1 + .12f * lit); gfx_.image(pictures_.sheet(), {(r.x + 9) * s, (r.y + 3) * s, 76 * s, 76 * s}, at, WHITE, std::sin(ui_.time() * 5) * .07f * lit); gfx_.pop(); } else if (e.kind == Entry::Object && (faint(e) || !symbol(e.name, e.file).empty()) && sign(gfx_, catalog_.mark(e), {(r.x + 47) * s, (r.y + 41) * s}, (26 + 4 * lit) * s)) {} else ui_.label(pictures_.old(catalog_.tested()) ? "no picture yet" : "not visible", r.x + r.w / 2, r.y + 40, 12, 0xff9a7850, .5f);
-    ui_.labelFit(e.title(), r.x + 4, r.y + 88, r.w - 8, 12, INK); if (over) { ui_.tip(e.title() + ", used " + std::to_string(e.uses) + " times in the game"); if (ui_.in.pressed) usePalette(e); }
+    if (pictures_.find(e.ref, at)) { ui_.grow({r.x + 9, r.y + 3, 76, 76}, 1 + .12f * lit); gfx_.image(pictures_.sheet(), {(r.x + 9) * s, (r.y + 3) * s, 76 * s, 76 * s}, at, WHITE, std::sin(ui_.time() * 5) * .07f * lit); gfx_.pop(); } else if (e.kind == Entry::Object && (faint(e) || !symbol(e.name, e.file).empty()) && sign(gfx_, catalog_.mark(e), {(r.x + 47) * s, (r.y + 41) * s}, (26 + 4 * lit) * s)) {} else ui_.label(!e.pack.empty() ? "modded" : pictures_.old(catalog_.tested()) ? "no picture yet" : "not visible", r.x + r.w / 2, r.y + 40, 12, 0xff9a7850, .5f);
+    ui_.labelFit(e.title(), r.x + 4, r.y + 88, r.w - 8, 12, INK); if (over) { ui_.tip(e.pack.empty() ? e.title() + ", used " + std::to_string(e.uses) + " times in the game" : e.title() + ", made by another player"); if (ui_.in.pressed) usePalette(e); }
   };
   // Pictures two in a row where there are any, otherwise names.
   auto show = [&](const std::vector<const Entry*>& list, float& y) { if (!pics || advanced_) { for (auto* e : list) { row(*e, y); y += 26; } return; } for (size_t k = 0; k < list.size(); k++) { tile(*list[k], {x + float(k % 2) * 98, y, 94, 98}); if (k % 2 || k + 1 == list.size()) y += 102; } };
   ui_.scroll(advanced_ ? "all" : "list", {x - 4, top, 212, 664 - top}, [&](float y) {
     float y0 = y;
-    if (advanced_ || !search_.empty()) { std::vector<const Entry*> found; for (auto& e : catalog_.entries()) if ((advanced_ || e.offered()) && (search_.empty() || (advanced_ ? contains(e.name, search_) || contains(e.file, search_) || contains(e.also, search_) : called(e, search_)))) found.push_back(&e); if (!restyle_ && !search_.empty()) y += placedRow(x, y); if (!advanced_) y += presetRows(x, y, search_); show(found, y); if (y == y0) { ui_.label("Nothing found", x + 8, y + 14, 14); y += 30; } if (!advanced_) { int more = 0; for (auto& e : catalog_.entries()) more += !e.tested() && (contains(e.name, search_) || contains(e.file, search_)); if (more) { y += 6; if (ui_.button("more", {x, y, 194, 26}, std::to_string(more) + " more in Everything")) advanced_ = true; y += 32; } } return y - y0; }
+    if (advanced_ || !search_.empty()) { std::vector<const Entry*> found; for (auto& e : catalog_.entries()) if (!e.gone && (advanced_ || e.offered()) && (search_.empty() || (advanced_ ? contains(e.name, search_) || contains(e.file, search_) || contains(e.also, search_) : called(e, search_)))) found.push_back(&e); if (!restyle_ && !search_.empty()) y += placedRow(x, y); if (!advanced_) y += presetRows(x, y, search_); show(found, y); if (y == y0) { ui_.label("Nothing found", x + 8, y + 14, 14); y += 30; } if (!advanced_) { int more = 0; for (auto& e : catalog_.entries()) more += !e.tested() && e.pack.empty() && (contains(e.name, search_) || contains(e.file, search_)); if (more) { y += 6; if (ui_.button("more", {x, y, 194, 26}, std::to_string(more) + " more in Everything")) advanced_ = true; y += 32; } } return y - y0; }
     if (auto old = lately(); !old.empty()) { Rect r{x, y, 194, 28}; bool on = group_ == "Lately"; if (ui_.button("g/Lately", r, "Used lately", on)) group_ = on ? "" : "Lately"; if (ui_.hover(r)) ui_.tip("The last objects you placed, newest first. I picks up the object under the mouse"); y += 31; y += ui_.fold("g/Lately", on, y, [&](float t) { float t0 = t; show(old, t); return t + 5 - t0; }); }
     for (const char* g : GROUPS) {
       Rect r{x, y, 194, 28}; bool on = group_ == g; if (ui_.button(std::string("g/") + g, r, g, on)) group_ = on ? "" : g; y += 31;
       y += ui_.fold(std::string("g/") + g, on, y, [&](float t) { float t0 = t; std::vector<const Entry*> in; for (auto& e : catalog_.entries()) if (e.group == g && e.offered()) in.push_back(&e); show(in, t); return t + 5 - t0; });
     }
+    { Rect r{x, y, 194, 28}; const bool on = group_ == "Modded"; if (ui_.button("g/Modded", r, "Modded", on)) group_ = on ? "" : "Modded"; if (ui_.hover(r)) ui_.tip("Objects other players made"); y += 31; y += ui_.fold("g/Modded", on, y, [&](float t) { const float t0 = t; if (!restyle_) { if (ui_.button("gmore", {x, t, 194, 26}, "Get more assets")) openAssets(); t += 34; } std::vector<const Entry*> in; for (auto& e : catalog_.entries()) if (!e.pack.empty() && e.offered()) in.push_back(&e); show(in, t); return t + 5 - t0; }); }
     if (!restyle_) { Rect r{x, y, 194, 28}; bool on = group_ == "Presets"; if (ui_.button("g/Presets", r, "Presets", on)) group_ = on ? "" : "Presets"; if (ui_.hover(r)) ui_.tip("Groups of objects you saved, to use again in any level"); y += 31; y += ui_.fold("g/Presets", on, y, [&](float t) { return presetRows(x, t, "") + 5; }); }
     return y - y0;
   });
@@ -172,11 +173,11 @@ void Editor::inspectObject(Item& i, float x, float& y, float w) {
   if (ui_.number("sy", {r, y, h, 24}, tall, per, .02f, 200, metres ? "tall %.1f m" : "tall x %.2f")) i.scale.y = tall; if (e) if (Vec2 plain = make(*e, i.pos).scale; !(plain == i.scale) && undone("size", x + w - 18, y)) i.scale = plain; y += 28; } }
   about(x, "Below zero is behind the players, above zero in front. PgUp and PgDn"); if (!zone) about(r, "In degrees, to the left. 90 is a quarter turn. Q and E turn it too");
   ui_.number("z", {x, y, h, 24}, i.z, .02f, -1000, 1000, "depth %.2f"); if (!zone && ui_.number("a", {r, y, h, 24}, deg, .5f, -360, 360, "turn %.0f deg")) steady(i, [&] { i.angle = deg * PI / 180; }); if (!zone && i.angle != 0 && undone("turn", x + w - 18, y)) steady(i, [&] { i.angle = 0; }); y += 28;
-  const bool plain = e && e->family; if (!plain) depthButtons(i.z, x, y, w); // nobody sees those
+  const bool plain = e && e->family && strncmp(e->family, "Rescue", 6); if (!plain) depthButtons(i.z, x, y, w); // nobody sees those
   if (plain && !i.flip) y += 4; else if (!e || !e->oneWay()) { ui_.checkbox("flip", {x, y, w, 24}, "Facing the other way", i.flip); if (ui_.hover({x, y, w, 24})) ui_.tip("Swaps its left and right (H)"); y += 32; } else y += 4;
   if (e && e->pictures > 1) pictureRow(i, *e, x, y, w);
   if (e && tips(i).size() > 1) { if (ui_.button("unroll", {x, y, w, 28}, "Change its length")) { unroll(i); return; } if (ui_.hover({x, y, w, 28})) ui_.tip("Gives it two ends to drag, to make it longer or shorter"); y += 36; }
-  if (Cook::painting(i)) portraitRow(i, x, y, w); inspectKind(i, x, y, w); e = catalog_.find(i.ref); inspectBehaviour(i, x, y, w);
+  if (Cook::painting(i)) portraitRow(i, x, y, w); if (inspectRoute(i, x, y, w) || inspectRescue(i, x, y, w)) return; inspectKind(i, x, y, w); e = catalog_.find(i.ref); inspectBehaviour(i, x, y, w);
   if (e && e->file.find("cameramodifier") != std::string::npos && !Cook::paces(e->file)) {
 #define CAM "6c8dd66e/CM/"
     float z = valueOf(i, CAM "lookAtOffset/2"); auto put = [&] { i.set(CAM "lookAtOffset/2", z); i.set(CAM "lookAtOffsetMax/2", z); };
@@ -229,7 +230,7 @@ void Editor::inspectLinks(Item& i, float x, float& y, float w) {
     if (const char* t = Cook::forMurphy(kind->file) ? cook_ && cook_->murphy(level_) ? "Murphy works it: press his button near it" : "!Needs Murphy: add a Murphy trigger" : i.links.empty() ? Cook::alone(kind->file) : nullptr; t && (*t != '!' || !set || Cook::forMurphy(kind->file))) { ui_.label(*t == '!' ? t + 1 : t, x + 8, y + 6, 12, *t == '!' ? 0xffa02818 : 0xff7a5030); y += 20; }
     if (float r = Cook::wakes(kind->file); !set && r >= 0) { ui_.label(r > 0 ? "Starts when a player comes close," : "Starts when a player lands on it,", x + 8, y + 6, 12, 0xff7a5030); ui_.label("or when a trigger you link says so", x + 8, y + 21, 12, 0xff7a5030); y += 35; }
   }
-  for (auto& k : level_.items) if (std::find(k.links.begin(), k.links.end(), i.id) != k.links.end()) { const Entry* by = catalog_.find(k.ref); ui_.labelFit((by && Cook::wheel(by->file) ? "Turned by " : "Set off by ") + k.name, x + 8, y + 10, w - 8, 12, 0xff7a5030); y += 20; }
+  for (auto& k : level_.items) if (std::find(k.links.begin(), k.links.end(), i.id) != k.links.end()) { const Entry* by = catalog_.find(k.ref); ui_.labelFit((by && Cook::wheel(by->file) ? "Turned by " : isStop(i) ? isChest(k) || isStop(k) ? "Comes after " : "Linked from " : "Set off by ") + k.name, x + 8, y + 10, w - 8, 12, 0xff7a5030); y += 20; }
   y += 6;
 }
 void Editor::inspectSettings(Item& i, float x, float& y, float w) {
@@ -268,7 +269,7 @@ void Editor::statusBar() {
 }
 
 void Editor::pages() {
-  static const int DEEP[] = {0, 2, 3, 1, 1, 1, 9, 1, 3, 3, 4, 4, 3, 1, 3, 1, 2, 5, 1, 2, 2}; static_assert(std::size(DEEP) == size_t(Page::COUNT)); // None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, Recap
+  static const int DEEP[] = {0, 2, 3, 1, 1, 1, 9, 1, 3, 3, 4, 4, 3, 1, 3, 1, 2, 5, 1, 2, 2, 3, 3}; static_assert(std::size(DEEP) == size_t(Page::COUNT)); // None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, Recap, Assets, Needs
   static Vec2 from; static float turned = -9; auto name = [](Page p) { return "page" + std::to_string(int(p)); };
   if (page_ != shownPage_) { // deeper pages come from the right, and going back turns that around
     int was = DEEP[int(shownPage_)], now = DEEP[int(page_)]; if (backwards_ && now == was) now--; backwards_ = false; bool pop = !was || !now || was == 9 || now == 9; ui_.noise(now == 9 ? Sound::Ask : !now ? Sound::PageOut : pop ? Sound::PageIn : Sound::Swipe, pop || now >= was ? 1.f : .85f); float way = pop ? 0 : now >= was ? 1.f : -1.f; from = page_ == Page::Mood ? Vec2{340, 0} : pop ? Vec2{0, now == 9 ? 0.f : 40.f} : Vec2{110 * way, 0};
@@ -277,7 +278,7 @@ void Editor::pages() {
   if (float dark = ui_.glow("dark", page_ == Page::Pause || page_ == Page::Settings || (page_ == Page::Changes && newsFrom_ == Page::Pause) || (page_ == Page::Confirm && other_), 9); dark > 0) gfx_.fill({0, 0, gfx_.width(), gfx_.height()}, fade(0xa008142a, dark));
   if (page_ == Page::None) return;
   if (page_ != Page::Confirm) { asked_ = page_; other_ = nullptr; }
-  Page now0 = page_; float W = ui_.w(); bool side = page_ == Page::Mood; bool small = page_ == Page::Pause || page_ == Page::Settings; Rect r = side ? Rect{W - 330, 54, 324, 624} : now0 == Page::Rate ? Rect{W / 2 - 200, 270, 400, 230} : small ? Rect{W / 2 - 190, page_ == Page::Pause ? 86.f : 110.f, 380, page_ == Page::Pause ? 555.f : 500.f} : Rect{W / 2 - 380, 62, 760, 600};
+  Page now0 = page_; float W = ui_.w(); bool side = page_ == Page::Mood; bool small = page_ == Page::Pause || page_ == Page::Settings; const float wide = page_ == Page::Browse || page_ == Page::Levels || page_ == Page::Details || page_ == Page::Profile || page_ == Page::Assets ? std::min(940.f, W - 20) : 760; Rect r = side ? Rect{W - 330, 54, 324, 624} : now0 == Page::Rate ? Rect{W / 2 - 200, 270, 400, 230} : small ? Rect{W / 2 - 190, page_ == Page::Pause ? 86.f : 110.f, 380, page_ == Page::Pause ? 555.f : 500.f} : Rect{W / 2 - wide / 2, 62, wide, 600};
   if (ui_.time() - turned < .3f) ui_.panel(r); // so that the level does not shine through while one page takes over from another
   Page now = page_; ui_.layer(name(now), from, from.x ? 1 : now == Page::Confirm ? .75f : .9f, [&] { page(r); return page_ == now && open_; });
 }
@@ -285,7 +286,7 @@ void Editor::page(Rect r) {
   float W = ui_.w(); ui_.panel(r);
   if (page_ == Page::Levels) levelsPage(r); else if (page_ == Page::New) newPage(r); else if (page_ == Page::Mood) moodPage(r); else if (page_ == Page::Help) helpPage(r); else if (page_ == Page::Level) levelPage(r);
   else if (page_ == Page::Browse) browsePage(r); else if (page_ == Page::Details) detailsPage(r); else if (page_ == Page::Hidden) hiddenPage(r); else if (page_ == Page::Link) linkPage(r); else if (page_ == Page::Account) accountPage(r); else if (page_ == Page::Profile) profilePage(r); else if (page_ == Page::Preset) presetPage(r); else if (page_ == Page::Import) importPage(r);
-  else if (page_ == Page::Pause) pausePage(r); else if (page_ == Page::Settings) settingsPage(r); else if (page_ == Page::Rate) ratePage(r); else if (page_ == Page::Hello) helloPage(r); else if (page_ == Page::Changes) changesPage(r); else if (page_ == Page::Recap) recapPage(r);
+  else if (page_ == Page::Pause) pausePage(r); else if (page_ == Page::Settings) settingsPage(r); else if (page_ == Page::Rate) ratePage(r); else if (page_ == Page::Hello) helloPage(r); else if (page_ == Page::Changes) changesPage(r); else if (page_ == Page::Recap) recapPage(r); else if (page_ == Page::Assets) assetsPage(r); else if (page_ == Page::Needs) needsPage(r);
   else if (page_ == Page::Confirm) {
     if (other_) {
       ui_.labelFit(confirmText_, W / 2, 300, r.w - 60, 18, INK, .5f); float x = W / 2 - 266;
@@ -297,20 +298,19 @@ void Editor::page(Rect r) {
   }
 }
 void Editor::levelsPage(Rect r) {
-  float x = r.x + 40, w = r.w - 80; const bool editing = this->editing(); ui_.label("Your levels", r.x + r.w / 2, r.y + 42, 24, INK, .5f);
-  // One row, narrower while a level is open: then it has a button more.
-  float bx = x; auto next = [&](const char* id, const char* t, float wide, float slim, bool on) { float n = editing ? slim : wide; Rect q{bx, r.y + 70, n, 34}; bx += n + 8; return ui_.button(id, q, t, on); };
-  if (next("new", "New level", 125, 104, true)) { newName_.clear(); newHub_ = false; newUnder_.clear(); page_ = Page::New; return; }
-  if (next("import", "Import", 105, 80, false)) { importing_ = false; page_ = Page::Import; import_.look(folder_); return; } if (ui_.hover({bx - (editing ? 88.f : 113.f), r.y + 70, editing ? 80.f : 105.f, 34})) ui_.tip("Opens levels made with Ubi-Canvas or other modding tools");
-  if (next("folder", "Show folder", 130, 114, false)) ShellExecuteW(nullptr, L"open", store_.folder().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-  if (editing && next("copyl", "Save as copy", 0, 124, false)) { level_.name += " copy"; if (!level_.hub.empty()) level_.hub = newHubKey(); save(true); levels_ = store_.list(); }
-  if (editing && next("browse", "Online", 0, 80, false)) return goBrowse();
-  if (ui_.button("back", {r.x + r.w - 40 - 110, r.y + 70, 110, 34}, "Back")) { if (editing) page_ = Page::None; else goBrowse(); return; }
-  float tab = (w - 8) / 2; if (ui_.button("tpc", {x, r.y + 114, tab, 30}, "On this PC", !mineShown()) && mineShown()) goLevels(false); if (ui_.button("tshared", {x + tab + 8, r.y + 114, tab, 30}, "Shared online", mineShown()) && !mineShown()) goLevels(true);
-  if (mineShown()) return onlineList(r, r.y + 156);
+  if (menuTabs(r, MenuTab::Mine)) return; const float x = r.x + 40, w = r.w - 80, line = r.y + 74; const bool editing = this->editing();
+  if (ui_.button("tpc", {x, line, 110, 30}, "On this PC", !mineShown()) && mineShown()) goLevels(false); if (ui_.button("tshared", {x + 116, line, 130, 30}, "Shared online", mineShown()) && !mineShown()) goLevels(true);
+  // From the right.
+  float bx = x + w; auto next = [&](const char* id, const char* t, float wide, bool on = false) { bx -= wide; const Rect q{bx, line, wide, 30}; bx -= 8; return ui_.button(id, q, t, on); };
+  if (next("new", "New level", 110, true)) { newName_.clear(); newHub_ = false; newUnder_.clear(); page_ = Page::New; return; }
+  if (next("import", "Import", 76)) { importing_ = false; page_ = Page::Import; import_.look(folder_); return; } if (ui_.hover({bx + 8, line, 76, 30})) ui_.tip("Opens levels made with Ubi-Canvas or other modding tools");
+  if (next("folder", "Show folder", 104)) ShellExecuteW(nullptr, L"open", store_.folder().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  if (editing && next("copyl", "Save as copy", 116)) { level_.name += " copy"; if (!level_.hub.empty()) level_.hub = newHubKey(); save(true); levels_ = store_.list(); }
+  if (mineShown()) return onlineList(r, r.y + 118);
   discordButton(r);
-  if (editing && !mineShown() && ui_.button("game", {r.x + r.w / 2 - 95, r.y + r.h - 54, 190, 34}, "Back to the game")) { auto go = [this] { backToGame(); }; if (dirty_) { confirmText_ = "Leave the open level without saving it?"; confirm_ = go; page_ = Page::Confirm; } else go(); return; }
-  float y = r.y + 156;
+  if (editing && ui_.button("game", {x, r.y + r.h - 54, 150, 28}, "Back to the game")) { auto go = [this] { backToGame(); }; if (dirty_) { confirmText_ = "Leave the open level without saving it?"; confirm_ = go; page_ = Page::Confirm; } else go(); return; }
+  if (menuClose(r)) return;
+  float y = r.y + 118;
   if (store_.hasAutosave() && !editing) { if (ui_.button("auto", {x, y, w, 30}, "Continue where you left off")) { Level l; if (store_.openAutosave(l)) { level_ = kept_ = l; forget(); chosen_.clear(); file_.clear(); dirty_ = true; page_ = Page::None; cam_ = {0, 5, 34}; startEditing(); return; } say("The last unsaved work cannot be opened", true); store_.clearAutosave(); } y += 38; }
   if (levels_.empty()) { ui_.label("No levels yet. Make your first one!", r.x + r.w / 2, y + 60, 17, INK, .5f); return; }
   ui_.scroll("levels", {x, y, w, r.y + r.h - 70 - y}, [&](float t) {
@@ -385,6 +385,7 @@ void Editor::helpPage(Rect r) {
 void Editor::levelPage(Rect r) {
   float x = r.x + 50, w = r.w - 100, y = r.y + 76; ui_.label("About this level", r.x + r.w / 2, r.y + 40, 22, INK, .5f);
   auto line = [&](const char* id, const char* t, std::string& v, const char* hint, size_t max) { ui_.label(t, x, y + 14, 15); ui_.textField(id, {x + 110, y, w - 110, 28}, v, hint, max); y += 38; };
+  bool gone = false, fine = false; const Rect all{x, y, w + 16, r.y + r.h - 92 - y}; ui_.scroll("about", all, [&](float top) { y = top; // everything but the buttons, which stay at the bottom
   line("lname", "Name", level_.name, "My level", 60); line("labout", "About", level_.about, "What is it like?", 300); hubRow(x, y, w); const bool hub = !level_.hub.empty(); Goals& g = level_.goals; float at = 0; if (!hub) {
   ui_.label("Difficulty", x, y + 12, 15); if (int k = skulls("lhard", x + 110, y + 12, 24, level_.hard)) level_.hard = level_.hard == k ? 0 : k; ui_.label(level_.hard ? "Your guess, until a few players have voted" : "How hard is it? Players who finish it vote later", x + 256, y + 12, 14, 0xff7a5030); y += 36;
   ui_.label("Lums for", x, y + 12, 15); at = x + 110; int* cup[] = {&g.bronze, &g.silver, &g.gold}; static constexpr const char* CUPS[] = {"bronze", "silver", "gold"};
@@ -398,16 +399,17 @@ void Editor::levelPage(Rect r) {
   ui_.checkbox("remix", {x, y, 220, 24}, "Others can remix this", level_.remix); if (ui_.hover({x, y, 220, 24})) ui_.tip("Once shared, anyone can open a copy in their editor. When off, they can only play it. Counts from the next time you share"); y += 32;
   int ground = 0, objects = 0, moving = 0, links = 0, locked = 0; for (auto& i : level_.items) { (i.ground ? ground : objects)++; moving += i.motion.kind != 0; links += int(i.links.size()); locked += i.locked; }
   char t[160]; snprintf(t, 160, "%d ground pieces, %d objects, %d moving, %d links", ground, objects, moving, links); ui_.label(t, x, y + 16, 15); y += 40;
-  ui_.label("Check-up", x, y + 10, 17); y += 30; auto p = problems(); if (p.empty()) ui_.label(hub ? "Ready to share. A hub needs no finish" : level_.proven() ? "Ready to share. You finished it in " + clock(level_.time) : "Ready to play. Finish it from the start (F5) and you can share it", x + 10, y + 10, 15, level_.shareable() ? 0xff287a30 : 0xff1c4a90), y += 26; for (auto& q : p) { ui_.label(q, x + 10, y + 10, 15, 0xffa02818); y += 24; }
-  const float most = older_.empty() ? r.y + r.h - 96 : r.y + r.h - 168; const int room = std::max(1, int((most - y - 26 - (locked ? 44 : 0)) / 28));
+  ui_.label("Check-up", x, y + 10, 17); y += 30; auto p = problems(); fine = p.empty(); if (fine) ui_.label(hub ? "Ready to share. A hub needs no finish" : level_.proven() ? "Ready to share. You finished it in " + clock(level_.time) : "Ready to play. Finish it from the start (F5) and you can share it", x + 10, y + 10, 15, level_.shareable() ? 0xff287a30 : 0xff1c4a90), y += 26; for (auto& q : p) { ui_.label(q, x + 10, y + 10, 15, 0xffa02818); y += 24; }
+  const int room = 8;
   if (!doubts_.empty()) {
     snprintf(t, 160, int(doubts_.size()) > room ? "Worth a look (%d of %d). Click one to go there" : "Worth a look. Click one to go there", room, int(doubts_.size())); ui_.label(t, x, y + 14, 15); y += 28;
-    for (int k = 0; k < room && k < int(doubts_.size()); k++, y += 28) if (ui_.button("doubt" + std::to_string(k), {x + 10, y, w - 10, 24}, doubts_[k].text)) if (const Item* i = level_.find(doubts_[k].id)) { page_ = Page::None; select(i->id, false); look(bounds(*i)); return; }
+    for (int k = 0; k < room && k < int(doubts_.size()); k++, y += 28) if (ui_.button("doubt" + std::to_string(k), {x + 10, y, w - 10, 24}, doubts_[k].text)) if (const Item* i = level_.find(doubts_[k].id)) { page_ = Page::None; select(i->id, false); look(bounds(*i)); gone = true; return y - top; }
+    y += 8;
   }
-  if (locked) { snprintf(t, 160, "Unlock all %d locked objects", locked); if (ui_.button("unlock", {x, y + 10, 260, 30}, t)) for (auto& i : level_.items) i.locked = false; }
-  olderRows(x, r.y + r.h - 158, w);
-  if (p.empty() && level_.shareable()) ui_.label((who_.empty() ? "" : "Shared as " + who_ + ". ") + "Its picture will be the view behind this page. Move the view first if you like another", r.x + r.w / 2, r.y + r.h - 76, 14, 0xff7a5030, .5f);
-  if (ui_.button("share", {r.x + r.w / 2 - 230, r.y + r.h - 56, 190, 34}, level_.online.empty() ? "Share online" : "Share the new version", true, !online_.busy() && !sharing_ && p.empty() && level_.shareable())) share();
+  if (locked) { snprintf(t, 160, "Unlock all %d locked objects", locked); if (ui_.button("unlock", {x, y + 10, 260, 30}, t)) for (auto& i : level_.items) i.locked = false; y += 52; }
+  if (!older_.empty()) { olderRows(x, y, w); y += 64; } gone = page_ == Page::None; return y - top; }); if (gone) return;
+  if (fine && level_.shareable()) ui_.label((who_.empty() ? "" : "Shared as " + who_ + ". ") + "Its picture will be the view behind this page. Move the view first if you like another", r.x + r.w / 2, r.y + r.h - 76, 14, 0xff7a5030, .5f);
+  if (ui_.button("share", {r.x + r.w / 2 - 230, r.y + r.h - 56, 190, 34}, level_.online.empty() ? "Share online" : "Share the new version", true, !online_.busy() && !sharing_ && fine && level_.shareable())) share();
   if (const Rect b{r.x + r.w / 2 + 200, r.y + r.h - 56, 140, 34}; !level_.online.empty() && (level_.author.empty() || level_.author == who_)) { if (ui_.button("retake", b, "Retake picture", false, !online_.busy() && !sharing_)) return retakeHere(); if (ui_.hover(b)) ui_.tip("Choose a new picture for the level that is online. Nothing else about it changes"); }
   if (ui_.button("close", {r.x + r.w / 2 + 40, r.y + r.h - 56, 140, 34}, "Close")) page_ = Page::None;
 }

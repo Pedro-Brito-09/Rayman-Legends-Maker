@@ -19,6 +19,9 @@ public:
   Archive(Archive&& o) noexcept : f_(o.f_), base_(o.base_), entries_(std::move(o.entries_)) { o.f_ = nullptr; }
   ~Archive() { if (f_) fclose(f_); }
   bool read(const std::string& path, Bytes& out);
+  /** As it is stored, still packed if it was. */
+  bool raw(const Entry& e, Bytes& out);
+  void close() { if (f_) fclose(f_); f_ = nullptr; entries_.clear(); }
   const std::unordered_map<std::string, Entry>& entries() const { return entries_; }
 
 private:

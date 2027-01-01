@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "chest.h"
 #include "sign.h"
 #include <algorithm>
 #include <cmath>
@@ -21,7 +22,7 @@ Editor::Editor(const std::wstring& folder) : folder_(folder), gfx_(files_), ui_(
 bool Editor::ready() {
   if (stage_) return true;
   if (!catalog_.open(folder_)) { logf("cannot read Bundle_PC.ipk"); return false; }
-  cook_ = std::make_unique<Cook>(catalog_); stage_ = std::make_unique<Stage>(*cook_, folder_); settings_ = store_.settings(); online_.refused = [this] { forgetAccount(); };
+  pack::tidy(folder_); catalog_.openPacks(folder_); cook_ = std::make_unique<Cook>(catalog_); stage_ = std::make_unique<Stage>(*cook_, folder_); settings_ = store_.settings(); online_.refused = [this] { forgetAccount(); };
   sounds_.load(files_);
   if (settings_.find("snap")) snap_ = settings_["snap"].truthy(); grips_ = Grips(std::clamp(settings_["grips"].i(), 0, 3)); if (settings_.find("grid")) grid_ = settings_["grid"].truthy(); if (settings_.find("names")) names_ = settings_["names"].truthy(); if (settings_["step"].f() > 0) step_ = settings_["step"].f();
   for (auto& c : settings_["colours"].items()) if (c.isNumber() && ui_.recent.size() < 10) ui_.recent.push_back(uint32_t(std::clamp(c.num(), 0., 16777215.)));
@@ -115,7 +116,7 @@ void Editor::play(bool here, bool watch) {
   if (stage_->state() == Stage::Off) home_ = bridge::level();
   Vec2 at = under(world(ui_.in.x, ui_.in.y), 0); if (here && ui_.overPanel()) at = {cam_.x, cam_.y}; if (startAt_) at = *startAt_, startAt_.reset();
   if (!visiting_) raceNobody();
-  fromHere_ = here; std::vector<int> exits; for (auto& i : level_.items) if (auto* e = catalog_.find(i.ref); e && e->file.find("exitritual") != std::string::npos) exits.push_back(i.id);
+  fromHere_ = here; std::vector<int> exits; for (auto& i : level_.items) if (auto* e = catalog_.find(i.ref); e && Cook::ending(e->file)) exits.push_back(i.id);
   if (!stage_->play(level_, here ? &at : nullptr, exits, watch, visiting_ && !here && level_.hub.empty())) return say("Cannot play the level: " + stage_->error(), true);
   open_ = false; messageTime_ = 0; ui_.noise(Sound::Go);
 }
@@ -151,8 +152,9 @@ void Editor::newLevel(int n, const std::string& name) {
   for (auto& i : level_.items) if (stands(i)) rooting_.push_back({i.id, {i.pos.x, 0}, 0}); // they stand on the floor
 }
 void Editor::findStart() { cam_ = {0, 5, 34}; if (auto* e = catalog_.named("Start")) for (auto& i : level_.items) if (i.ref == e->ref) { cam_ = {i.pos.x + 8, i.pos.y + 3, 34}; break; } }
-bool Editor::openLevel(const std::wstring& file) {
+bool Editor::openLevel(const std::wstring& file, bool anyway) {
   Level l; std::string why; if (!store_.open(file, l, why)) { say("Cannot open it: " + why, true); return false; }
+  if (auto m = missing(l); !m.empty() && !anyway) { askPacks(m, [this, file] { openLevel(file, true); }, true); return false; }
   cancel(); level_ = kept_ = l; forget(); chosen_.clear(); file_ = file; dirty_ = false; page_ = Page::None;
   findStart(); visiting_ = false;
   startEditing(); return true;
@@ -285,7 +287,7 @@ void Editor::eraseSelected() {
   if (chosen_.empty()) return;
   std::erase_if(chosen_, [&](int id) { const Item* i = level_.find(id); return i && i->locked; }); if (chosen_.empty()) return say("It is locked. Untick Locked first");
   for (size_t k = 0; k < chosen_.size() && k < 12; k++) if (Item* i = level_.find(chosen_[k])) { Vec2 p = screen(i->centre(), i->z); ui_.ring(p.x, p.y, 0xffff8060, 50); }
-  ui_.noise(Sound::Erase); size_t n = chosen_.size(); std::erase_if(level_.items, [&](const Item& i) { return selected(i.id); });
+  mendRoutes(chosen_); ui_.noise(Sound::Erase); size_t n = chosen_.size(); std::erase_if(level_.items, [&](const Item& i) { return selected(i.id); });
   for (auto& i : level_.items) { std::erase_if(i.links, [&](int id) { return selected(id); }); if (selected(i.parent)) i.parent = 0, i.leaves = false; }
   chosen_.clear(); point_ = -1; say(n == 1 ? "Deleted. Ctrl+Z brings it back" : "Deleted " + std::to_string(n) + " objects. Ctrl+Z brings them back");
 }
@@ -378,17 +380,17 @@ void Editor::cancel() { if (message_.rfind("Click to place", 0) == 0) messageTim
 
 std::vector<std::string> Editor::problems() {
   std::vector<std::string> out; const Entry *s = catalog_.named("Start"); int starts = 0, exits = 0, gone = 0; float low = 1e9f; Vec2 at{}; bool floor = false;
-  for (auto& i : level_.items) { const Entry* e = catalog_.find(i.ref); if (!e) gone++; else { if (s && e == s) { starts++; at = i.pos; } if (e->file.find("exitritual") != std::string::npos || (Cook::painting(i) && level_.hub.empty() && i.setting(Cook::COMPLETES) && !portraitOf(i).empty())) exits++; } if (i.ground) for (auto& p : i.points) low = std::min(low, p.at.y); }
+  for (auto& i : level_.items) { const Entry* e = catalog_.find(i.ref); if (!e && !catalog_.knows(i.ref)) gone++; else if (e) { if (s && e == s) { starts++; at = i.pos; } if (Cook::ending(e->file) || (Cook::painting(i) && level_.hub.empty() && i.setting(Cook::COMPLETES) && !portraitOf(i).empty())) exits++; } if (i.ground) for (auto& p : i.points) low = std::min(low, p.at.y); }
   for (auto& i : level_.items) if (i.ground && i.closed) { Bounds b = bounds(i); floor |= at.x > b.lo.x && at.x < b.hi.x && b.lo.y < at.y && b.hi.y > at.y - 25; }
   if (!starts) out.push_back("No Start: add one from Basics"); if (starts > 1) out.push_back("More than one Start: only the first is used");
   if (starts && !floor) out.push_back("No ground under the Start");
-  if (!exits) out.push_back(level_.hub.empty() ? "No exit: add an Exit door from Basics, or a Painting that counts as completion" : "No exit: add an Exit door from Basics"); if (!level_.hub.empty()) if (auto n = std::count_if(level_.items.begin(), level_.items.end(), [&](const Item& i) { return holdsTeensy(i); })) out.push_back("A hub cannot have Teensies: delete " + (n == 1 ? std::string("the one") : "the " + std::to_string(n)) + " in it"); if (gone) out.push_back(std::to_string(gone) + " objects are unknown to this version and will be missing");
+  if (!exits) out.push_back(level_.hub.empty() ? "No exit: add an Exit door from Basics, or a Painting that counts as completion" : "No exit: add an Exit door from Basics"); if (!level_.hub.empty()) if (auto n = std::count_if(level_.items.begin(), level_.items.end(), [&](const Item& i) { return holdsTeensy(i); })) out.push_back("A hub cannot have Teensies: delete " + (n == 1 ? std::string("the one") : "the " + std::to_string(n)) + " in it"); if (gone) { const bool assets = !missing(level_).empty(); out.push_back(std::to_string(gone) + (gone == 1 ? (assets ? " object needs assets that are not on this PC" : " object is unknown to this version and will be missing") : assets ? " objects need assets that are not on this PC" : " objects are unknown to this version and will be missing")); }
   return out;
 }
 
 bool Editor::holdsTeensy(const Item& i) {
   auto is = [&](const Item& i) { const Value* e = i.ground ? nullptr : catalog_.example(i.ref); return e && Cook::peek(*e, Cook::PLACE); };
-  if (is(i)) return true; const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); if (!e || (Cook::post(e->file) && i.setting(Cook::FREE))) return false; bool brings = false;
+  if (is(i)) return true; const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); if (!e || (Cook::post(e->file) && i.setting(Cook::FREE))) return false; bool brings = Cook::plant(e->file) && i.setting(Cook::IN_PLANT);
   for (const char* f : {"/prisonercage.tpl", "/prisonercage_up.tpl", "/flyingprisonercage.tpl", "/post.tpl", "/teensyrocket.tpl"}) brings |= e->file.find(f) != std::string::npos;
   return brings && std::none_of(i.links.begin(), i.links.end(), [&](int id) { const Item* k = level_.find(id); return k && is(*k); });
 }
@@ -430,11 +432,11 @@ std::vector<Editor::Doubt> Editor::doubts() {
     if (!i.ground) {
       Vec2 c = i.pos; int& first = places[{i.ref, int(std::lround(c.x * 20)), int(std::lround(c.y * 20)), int(std::lround(i.angle * 50)), int(std::lround(i.z * 20))}];
       if (first && level_.find(first)->scale == i.scale && level_.find(first)->flip == i.flip) out.push_back({"Two of " + name(i) + " in the same place", i.id}); first = i.id;
-      if (e->file.find("exitritual") != std::string::npos || e->file.find("checkpoint_innovisual") != std::string::npos) { bool floor = false; for (float y : floors(c.x)) floor |= y < c.y + 2 && y > c.y - 12; if (!floor) out.push_back({name(i) + " has no ground below it", i.id}); }
+      if ((Cook::ending(e->file) || (Cook::ritual(e->file) && valueOf(i, "73231736/ritualType") == 0)) || e->file.find("checkpoint_innovisual") != std::string::npos) { bool floor = false; for (float y : floors(c.x)) floor |= y < c.y + 2 && y > c.y - 12; if (!floor) out.push_back({name(i) + " has no ground below it", i.id}); }
     }
     if (small && all.size() > 1) { float best = 1e9f; for (size_t q = 0; q < all.size() && best > 60; q++) if (q != k) best = std::min(best, std::max({all[q].lo.x - all[k].hi.x, all[k].lo.x - all[q].hi.x, all[q].lo.y - all[k].hi.y, all[k].lo.y - all[q].hi.y})); if (best > 60) out.push_back({name(i) + " is far away from everything else", i.id}); }
   }
-  return out;
+  rescueDoubts(out); return out;
 }
 
 // One frame.
@@ -461,7 +463,7 @@ void Editor::step(IDirect3DDevice9* dev, const Input& raw, float cw, float ch) {
   bool heard = active();
 #endif
   sounds_.volume = heard && !(settings_.find("sounds") && !settings_["sounds"].truthy()) ? bridge::effectsVolume() : 0;
-  online_.poll(); watchLink(); tellUpdate(); tellDiscord();
+  online_.poll(); watchLink(); tellUpdate(); tellDiscord(); mindPacks();
   if (wantPictures_ || wantRecaps_) { startPictures(dev); wantPictures_ = wantRecaps_ = false; }
   photos_.tidy(); if (sharing_) { sharing_ = false; send(takePhoto(dev)); } if (frameShot_) { frameShot_ = false; sendPicture(takePhoto(dev)); } // now, before anything of the editor is drawn over the level
   if (ui_.dropping()) { if (dropper_.came()) ui_.dropped(dropper_.x, dropper_.y, dropper_.pixels); Vec2 at = ui_.dropAt(); if (ui_.dropping()) dropper_.ask(dev, int(at.x), int(at.y)); }
@@ -808,7 +810,7 @@ void Editor::drawItem(const Item& i, bool sel, bool hov) {
   const float r = badge(i); if (r > 0) sign(gfx_, catalog_.mark(*e), p * ui_.s, r * ui_.s, sel || hov ? 1.f : .88f, sel);
   else if (!i.ground && (sel || hov || hidden)) { gfx_.circle(p * ui_.s, 5 * ui_.s, 0xff14233c); gfx_.circle(p * ui_.s, 3.5f * ui_.s, c); }
   if (const bool must = hov || (sel && chosen_.size() == 1); must || (hidden && names_ && unit() > 3)) { // its name, where there is room
-    Bounds b = bounds(i); Vec2 t = r > 0 ? Vec2{p.x, p.y + r + 10} : screen({(b.lo.x + b.hi.x) / 2, i.ground ? b.hi.y : hidden ? i.pos.y : b.lo.y}, i.z); float y = r > 0 ? t.y : i.ground ? t.y - 12 : t.y + 14; const std::string name = i.name + (i.locked ? " (locked)" : ""); const float w = gfx_.textWidth(name, 12 * .78f) + 12; Rect at{t.x - w / 2, y - 8, w, 16};
+    Bounds b = bounds(i); Vec2 t = r > 0 ? Vec2{p.x, p.y + r + 10} : screen({(b.lo.x + b.hi.x) / 2, i.ground ? b.hi.y : hidden ? i.pos.y : b.lo.y}, i.z); float y = r > 0 ? t.y : i.ground ? t.y - 12 : t.y + 14; const std::string name = i.name + (isStop(i) ? std::string(": ") + WAYS[wayOf(i)].name : "") + (i.locked ? " (locked)" : ""); const float w = gfx_.textWidth(name, 12 * .78f) + 12; Rect at{t.x - w / 2, y - 8, w, 16};
     auto taken = [&] { for (auto& [o, id] : labels_) if (at.x < o.x + o.w && o.x < at.x + at.w && at.y < o.y + o.h && o.y < at.y + at.h) return true; return false; }; if (!must && taken()) { at.y += 17; y += 17; if (taken()) return; } // one line lower at most
     gfx_.fill({at.x * ui_.s, at.y * ui_.s, at.w * ui_.s, at.h * ui_.s}, 0x9014233c); ui_.label(name, t.x, y, 12, c | 0xff000000, .5f); if (hidden) labels_.push_back({at, i.id}); }
 }

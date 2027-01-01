@@ -11,6 +11,7 @@
 #include "pictures.h"
 #include "stage.h"
 #include "import.h"
+#include "market.h"
 #include "store.h"
 #include "ui.h"
 
@@ -33,7 +34,7 @@ public:
 private:
   enum class Tool { Select, Draw, Place, Link, Attach };
   struct Run { std::string name; Replay run; };
-  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, Recap, COUNT };
+  enum class Page { None, Levels, New, Mood, Help, Level, Confirm, Browse, Details, Hidden, Link, Account, Profile, Preset, Import, Pause, Settings, Rate, Hello, Changes, Recap, Assets, Needs, COUNT };
   enum class Drag { None, Pan, Move, Box, Point, Turn, Size, Path, Chain, Rect, Resize, Orbit, Depth, Whole };
   /** Which handles the selection has. Usual: the small ones for turning and resizing on its frame. The others: big ones for one job, also for several objects at once and for ground. */
   enum class Grips { Usual, Move, Turn, Size };
@@ -66,7 +67,7 @@ private:
   static std::string clock(double seconds);  // like 1:02.345
   Level themed(int theme);                 // a short level in one of the looks
   void newLevel(int theme, const std::string& name);
-  bool openLevel(const std::wstring& file);
+  bool openLevel(const std::wstring& file, bool anyway = false); // anyway: also without the assets it needs
   void save(bool copy = false);
   void saveItself();
   void keepSaved(float dt);
@@ -206,6 +207,9 @@ private:
   static void unset(Item& i, const std::string& path) { std::erase_if(i.settings, [&](auto& s) { return s.first == path; }); }
   bool triggered(int id) const;            // something is linked to it
   void inspectBehaviour(Item& i, float x, float& y, float w);
+  // chest.cpp: the route of a treasure chest
+  static int wayOf(const Item& i); bool isStop(const Item& i) const, isChest(const Item& i) const, inspectRoute(Item& i, float x, float& y, float w); std::vector<int> stopsFrom(const Item& i) const; const Item* chestOf(int stop) const; void addStop(int after), mendRoutes(const std::vector<int>& gone);
+  bool inspectRescue(Item& i, float x, float& y, float w); void addEntrance(int door), rescueDoubts(std::vector<Doubt>& out) const; // rescue.cpp
   void inspectKind(Item& i, float x, float& y, float w), turnInto(Item& i, const char* file), settleTrigger(Item& i); // kinds.cpp
   int pickRow(const char* id, float x, float& y, float w, const std::vector<std::pair<int, const char*>>& rows, int now, const char* tip); std::string opened_, songGroup_; int pickSong(const char* id, float x, float& y, float w, int now, const char* none, const char* tip);
   void allSettings(Item& i, float x, float& y, float w);
@@ -246,13 +250,19 @@ private:
   void page(Rect r);
   bool importReport(Rect r);
   void importPage(Rect r), openImport(), levelsPage(Rect r);
+  // assets.cpp
+  std::vector<std::string> missing(const Level& l); void askPacks(const std::vector<std::string>& scenes, std::function<void()> go, bool optional), mindPacks(), openAssets(), assetsPage(Rect r), needsPage(Rect r), packPicture(const std::string& url, Rect r, Rect inside); std::string ownAssets(); bool hasOffer(const Offer& o) const, packProgress(float x, float y, float w);
   // pause.cpp
   void pauseMenu(), leaveEditor(), pausePage(Rect r), settingsPage(Rect r), changesPage(Rect r);
   int pauseAt_ = 0; float pauseX_ = 0, pauseY_ = 0;
   // browse.cpp
-  void browsePage(Rect r), onlineList(Rect r, float y); // onlineList: the shared levels from `y` down, and what is under them
+  enum class MenuTab { Online, Mine, Assets, Me }; bool menuTabs(Rect r, MenuTab on), menuClose(Rect r); void cards(const std::string& list, Rect area, const std::vector<Value>& all), renewed(const Value& v); // menu.cpp
+  void browsePage(Rect r), onlineList(Rect r, float y), moreTools(Rect r); // onlineList: the shared levels from `y` down, and what is under them
   bool mineShown() const { return sort_ == 3; }         // the player's own shared levels, under "My levels"
   void goBrowse(), goLevels(bool shared), backToList(); // the first page; the player's levels, on this PC or shared; whichever of the two a shared level was opened from
+  // Comments on a shared level (comments.cpp).
+  bool commentsOn_ = false, sending_ = false; Value said_; std::string saidOf_, saidNote_, saidText_; int saidAsk_ = 0; std::vector<std::vector<std::string>> saidLines_; // commentsOn_: the server has comments. talk_: they are shown
+  std::vector<std::string> wrapped(const std::string& s, float w, float size); void openTalk(), fetchTalk(), heard(const std::string& id, const Value& v), askTalk(const std::string& method, const std::string& rest, const std::string& body, const std::string& done, bool mine = false), comments(Rect r);
   void detailsPage(Rect r);                // one shared level: report it, hide it, and what moderators can do
   void hiddenPage(Rect r);
   void picture(const Value& l, Rect r, Rect inside); // a shared level, small; cut off at `inside`
@@ -400,7 +410,7 @@ private:
   double throughAt_ = 0; bool throughCounts_ = false; unsigned through_ = 0; // when somebody jumped into a painting whose level is on its way, and in which run
   struct Trip { Level level, kept; std::vector<Level> undo, redo; std::wstring file; bool dirty; }; std::unique_ptr<Trip> trip_; // the level being made, while one behind its paintings is played
   struct HubStop { Level level; int rev; bool own, guest; Vec2 at; }; std::vector<HubStop> hubs_; Vec2 throughSpot_; std::optional<Vec2> startAt_; // the hubs whose paintings led here, the last one last. throughSpot_: in front of that painting. startAt_: where the next play() begins
-  std::map<std::string, Value> subs_; std::set<std::string> spread_, shut_; int subsFor_ = 0; float hubOut_ = 0; bool newHub_ = false; std::string newUnder_, newUnderName_; // subs_: by hub, the shared levels under it; spread_: hubs that show theirs in the list; shut_: those on this PC that do not
+  std::map<std::string, Value> subs_; std::set<std::string> shut_; int subsFor_ = 0; float hubOut_ = 0; bool newHub_ = false; std::string newUnder_, newUnderName_; // subs_: by hub, the shared levels under it; shut_: those on this PC that do not
   Gallery gallery_; Value wallShot_; std::string fromWall_, wallSeen_; bool wallCheck_ = false; // wallShot_: the level whose page is to be photographed; fromWall_: the level that is played out of a painting
   std::atomic<bool> atPainting_{false}; bool byPad_ = false; uint16_t padWas_ = 0;
   bool pressing_ = false, awaiting_ = false, continued_ = false, returning_ = false; float awaited_ = 0; // the editor opens once the save is there; saving goes on once the game is back
@@ -439,9 +449,11 @@ private:
   std::vector<Store::Entry> levels_;
   Pictures pictures_; bool wantPictures_ = false, wantRecaps_ = false, shooting_ = false; Level studio_; std::vector<std::pair<int, std::string>> shots_; DWORD cameAt_ = 0; bridge::Camera camWas_; size_t shot_n_ = 0, shotsOnce_ = 0; DWORD shotAt_ = 0; int shotFrames_ = 0, shotStep_ = 0; bool shootObjects_ = false, wantLooks_ = true; int look_n_ = 0, looksThere_ = -1, recap_n_ = 0, recapsThere_ = -1; bool backdrop_ = false; DWORD lookSince_ = 0;
   Online online_;
-  std::string server_, find_, listNote_; Value listed_, detail_, times_; std::string timesOf_, timesNote_; int timesAsk_ = 0; bool tools_ = false; int visitRev_ = 0; Photos photos_; Dropper dropper_; bool sharing_ = false; bool moderator_ = false; int sort_ = 0, sortWas_ = 0, listPage_ = 0, listAsk_ = 0; float listWait_ = -1;
+  std::string server_, find_, listNote_; Value listed_, detail_, times_; std::string timesOf_, timesNote_; int timesAsk_ = 0; bool tools_ = false, talk_ = false; int visitRev_ = 0; Photos photos_; Dropper dropper_; bool sharing_ = false; bool moderator_ = false; int sort_ = 0, sortWas_ = 0, listPage_ = 0, listAsk_ = 0; float listWait_ = -1;
   std::string who_, accountOf_, maker_; bool accounts_ = false, synced_ = false; // the linked Discord name, for the server in `accountOf_`; whether that server has accounts
   Value profile_; std::string profileNote_, me_; float profileAt_ = -9; int profileAsk_ = 0; bool profiles_ = false, backwards_ = false; std::vector<Step> trail_; // me_: what others know this player by; profiles_: whether the server has them; trail_: pages to go back to
+  Market market_{folder_}; std::vector<Offer> getting_; bool packsOpen_ = false, again_ = false; int assetTab_ = 0; std::string assetFind_, dropAsk_; std::vector<std::wstring> mine_;
+  std::vector<std::string> needs_; std::function<void()> needGo_; bool needOptional_ = false, needShut_ = false, needBusy_ = false; Page needFrom_ = Page::Browse; // what a level needs, and what goes on once it is there
   ImportJob import_; std::string importFind_; bool importing_ = false; // importing_: one scene was chosen, and its report is shown
   std::string link_, linkCode_; DWORD linkNext_ = 0; int linkAsk_ = 0; Page linkFrom_ = Page::Browse;
   bool fromHere_ = false;                  // playing from the cursor, not from the start

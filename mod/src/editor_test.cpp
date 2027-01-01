@@ -88,6 +88,8 @@ void Editor::testCommands(IDirect3DDevice9* dev) {
     else if (c == "won") { w >> x; if (detail_["id"].str() == level_.online) page_ = Page::Details; finishedOnline(level_.online, x, visitRev_); }
     else if (c == "countplay") { visiting_ = true; play(false); } // as an online level begins; leave it with F2, never finish it
     else if (c == "back") { backToGame(); }
+    else if (c == "packget") { std::string id; w >> id; auto& s = market_.state(); std::lock_guard<std::mutex> hold(s.lock); for (auto& o : s.offers) if (o.id == id) getting_.push_back(o); } else if (c == "packdrop") { std::string id; w >> id; market_.drop(id); } else if (c == "market") openAssets();
+    else if (c == "packs") { std::string t; for (auto& p : catalog_.packs()) t += " " + p.id; auto& s = market_.state(); std::lock_guard<std::mutex> hold(s.lock); logf("PACKS%s | mounted %d offers %u busy %d page %d missing %u | %s", t.c_str(), packsOpen_, unsigned(s.offers.size()), s.working || s.made, int(page_), unsigned(missing(level_).size()), message_.c_str()); }
     else if (c == "open") { w >> std::ws; std::string t; std::getline(w, t); levels_ = store_.list(); for (auto& e : levels_) if (e.name == t && ready()) { openLevel(e.file); break; } }
     else if (c == "sky") { unsigned v = 0, l = 0; w >> std::hex >> v >> l; level_.mood.sky = v | 0xff000000; if (l) level_.mood.light = l | 0xff000000; }
     else if (c == "fx") { std::string k; float v = 0; w >> k >> v; auto& m = level_.mood; if (k == "glow") m.glow = v; if (k == "tv") m.oldTv = v != 0; if (k == "sat") m.saturation = v; if (k == "blur") m.blur = v; }

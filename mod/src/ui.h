@@ -1,5 +1,6 @@
 // Immediate-mode widgets drawn with the game's menu art. Sizes are in units of 1/720 of the screen height.
 #pragma once
+#include <map>
 #include <cmath>
 #include <functional>
 #include "colour.h"
@@ -31,7 +32,12 @@ public:
   void end();
   /** Parchment window. Blocks the mouse from reaching the level below it. */
   void panel(Rect r, const std::string& title = "");
+#ifdef PANELS
+  std::map<std::string, Rect> spots; // where the last buttons were, for tests that press them by name
+#endif
   bool button(const std::string& id, Rect r, const std::string& label, bool active = false, bool enabled = true);
+  /** A place to click that draws nothing. Call it before what lies on top of it, which then gets its own clicks. */
+  bool area(const std::string& id, Rect r);
   /** True once when pressed, then repeats while held if `repeat`. */
   bool iconButton(const std::string& id, Rect r, Icon icon, bool repeat = false, bool enabled = true);
   bool held(const std::string& id) const { return hot_ == id && in.down; }

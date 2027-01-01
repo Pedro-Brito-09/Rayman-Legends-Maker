@@ -13,7 +13,7 @@ EMBED("boxesText", BOXES_FILE);
 
 bool Catalog::open(const std::wstring& folder) {
   if (!archive_.open(folder + L"\\Bundle_PC.ipk")) return false;
-  always_.open(folder + L"\\persistentLoading_PC.ipk"); patch_.open(folder + L"\\patch_PC.ipk");
+  always_.open(folder + L"\\persistentLoading_PC.ipk"); // never patch_PC.ipk: that one is a mod's, and not everybody has it
   codec_ = std::make_unique<SceneCodec>(std::string(layoutText, layoutTextEnd - 1));
   if (!codec_->error().empty()) return false;
   // One thing per line: kind, group, name, ref, template file, uses, pictures, usual scale; separated by tabs. Some scenery also says which picture and scale it starts with, and flat things which pictures they are made of. A small l or s can be made longer.
@@ -25,7 +25,7 @@ bool Catalog::open(const std::wstring& folder) {
     p = e + 1;
   }
   for (auto& e : entries_) tested_ += e.tested(); // the ones pictures are taken of
-  auto join = [&](const char* family, const char* file, const char* name, bool first) { for (auto& e : entries_) if (e.kind == Entry::Object && !e.family && e.file.ends_with(file)) { e.family = family; e.first_ = first; e.name = name; if (first) e.group = "Logic"; return; } };
+  auto join = [&](const char* family, const char* file, const char* name, bool first) { for (auto& e : entries_) if (e.kind == Entry::Object && !e.family && e.file.ends_with(file)) { e.family = family; e.first_ = first; e.name = name; if (first && strncmp(family, "Rescue", 6)) e.group = "Logic"; return; } };
   const char* last = ""; for (auto& k : KINDS) { join(k.family, k.file, k.name, strcmp(last, k.family) != 0); last = k.family; }
   bool first = true; for (auto& k : NOISES) { join("Sound zone", k.file, k.name, first); first = false; }
   for (auto& e : entries_) if (e.name == "Defeat trigger") e.group.clear(); // it cannot set anything off
@@ -43,15 +43,35 @@ bool Catalog::open(const std::wstring& folder) {
   }
   return !entries_.empty();
 }
-bool Entry::point() const { return family && (!strcmp(family, "Relay") || !strcmp(family, "Hide when close") || !strcmp(family, "Camera shake")); }
+void Catalog::openPacks(const std::wstring& folder) {
+  packs_ = pack::read(folder); mods_.close(); if (!packs_.empty()) mods_.open(folder + L"\\" + pack::FILE_NAME);
+  for (auto& e : entries_) if (!e.pack.empty() && !e.gone) { e.gone = true; byRef_.erase(e.ref); }
+  auto ours = [&](const std::string& ref) { return !has(ref.substr(0, ref.find('#'))); }; std::erase_if(examples_, [&](auto& x) { return x.second.isNull() || ours(x.first); }); std::erase_if(recipes_, [&](auto& x) { return ours(x.first); }); std::erase_if(unseen_, [&](auto& x) { return ours(x.first); }); std::erase_if(marks_, [](auto& x) { return !x.first->pack.empty(); });
+  std::erase_if(scenes_, [&](auto& x) { return ours(x.first); }); std::erase_if(recent_, [&](auto& x) { return !scenes_.count(x); });
+  for (auto& p : packs_) for (auto& t : p.things) {
+    if (byRef_.count(t.ref)) continue; Entry n{t.kind == 'G' ? Entry::Ground : t.kind == 'L' ? Entry::Line : t.kind == 'S' ? Entry::Scenery : Entry::Object, "", t.name, t.ref, t.file, 0, t.pictures, t.size, -1, 1, false, {}}; n.pack = p.id;
+    size_t k = 0; while (k < entries_.size() && !(entries_[k].gone && entries_[k].ref == t.ref)) k++; byRef_[t.ref] = k; if (k < entries_.size()) entries_[k] = n; else entries_.push_back(n);
+  }
+}
+bool Entry::point() const { return file.ends_with("/chesttrajectorynode.tpl") || (family && (!strcmp(family, "Relay") || !strcmp(family, "Hide when close") || !strcmp(family, "Camera shake"))); }
 const Entry* Catalog::named(const char* name) const { for (auto& e : entries_) if (!e.group.empty() && e.name == name) return &e; return nullptr; }
 const Entry* Catalog::kind(const char* file) const { for (auto& e : entries_) if (e.family && e.file.ends_with(file)) return &e; return nullptr; }
 const Entry* Catalog::find(const std::string& ref) const { auto i = byRef_.find(ref); return i == byRef_.end() ? nullptr : &entries_[i->second]; }
 
+/** Paintings were first copied from two scenes that only a mod's patch_PC.ipk has, and levels name the frame by that. These are the same parts out of the game's own archive. */
+bool Catalog::standIn(const std::string& path, Value& out) {
+  const std::string in = "world/home/paintings_and_notifications/"; if (path == in + "dlc/dlcadventure.isc") { const Value* s = scene(in + "jungle/jungle.isc"); if (s) out = *s; return s != nullptr; }
+  if (path != in + "painting_levels/painting_deadland.isc") return false;
+  auto take = [&](const std::string& from, const char* is, const char* name, Vec2 at, Vec2 size, float z, float turn) { const Value* s = scene(in + from); if (s) for (auto& a : (*s)["ACTORS"].items()) if (a["USERFRIENDLY"].str() == is) { Value v = a; v.at("USERFRIENDLY") = name; v.at("POS2D") = Value::array({at.x, at.y}); v.at("SCALE") = Value::array({size.x, size.y}); v.at("RELATIVEZ") = z; v.at("ANGLE") = turn; return v; } return Value(); };
+  const std::string rock = "musical/painting_castlerock/painting_castlerock.isc"; const Value picture = take("jungle_retro/jungle_retro.isc", "Painting", "painting", {.0058f, .1039f}, {3.9635f, 3.786f}, 0, 0), shade = take(rock, "focus", "focus", {-.0993f, .022f}, {.7508f, .8974f}, .009f, 4.712389f), row = take(rock, "difficulty", "difficulty", {-.0933f, -1.6723f}, {1, 1}, .016f, 0);
+  Value frame = take(rock, "frame_verticalmusical", "frame_horizontal", {-.0692f, .1039f}, {5.7f, 4.9f}, .01f, 0); if (picture.isNull() || shade.isNull() || row.isNull() || frame.isNull()) return false;
+  for (auto& c : frame.at("COMPONENTS").items()) if (c["$class"].str() == "7b48a9ae") { c.at("spriteIndex") = 1; c.at("PrimitiveParameters").at("colorFog") = Value::array({.3113f, .3113f, .3113f, .4745f}); }
+  Value none = row; none.at("USERFRIENDLY") = "none"; const Value* s = scene(in + rock); if (!s) return false; out = *s; out.at("FRISE") = Value::array(); out.at("ACTORS") = Value::array({none, none, none, none, picture, shade, none, frame, none, row}); return true; // each at its number, as levels keep the frame by that
+}
 const Value* Catalog::scene(const std::string& path) {
   if (auto s = scenes_.find(path); s != scenes_.end()) return &s->second;
   Bytes b; Value v;
-  const std::string file = "cache/itf_cooked/pc/" + path + ".ckd"; if (!(archive_.read(file, b) || always_.read(file, b) || patch_.read(file, b)) || !codec_->read(b, "scene", v)) return nullptr;
+  const std::string file = "cache/itf_cooked/pc/" + path + ".ckd"; if (!standIn(path, v) && (!(archive_.read(file, b) || always_.read(file, b) || mods_.read(file, b)) || !codec_->read(b, "scene", v))) return nullptr;
   if (recent_.size() >= 6) { scenes_.erase(recent_[0]); recent_.erase(recent_.begin()); }
   recent_.push_back(path);
   return &scenes_.emplace(path, std::move(v)).first->second;

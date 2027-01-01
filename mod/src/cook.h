@@ -9,9 +9,12 @@ public:
   explicit Cook(Catalog& c) : catalog_(c) {}
   /** Name the game knows a thing by. */
   /** Which place in the counter a Teensy has. Cages keep it too, for the one that comes with them. */
-  static constexpr const char *PLACE = "2fba13a8/prisonerIndexType", *LOOK = "2fba13a8/prisonerVisualType";
+  static constexpr const char *PLACE = "2fba13a8/prisonerIndexType", *LOOK = "2fba13a8/prisonerVisualType", *CLOTHES = "teensy/clothes"; // 1 to 5: yellow, orange, green, blue, purple
   static constexpr const char* FREE = "teensy/none"; // of a post: nobody is tied to it. Levels from before 1.9.16 do not say so, and there somebody is
   static bool post(const std::string& file) { return file.find("/post.tpl") != std::string::npos; }
+  /** The plants that players pull things out of. One with a Teensy has it in a cage of its own, as in the game's levels. */
+  static constexpr const char* IN_PLANT = "teensy/inside";
+  static bool plant(const std::string& file) { return file.find("/leafscrew.tpl") != std::string::npos; }
   /** A painting that leads to another level: which one, and whether going there finishes this one. */
   static constexpr const char *PAINTING = "world/home/paintings_and_notifications/painting_levels/painting_deadland.isc#7", *LEADS = "painting/level", *COMPLETES = "painting/completes"; static constexpr float WIDE = 6.2f, TALL = 4.9f, ABOVE = 3.87f; // its frame, and how high its middle hangs over the ground
   static bool painting(const Item& i) { return !i.ground && i.ref == PAINTING; }
@@ -66,6 +69,16 @@ public:
   static bool critter(const Value& example);
   bool digs(const std::string& ref) const { const Entry* q = catalog_.find(ref); return q && q->dig(); }
   static Vec2 digs(const Item& i);
+  /** A treasure chest, and a stop of its route. */
+  static bool chest(const std::string& file) { return file.ends_with("/friendly/chest/components/chest.tpl"); }
+  static bool stop(const std::string& file) { return file.ends_with("/chesttrajectorynode.tpl"); }
+  /** Rescue rooms (rescue.cpp): the ritual that brings players back, the doors that lead there, and where one can arrive. */
+  struct Way { int entrance = 0, checkpoint = 0, waits = 0; }; struct Rescue { int ritual, teensy, door; };
+  static bool ritual(const std::string& file) { return file.ends_with("/palritual.tpl"); }
+  /** Whether this ends the level: not the ritual of a rescue room. */
+  static bool ending(const std::string& file) { return file.find("exitritual") != std::string::npos && !ritual(file); }
+  bool rescueDoor(const Item& i) const, arrival(const Item& i) const, holdsTeensy(const Item& i, const Level& l) const, hasPart(const Item& i, const char* type) const;
+  Way wayOf(const Item& door, const Level& l) const; std::vector<Rescue> rescues(const Level& l) const;
   static bool rope(const std::string& file) { return file.find("chainrope_attach") != std::string::npos || file.find("/splitrope_drc_cut") != std::string::npos; }
   /** Where that end is, seen from the thing: its own setting, or as such ropes usually hang. */
   /** The enemies a defeat trigger waits for: all that stand in its box. */
@@ -90,6 +103,7 @@ public:
   const std::vector<int>& missing() const { return missing_; }
   /** How many Teensies there are to free in the level last made for playing. */
   int teensies() const { return teensies_; }
+  int clothes(const Item& i) const;
   /** What Murphy can do in the level: the zone he comes to, and the names of the two ends of what he does there. `once`: there is nothing left to do after it. */
   struct Job { std::string owner, zone, from, to; bool once; };
   const std::vector<Job>& jobs() const { return jobs_; }
@@ -111,6 +125,7 @@ private:
   Value steps(const Item& i, Value m); std::set<int> signalled_; // set off by a step of a movement
   std::vector<std::pair<Vec2, Value>> portrait(const Item& i, bool play); // what belongs to a painting besides its frame, and where
   Value ropePoint(Value& t, const Item& i, const std::string& name);
+  static Value bareScene(); void rescueRooms(const Level& l, std::vector<Value>& actors);
   static int countTeensies(const Level& l, std::vector<Value>& actors);
   bool addMood(const Mood& m, const std::string& name, std::vector<Value>& actors);
   bool finish(const Value& scene, Bytes& out);

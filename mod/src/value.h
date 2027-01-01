@@ -35,6 +35,7 @@ public:
   size_t size() const { return type_ == Array ? arr_.size() : type_ == Object ? obj_.size() : 0; }
   std::vector<Value>& items() { if (type_ != Array) *this = array(); return arr_; }
   const std::vector<Value>& items() const { static const std::vector<Value> none; return type_ == Array ? arr_ : none; }
+  std::vector<Member>& members() { if (type_ != Object) *this = object(); return obj_; }
   const std::vector<Member>& members() const { static const std::vector<Member> none; return type_ == Object ? obj_ : none; }
   /** Element or member; a shared null if absent. */
   const Value& operator[](size_t i) const { return i < items().size() ? arr_[i] : nothing(); }

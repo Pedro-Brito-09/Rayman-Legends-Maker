@@ -39,6 +39,10 @@ void pace(float speed);
 extern float slowest;
 /** Leaves the current level and loads this one, such as "world/editor_test/tiny.isc". Takes effect on the next frame. */
 void loadLevel(const std::string& path);
+/** Lets the game look for files in RL_Maker.ipk too, as it does in its own archives, and tells it the picture outlines of these packs. Again after that file was swapped. False while the game is not that far yet. */
+bool openPacks(const std::vector<std::string>& outlines);
+/** The file to open when the game asks for this one: ours, if it is looking for the archive of the packs. */
+bool wantsPacks(const char* file);
 /** While set, the game's own requests for other levels are not carried out; leftLevel() tells once that one came. Empty to end. */
 void stayIn(const std::string& path);
 bool leftLevel();
@@ -77,6 +81,9 @@ bool paused();
 unsigned pauseSteps();
 /** Whether the game is putting everyone back to the very start of the level, as its pause menu offers: from fading out until they can move again. Not for checkpoints. */
 bool restarting();
+void doings();
+/** The run begins: until players reach a checkpoint, dying restarts the whole level. */
+void startsHere();
 /** Where the player characters are. */
 std::vector<Vec2> players();
 /** Where those are who play right now, without Murphy. players() also has the heroes nobody plays, which the game keeps at 0, 0. */

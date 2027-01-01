@@ -7,9 +7,10 @@ Create, upload and play custom levels for Rayman Legends, right inside the game.
 ## What it does
 
 - **Level editor in the game:** ground, enemies, platforms, triggers, moving objects, music, light and more, using the game's own objects
-- **Online levels:** share your levels and play everyone else's
+- **Online levels:** share your levels and play, like and comment on everyone else's
 - **Leaderboards:** Fastest, All Teensies and Most lums for every level
 - **Replay ghosts:** race one or several runs at once, yours or other players', or just watch them
+- **Asset marketplace:** use objects and scenery other players made, or [share your own](assets/README.md)
 - **Import:** open levels made in Ubi-Canvas
 
 ## You need
@@ -58,6 +59,7 @@ You only need this to change the mod. Players can use the [installer](https://gi
 |---|---|
 | `mod/src` | The mod, in C++ |
 | `mod/test`, `test` | Tests. Most of them need the game installed |
+| `assets` | The asset marketplace, and how to share an asset |
 | `installer` | The installer |
 | `src/scene` | Reads and writes the game's scene files |
 | `tools` | Makes the object list and the download |

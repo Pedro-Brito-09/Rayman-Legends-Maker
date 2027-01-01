@@ -1,4 +1,5 @@
 #include "cook.h"
+#include "chest.h"
 #include "songs.h"
 #include "effects.h"
 #include <algorithm>
@@ -124,14 +125,30 @@ Value Cook::actor(const char* ref, const std::string& name, Vec2 at, float z) {
   return a;
 }
 
+namespace {
+/** What Teensies wear, as the files say it: the world of the ones that get spawned, and the colour of their pictures, which is not always the one players see. */
+constexpr struct { const char *world, *colour; } CLOTHES_OF[] = {{"", ""}, {"food_", "_orange"}, {"music_", "_red"}, {"mountain_", "_blue"}, {"ocean_", "_mauve"}};
+constexpr const char* STEM = "teensy_pack_prisoner";
+}
+/** Which clothes a Teensy has on: its own choice, or those of the one it is a copy of. 0: it is none. */
+int Cook::clothes(const Item& i) const {
+  if (const Value* v = i.setting(CLOTHES); v && v->isNumber()) return std::clamp(v->i(), 1, int(std::size(CLOTHES_OF)));
+  const std::string at = std::string(TEENSY) + "/path/file"; const Value* v = i.setting(at); const Value* own = i.ground ? nullptr : catalog_.example(i.ref); if (!v && own) v = peek(*own, at);
+  if (!v) for (auto& e : catalog_.entries()) if (e.file.find("/teensy.tpl") != std::string::npos && e.tested()) { if (const Value* q = catalog_.example(e.ref)) v = peek(*q, at); break; } // the one that comes with a cage
+  if (!v) return 0; const std::string file = v->str(); for (int k = 1; k < int(std::size(CLOTHES_OF)); k++) if (file.rfind(CLOTHES_OF[k].world, 0) == 0) return k + 1; return 1;
+}
 void Cook::dress(Value& t, const Item& i) const {
-  static constexpr const char* WHO[] = {"", "baby", "fool", "princess", "prince", "queen", "king"}; const Value* v = i.setting(LOOK); Value* c = v && v->isNumber() ? component(t, TEENSY) : nullptr; if (!c) return;
-  const int n = v->i(); const std::string who = n >= 0 && n < 7 ? WHO[n] : WHO[0]; c->at("prisonerVisualType") = who.empty() ? 0 : n;
-  auto swap = [&](Value& f, const std::string& after, const std::string& until, const std::string& by) { // only when the game has that file
-    if (!f.isObject()) return; std::string s = f["file"].str(); size_t a = s.find(after); if (a == std::string::npos) return; a += after.size(); size_t b = s.find(until, a); if (b == std::string::npos) return;
-    s = s.substr(0, a) + by + s.substr(b); if (catalog_.has(f["dir"].str() + s)) f.at("file") = s; };
-  swap(c->at("path"), "teensy", ".act", who.empty() ? "" : "_" + who);
-  if (Value* p = component(t, "62a12110")) if (const Value* bank = peek(t, "62a12110/subAnimInfo/animPackage/textureBank"); bank && bank->isArray()) { (void)p; for (auto& b : const_cast<Value*>(bank)->items()) { swap(b.at("patchBank"), "teensy_pack_prisoner", "_", who); for (const char* k : {"diffuse", "back_light"}) swap(b.at("textureSet").at(k), "teensy_pack_prisoner", "_", who); } }
+  static constexpr const char* WHO[] = {"", "baby", "fool", "princess", "prince", "queen", "king"}; Value* c = component(t, TEENSY); if (!c) return;
+  const Value *look = i.setting(LOOK), *wear = i.setting(CLOTHES); if (look && !look->isNumber()) look = nullptr; if (wear && (!wear->isNumber() || wear->i() < 1 || wear->i() > int(std::size(CLOTHES_OF)))) wear = nullptr; if (!look && !wear) return;
+  const int n = look ? look->i() : 0; const std::string who = n >= 0 && n < 7 ? WHO[n] : WHO[0]; if (look) c->at("prisonerVisualType") = who.empty() ? 0 : n; const auto* on = wear ? &CLOTHES_OF[wear->i() - 1] : nullptr;
+  auto put = [&](Value& f, const std::string& s) { if (catalog_.has(f["dir"].str() + s)) f.at("file") = s; }; // only when the game has that file
+  if (Value& f = c->at("path"); f.isObject()) { const std::string s = f["file"].str(); const size_t a = s.find("teensy"), b = s.rfind(".act"); if (a != std::string::npos && b != std::string::npos && b >= a + 6) put(f, (on ? on->world : s.substr(0, a)) + "teensy" + (!look ? s.substr(a + 6, b - a - 6) : who.empty() ? "" : "_" + who) + ".act"); }
+  auto pack = [&](Value& f) { // teensy_pack_prisoner, who, the colour, and which part of the pictures
+    if (!f.isObject()) return; const std::string s = f["file"].str(); size_t a = s.find(STEM); if (a == std::string::npos) return; a += strlen(STEM); const size_t b = s.find('_', a); if (b == std::string::npos) return; std::string rest = s.substr(b), colour;
+    for (auto& k : CLOTHES_OF) if (*k.colour && rest.rfind(std::string(k.colour) + "_", 0) == 0) { colour = k.colour; rest = rest.substr(colour.size()); break; } put(f, s.substr(0, a) + (look ? who : s.substr(a, b - a)) + (on ? on->colour : colour) + rest); };
+  auto face = [&](Value& f) { // a baby has pictures of its own here too
+    if (!look || !f.isObject()) return; const std::string s = f["file"].str(); for (const char* k : {"teensy_e19", "teensy_e1"}) if (s.rfind(k, 0) == 0 && !isdigit(static_cast<unsigned char>(s[strlen(k)]))) return put(f, (who == "baby" ? "teensy_e19" : "teensy_e1") + s.substr(strlen(k))); };
+  if (component(t, "62a12110")) if (const Value* bank = peek(t, "62a12110/subAnimInfo/animPackage/textureBank"); bank && bank->isArray()) for (auto& b : const_cast<Value*>(bank)->items()) { pack(b.at("patchBank")); for (const char* k : {"diffuse", "back_light"}) { pack(b.at("textureSet").at(k)); face(b.at("textureSet").at(k)); } }
 }
 
 /** In the editor everything stands there, also what waits for a trigger or arrives later. */
@@ -323,8 +340,8 @@ bool Cook::wakeArea(const Item& i, Vec2& at, Vec2& size, const Level* in) {
 }
 const char* Cook::alone(const std::string& file) {
   static constexpr struct { const char *file, *text; } SAY[] = {{"/prisonercage", "A teensy sits in it"}, {"/flyingprisonercage", "A teensy sits in it"}, {"/teensyrocket.tpl", "A teensy is tied to it"}, {"/bulbalums_bubbleprize.tpl", "It gives three lums. Link bubbles to choose"},
-    {"/bulb_platform_leaves.tpl", "It opens two flowers. Link others to choose"}, {"/waterhand_bulb.tpl", "Three hands reach out of it"}, {"/spikyfood_waterolive.tpl", "It floats up in water"}, {"/babypiranha.tpl", "They swim in water, under the players"}, {"/pageportal", "!Link it to another portal (L)"}, {"/trigger_fade_in_out.tpl", "!Link it to walls or scenery it should hide (L)"}, {"/trigger_fade_out.tpl", "!Link it to walls or scenery it should hide (L)"}, {"/forcefield", "!Link it to the enemies that keep it up (L)"}};
-  for (auto& w : SAY) if (file.find(w.file) != std::string::npos) return w.text;
+    {"/bulb_platform_leaves.tpl", "It opens two flowers. Link others to choose"}, {"/waterhand_bulb.tpl", "Three hands reach out of it"}, {"/spikyfood_waterolive.tpl", "It floats up in water"}, {"/babypiranha.tpl", "They swim in water, under the players"}, {"/pageportal", "!Link it to another portal (L)"}, {"/trigger_fade_in_out.tpl", "!Link it to walls or scenery it should hide (L)"}, {"/trigger_fade_out.tpl", "!Link it to walls or scenery it should hide (L)"}, {"/palritual.tpl", ""}, {"/forcefield", "!Link it to the enemies that keep it up (L)"}};
+  for (auto& w : SAY) if (file.find(w.file) != std::string::npos) return *w.text ? w.text : nullptr;
   return nullptr;
 }
 
@@ -418,6 +435,11 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
     const Value t = thing(*p); if (t.isNull()) return {}; return Held{liveName(p->id), {t["POS2D"][0].f(), t["POS2D"][1].f()}, t["ANGLE"].f(), i.leaves, {std::max(.01f, std::fabs(t["SCALE"][0].f())), std::max(.01f, std::fabs(t["SCALE"][1].f()))}}; /* the game stretches the way to it by its size */
   };
   auto bindTo = [&](const Held& h, Vec2 at, float angle) { return Value::object({{"parentPath", path(h.by)}, {"offsetPos", triple(h.seat(at - h.at))}, {"offsetAngle", angle - h.lean}, {"type", 0}, {"typeData", 0}, {"useParentFlip", 0}, {"useParentScale", 0}, {"useParentAlpha", 0}, {"useRelativeZ", 0}, {"removeWithParent", h.ends ? 1 : 0} /* see also Stage::untie */}); };
+  auto stops = [&](const Item& i) { const Entry* e = i.ground ? nullptr : catalog_.find(i.ref); return e && stop(e->file); };
+  auto wayTo = [&](const Item& to) { // what a chest does on the way to this stop stands on the link that leads there
+    std::vector<Value> tags; auto tag = [&](unsigned id, const char* v) { tags.push_back(Value::object({{"Tag", id}, {"Value", v}})); }; if (const Value* s = to.setting(WAY); s && s->i() > 0 && s->i() < WAY_COUNT) tag(WAY_TAG, WAYS[s->i()].tag);
+    for (auto& p : PACES) if (const Value* s = to.setting(p.key); s && s->f() > 0 && s->f() < 1000) { char n[24]; snprintf(n, sizeof n, "%.2f", double(s->f())); tag(p.tag, n); } for (auto& q : TURNS) if (const Value* s = to.setting(q.key); s && s->i() == q.is) tag(q.tag, "true");
+    return Value::array(std::move(tags)); };
   auto linkTo = [&](Value& t, const Item& i) {
     Value* c = component(t, LINKS); if (!c) return;
     if (!play) { if (Value end = ropePoint(t, i, "ropeend_" + std::to_string(i.id)); !end.isNull()) actors.push_back(std::move(end)); return; }
@@ -440,7 +462,7 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
       return;
     }
     const Entry* by = catalog_.find(i.ref); const bool halts = by && (by->file.find("/relay_pause.tpl") != std::string::npos || by->file.find("/relay_unpause.tpl") != std::string::npos); // what moves all the time can only be stopped and let go
-    for (int id : i.links) if (const Item* to = l.find(id)) { if (auto r = rides.find(id); r != rides.end() && (l.find(r->second)->motion.waits || halts)) add(liveName(r->second) + "m"); if (to->motion.kind && !turned.count(id) && (to->motion.waits || halts)) { add(liveName(id) + "m"); if (to->motion.shapes()) add(liveName(id) + "c"); } if (!to->ground) add(liveName(id)); }
+    for (int id : i.links) if (const Item* to = l.find(id)) { if (auto r = rides.find(id); r != rides.end() && (l.find(r->second)->motion.waits || halts)) add(liveName(r->second) + "m"); if (to->motion.kind && !turned.count(id) && (to->motion.waits || halts)) { add(liveName(id) + "m"); if (to->motion.shapes()) add(liveName(id) + "c"); } if (!to->ground) add(liveName(id)); if (stops(i) && stops(*to)) kids.back().at("TagValues") = wayTo(*to); }
   };
   // Prize bubbles stay hidden until something hands them out: a bulb, a bush, or a trigger made for them. The usual trigger can't.
   auto file = [&](const Item& i) { const Entry* e = catalog_.find(i.ref); return e ? e->file : std::string(); };
@@ -477,6 +499,12 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
   auto sat = [&](Vec2 by) { return triple(seat + on.seat(by)); };
   auto companions = [&](const Item& i, Value& t, const Value& bind) {
     std::string f = file(i); int n = 0;
+    if (plant(f) && i.setting(IN_PLANT)) { // the plant that brings nothing itself, the cage on its end and the Teensy in there
+      const std::string empty = refOf("/leafscrew_nospawn.tpl"), box = refOf("/leafscrew_prisonercage.tpl"); const Entry* bare = catalog_.find(empty); Value cage = actor(box.c_str(), liveName(i.id) + "b", i.pos + Vec2{0, -.8f * i.scale.y}, i.z + .015f), who = actor(refOf("/teensy.tpl").c_str(), liveName(i.id) + "t", i.pos + Vec2{-.2f * i.scale.x, -.9f * i.scale.y}, i.z + .015f); Value *a = component(t, LINKS), *b = cage.isNull() ? nullptr : component(cage, LINKS); if (!bare || !a || !b || who.isNull()) return;
+      if (Value* s = component(t, "35f701e3")) s->at("actorSpawnedPath") = Value::object({{"dir", ""}, {"file", ""}}), s->at("actorSpawnType") = 0; t.at("LUA").at("file") = "leafscrew_nospawn.tpl";
+      cage.at("SCALE") = pair(i.scale * .8f); cage.at("xFLIPPED") = 0; who.at("SCALE") = pair(i.scale * .9f); who.at("xFLIPPED") = 1; dress(who, i); if (Value* q = component(who, LINKS)) q->at("Children").items().clear();
+      auto kid = [&](const char* s, Value tags) { return Value::object({{"Path", path(liveName(i.id) + s)}, {"TagValues", std::move(tags)}}); }; b->at("Children").items().clear(); b->at("Children").items().push_back(kid("t", Value::array())); a->at("Children").items().push_back(kid("b", Value::array({Value::object({{"Tag", 3410631484u}, {"Value", ""}})}))); /* without the tag the plant holds nothing */ actors.push_back(std::move(cage)); actors.push_back(std::move(who)); return;
+    }
     for (auto& p : COMPANIONS) {
       if (!has(f, p.file) || (post(f) && i.setting(FREE))) continue; Value* c = component(t, LINKS); if (!c) return;
       if (std::any_of(i.links.begin(), i.links.end(), [&](int id) { const Item* k = l.find(id); return k && !k->ground && has(file(*k), p.any); })) continue;
@@ -486,6 +514,10 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
       if (!bind.isNull()) { Value b = bind; b.at("offsetPos") = sat(by); k.at("parentBind") = std::move(b); }
       component(t, LINKS)->at("Children").items().push_back(Value::object({{"Path", path(name)}, {"TagValues", Value::array()}})); actors.push_back(std::move(k));
     }
+    if (!chest(f) || i.setting(AT_FIRST)) return; // it begins at the first stop, so there is one where it stands
+    std::vector<const Item*> to; for (int id : i.links) if (const Item* k = l.find(id); k && stops(*k)) to.push_back(k); if (to.empty() || (to[0]->pos - i.pos).length() < SAME_PLACE) return; Value* c = component(t, LINKS); Value k = actor(refOf("/chesttrajectorynode.tpl").c_str(), liveName(i.id) + "t", i.pos, i.z); Value* q = k.isNull() ? nullptr : component(k, LINKS); if (!c || !q) return;
+    k.at("SCALE") = pair(Vec2{1, 1}); k.at("ANGLE") = 0; k.at("xFLIPPED") = 0; q->at("Children").items().clear(); auto& kids = c->at("Children").items(); for (auto* s : to) { const std::string name = liveName(s->id); std::erase_if(kids, [&](const Value& v) { return v["Path"]["id"].str() == name; }); q->at("Children").items().push_back(Value::object({{"Path", path(name)}, {"TagValues", wayTo(*s)}})); }
+    kids.push_back(Value::object({{"Path", path(liveName(i.id) + "t")}, {"TagValues", Value::array()}})); if (!bind.isNull()) { Value b = bind; b.at("offsetPos") = sat({0, 0}); k.at("parentBind") = std::move(b); } actors.push_back(std::move(k));
   };
   // An enemy that jumps in waits behind the players, or in front with such a depth, and needs a point to land on.
   auto arrives = [&](const Item& i, Value& t) {
@@ -688,8 +720,10 @@ bool Cook::level(const Level& l, bool play, const Vec2* from, Bytes& out, const 
     const Value none = Value::object({{"dir", ""}, {"file", ""}}); if (!modes.empty()) s.at("sceneConfigs").at("sceneConfigs") = Value::array({Value::object({{"$class", "4e7f9966"}, {"gameModeParametersList", Value::array(std::move(modes))}, {"DRCGameplayMode", 0}, {"fade", NOBODY},
       {"packageDescriptor", Value::object({{"decorationBrickPath", none}, {"hideDecoration", 0}, {"priority", 1}, {"alternatePriority", 0}, {"mapName", ""}, {"subHubPaths", Value::array()}, {"mapPath", none}, {"hubPath", none}})}, {"istouchScreenMap", 0}})});
   }
+  if (play) rescueRooms(l, actors); // last: it moves things into scenes of their own
   return addMood(l.mood, mood, actors) && finish(s, out);
 }
+Value Cook::bareScene() { return emptyScene(); }
 
 float Cook::apart(Vec2 p, Vec2 a, Vec2 b) { const Vec2 d = b - a, q = p - a; const float n = d.x * d.x + d.y * d.y, t = n > 0 ? std::clamp((q.x * d.x + q.y * d.y) / n, 0.f, 1.f) : 0.f; return (q - d * t).length(); }
 std::vector<unsigned> Cook::rank(const std::vector<Reach>& all) {

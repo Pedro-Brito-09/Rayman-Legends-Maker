@@ -30,7 +30,7 @@ void Editor::openLink() {
   openWeb(url);
 }
 /** At the bottom right of the pages with levels. */
-void Editor::discordButton(Rect page) { Rect b{page.x + page.w - 140, page.y + page.h - 54, 100, 28}; if (ui_.button("discord", b, "Discord")) openWeb("https://discord.gg/FPz3BGuKuG"); if (ui_.hover(b)) ui_.tip("Opens the mod's Discord server in your browser"); }
+void Editor::discordButton(Rect page) { Rect b{page.x + page.w - 176, page.y + page.h - 54, 136, 28}; if (ui_.button("discord", b, "Discord server")) openWeb("https://discord.gg/FPz3BGuKuG"); if (ui_.hover(b)) ui_.tip("Opens the mod's Discord server in your browser"); }
 void Editor::openWeb(const std::string& url) {
 #ifdef EDITOR_TEST
   logf("LINK %s", url.c_str());
@@ -128,7 +128,7 @@ void Editor::fetchTimes(const std::string& id, int tell) {
     if (!places.empty()) say(message_ + places);
   });
 }
-void Editor::openDetails(const Value& l) { if (page_ != Page::Details) follow(); detail_ = l; tools_ = false; version_ = NEWEST_VERSION; page_ = Page::Details; if (l["hub"].truthy()) return; fetchTimes(l["id"].str().substr(0, 40)); }
+void Editor::openDetails(const Value& l) { if (page_ != Page::Details || detail_["id"].str() != l["id"].str()) follow(); detail_ = l; tools_ = talk_ = false; version_ = NEWEST_VERSION; page_ = Page::Details; if (l["hub"].truthy()) return; fetchTimes(l["id"].str().substr(0, 40)); }
 int Editor::newestVersion() const { int n = detail_["rev"].i(); for (auto* list : {"times", "all", "lums"}) for (auto& t : times_[list].items()) n = std::max(n, t["rev"].i()); return n; }
 int Editor::pickVersion(float x, float y) {
   const int newest = newestVersion(); std::vector<int> all{newest}; for (auto* list : {"times", "all", "lums"}) for (auto& t : times_[list].items()) all.push_back(t["rev"].i()); // those with times on them, and the newest

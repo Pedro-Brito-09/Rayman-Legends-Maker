@@ -7,7 +7,7 @@ import { readScene } from '../../src/scene/index.mjs';
 import { Ipk } from '../../src/scene/ipk.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), src = (f) => path.join(here, '../src', f), at = (f) => path.join(here, '../..', f).replaceAll('\\', '/');
 const CXX = path.join(process.env.LLVM_MINGW ?? 'C:/Tools/llvm-mingw-20261215-ucrt-x86_64', 'bin/i686-w64-mingw32-clang++.exe'), GAME = process.env.RAYMAN_LEGENDS ?? 'C:/Program Files (x86)/Steam/steamapps/common/Rayman Legends', exe = path.join(here, '../out/doors_test.exe');
-execFileSync(CXX, ['-std=c++20', '-O2', '-static', '-municode', '-DNOMINMAX', '-DEDITOR_PAINTING', `-DLAYOUT_FILE="${at('src/scene/schema.json')}"`, `-DCATALOG_FILE="${at('mod/catalog.tsv')}"`, `-DBOXES_FILE="${at('mod/boxes.tsv')}"`, path.join(here, 'doors_test.cpp'), ...['doors', 'value', 'scene', 'archive', 'catalog', 'canvas', 'painting'].map((f) => src(f + '.cpp')), '-o', exe], { stdio: 'inherit' });
+execFileSync(CXX, ['-std=c++20', '-O2', '-static', '-municode', '-DNOMINMAX', '-DEDITOR_PAINTING', `-DLAYOUT_FILE="${at('src/scene/schema.json')}"`, `-DCATALOG_FILE="${at('mod/catalog.tsv')}"`, `-DBOXES_FILE="${at('mod/boxes.tsv')}"`, path.join(here, 'doors_test.cpp'), ...['doors', 'value', 'scene', 'archive', 'pack', 'catalog', 'canvas', 'painting'].map((f) => src(f + '.cpp')), '-o', exe], { stdio: 'inherit' });
 execFileSync(exe, [GAME], { stdio: 'inherit' });
 const made = path.join(GAME, 'cache/itf_cooked/pc/world/leveleditor'), stock = new Ipk(path.join(GAME, 'Bundle_PC.ipk')); let bad = 0;
 for (const m of ['menupause_home', 'menupause_main', 'menupause_main_checkpoint']) {

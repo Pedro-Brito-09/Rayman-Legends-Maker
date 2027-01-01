@@ -34,7 +34,7 @@ constexpr Effect EFFECTS[] = {
   {32, "Sounds", "Rock shakes", "world/common/logicactor/tweening/tweeneditortype/components/tween_rocktype.tpl", 2441404679u, false},
   {33, "Sounds", "Whoosh", "world/common/logicactor/tweening/tweeneditortype/components/tween_rocktype.tpl", 3108137571u, false},
   {35, "Sounds", "Big rock moves", "world/common/logicactor/tweening/tweeneditortype/components/tween_rocktype_large.tpl", 2317549122u, true},
-  {37, "Sounds", "Metal hits", "world/fun/triggersound_metal_impact.tpl", 3518123055u, false},
+  {37, "Sounds", "Metal hits", "world/ocean/level/oc_rl_6_seadragon/tweenings/components/ballisticbasic.tpl", 3108507956u, false},
   {38, "Sounds", "Cage door moves", "world/common/pagesystem/page/pagedoorz/components/pagedoorz_noreturn.tpl", 3829920751u, true},
   {39, "Sounds", "Cage door hits", "world/common/pagesystem/page/pagedoorz/components/pagedoorz_noreturn.tpl", 1154264409u, false},
   {40, "Sounds", "Lift starts", "world/ocean/level/pal/actor/tweening/twn_translation_elevator_2.tpl", 140958174u, false},
@@ -54,6 +54,6 @@ constexpr Effect EFFECTS[] = {
   {54, "Sounds", "Rumble under water", "world/ocean_retro/level/oc_shooter_b/tweening/components/oc_shooter_tween_rock1.tpl", 2317549122u, true},
   {55, "Sounds", "Rock stops under water", "world/ocean_retro/level/oc_shooter_b/tweening/components/oc_shooter_tween_rock1.tpl", 3108507956u, false},
   {56, "Sounds", "Lightning and thunder", "world/common/fx/storm/lightningsetting/component/lightning_triggerable.tpl", 2616499133u, false},
-  {57, "Sounds", "Huge explosion", "sound/100_ambiances/triggersound_starship_explode.tpl", 3518123055u, false},
+  {57, "Sounds", "Huge explosion", "world/ocean/level/oc_rl_arena/tweenings/components/tween_towerfall.tpl", 2070525494u, false},
 };
 constexpr const Effect* effectOf(int id) { for (auto& e : EFFECTS) if (e.id == id) return &e; return nullptr; }

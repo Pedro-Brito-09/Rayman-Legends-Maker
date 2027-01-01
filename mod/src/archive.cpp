@@ -98,7 +98,7 @@ bool inflate(const uint8_t* d, size_t n, size_t size, Bytes& out) {
 }
 
 bool Archive::open(const std::wstring& file) {
-  f_ = _wfopen(file.c_str(), L"rb");
+  close(); f_ = _wfopen(file.c_str(), L"rb");
   uint8_t head[0x30];
   if (!f_ || fread(head, 1, sizeof head, f_) != sizeof head || be32(head) != 0x50ec12ba) return false;
   base_ = be32(head + 12);
@@ -120,17 +120,19 @@ bool Archive::open(const std::wstring& file) {
 bool Archive::read(const std::string& path, Bytes& out) {
   auto it = entries_.find(path);
   if (it == entries_.end()) return false;
-  const Entry& e = it->second;
-  if (e.size > (256u << 20) || e.packed > (256u << 20)) return false;
-  Bytes raw(e.packed ? e.packed : e.size);
-  if (_fseeki64(f_, int64_t(base_ + e.offset), SEEK_SET) || fread(raw.data(), 1, raw.size(), f_) != raw.size()) return false;
-  if (!e.packed) { out = std::move(raw); return true; }
-  return inflate(raw.data(), raw.size(), e.size, out);
+  const Entry& e = it->second; Bytes b; if (!raw(e, b)) return false;
+  if (!e.packed) { out = std::move(b); return true; }
+  return inflate(b.data(), b.size(), e.size, out);
+}
+bool Archive::raw(const Entry& e, Bytes& out) {
+  const uint32_t n = e.packed ? e.packed : e.size; if (!f_ || e.size > (256u << 20) || n > (256u << 20) || e.offset > (1ull << 40)) return false; // a damaged table must not make us ask for all the memory
+  if (n > (1u << 20)) { _fseeki64(f_, 0, SEEK_END); if (base_ + e.offset + n > uint64_t(_ftelli64(f_))) return false; }
+  out.resize(n); return !_fseeki64(f_, int64_t(base_ + e.offset), SEEK_SET) && fread(out.data(), 1, n, f_) == n;
 }
 
 void GameFiles::open(const std::wstring& folder) {
   archives_.clear(); archives_.reserve(3);
-  for (auto name : {L"patch_PC.ipk", L"Bundle_PC.ipk", L"persistentLoading_PC.ipk"}) {
+  for (auto name : {L"Bundle_PC.ipk", L"persistentLoading_PC.ipk"}) { // a patch_PC.ipk is a mod's
     archives_.emplace_back();
     if (!archives_.back().open(folder + L"\\" + name)) archives_.pop_back();
   }

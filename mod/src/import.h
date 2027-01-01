@@ -40,7 +40,8 @@ private:
   struct Tie { int kind = 0; Motion motion; const Value* kids = nullptr; }; // 0: not a mover, 1: one the editor can do, 2: another, 3: no mover but a thing
   struct Scope; struct Knot { int id; std::string to; Scope* scope; bool leaves; }; std::vector<Knot> knots_; // what is attached to things
   struct Scope { Scope* up = nullptr; std::map<std::string, std::vector<int>> things; std::map<std::string, Scope*> inside; std::map<std::string, const Value*> actors; };
-  struct Wish { int from; const Value* path; Scope* scope; };
+  struct Wish { int from; const Value* path; Scope* scope; const Value* tags = nullptr; };
+  void route(const Wish& w, const std::vector<int>& to);
   void walk(const Value& scene, const Place& p, Scope& s, const Motion* moved, int depth);
   void object(const Value& a, const Place& p, Scope& s, const Motion* moved);
   void frieze(const Value& f, const Place& p, Scope& s, const Motion* moved);

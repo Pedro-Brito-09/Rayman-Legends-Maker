@@ -15,7 +15,7 @@ void swapFiles(std::string (*)(const std::string&)) {}
 void onPause(bool (*)(uint32_t)) {}
 void onPainting(void (*)(const char*, bool)) {}
 bool givePicture(const char*, const char*) { return true; }
-bool paused() { return false; }
+bool paused() { return false; } bool openPacks(const std::vector<std::string>&) { return true; } void startsHere() {}
 std::vector<Vec2> players() { return {}; }
 bool Phantoms::playing() { return true; }
 unsigned pauseSteps() { return 0; }
@@ -37,7 +37,7 @@ int wmain(int argc, wchar_t** argv) {
   auto frame = [&](const wchar_t* shot) {
     dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff3a5a88, 1, 0); if (!e.gfx_.begin(dev)) { puts("cannot draw"); bad++; return; } e.ui_.begin(in, 1 / 60.f);
     if (e.watching_) { e.watchStep(1 / 60.f); e.watchBar(); e.ui_.rest(); }
-    else if (full) { e.online_.poll(); e.open_ = true; e.overlay(); e.topBar(); if (e.page_ == Editor::Page::None) { e.palette(); if (!e.chosen_.empty()) e.inspector(); if (e.gridList_) e.gridList(); if (e.timed()) e.timeline(); else e.reel_ = {}; } else e.gridList_ = false; e.statusBar(); e.pages(); if (e.page_ == Editor::Page::None) e.mouse(); e.toast(1 / 60.f); }
+    else if (full) { e.online_.poll(); e.mindPacks(); e.open_ = true; e.overlay(); e.topBar(); if (e.page_ == Editor::Page::None) { e.palette(); if (!e.chosen_.empty()) e.inspector(); if (e.gridList_) e.gridList(); if (e.timed()) e.timeline(); else e.reel_ = {}; } else e.gridList_ = false; e.statusBar(); e.pages(); if (e.page_ == Editor::Page::None) e.mouse(); e.toast(1 / 60.f); }
     else { e.overlay(); if (mood) { Rect r{e.ui_.w() - 330, 54, 324, 624}; e.ui_.panel(r); e.moodPage(r); } else e.inspector(); e.statusBar(); }
     e.carry(); if (!e.ui_.in.down && !e.ui_.typing()) e.remember();
     e.ui_.end(); e.gfx_.end(); in.pressed = in.released = false; in.wheel = 0; in.keys.clear(); in.typed.clear();
@@ -91,7 +91,13 @@ int wmain(int argc, wchar_t** argv) {
     else if (c == "at") { q >> in.x >> in.y; in.x *= s; in.y *= s; frames(20); }
     else if (c == "click" || c == "clickw") { q >> in.x >> in.y; if (c == "clickw") { Vec2 p = e.screen({in.x, in.y}); in.x = p.x; in.y = p.y; } in.x *= s; in.y *= s; frames(2); in.down = in.pressed = true; frames(2); in.down = false; in.released = true; frames(30); }
     else if (c == "drag") { q >> in.x >> in.y >> x >> y; in.x *= s; in.y *= s; frames(2); in.down = in.pressed = true; frames(2); for (int k = 0; k < 10; k++) { in.x += (x * s - in.x) / float(10 - k); in.y += (y * s - in.y) / float(10 - k); frames(1); } in.down = false; in.released = true; frames(30); }
+    else if (c == "push") { std::string id; q >> id; auto p = e.ui_.spots.find(id); if (p == e.ui_.spots.end()) { printf("no button %s\n", id.c_str()); continue; } const Rect r = p->second; in.x = (r.x + r.w / 2) * s; in.y = (r.y + r.h / 2) * s; frames(2); in.down = in.pressed = true; frames(2); in.down = false; in.released = true; frames(30); }
+    else if (c == "marks") { q >> rest; if (auto* r = e.catalog_.recipe(e.level_.items.back().ref)) for (auto& [k, m] : r->parts.marks) if (k.find(rest) != std::string::npos) { const Value* v = e.catalog_.stock(e.level_.items.back().ref, "~" + k); printf("mark %s %s\n", k.c_str(), v ? v->dump().c_str() : "?"); } }
+    else if (c == "linked") { q >> e.who_; e.accounts_ = true; }
+    else if (c == "talk") printf("talk: %d \"%s\" of %d\n", int(e.said_["comments"].items().size()), e.saidText_.c_str(), e.detail_["comments"].i());
+    else if (c == "typing") { q >> std::ws; std::getline(q, in.typed); frames(20); }
     else if (c == "type") { q >> std::ws; std::getline(q, in.typed); frames(1); in.keys = {VK_RETURN}; frames(20); }
+    else if (c == "olds") { q >> x; e.older_.clear(); FILETIME t; GetSystemTimeAsFileTime(&t); for (int k = 1; k < 5; k++) { Store::Entry o; o.time = (uint64_t(t.dwHighDateTime) << 32 | t.dwLowDateTime) - uint64_t(k) * 1500000000; e.older_.push_back(o); } e.ui_.scrollTo("about", x); frames(40); }
     else if (c == "scroll") { q >> x; e.ui_.scrollTo(mood ? "mood" : "inspect", x); frames(20); }
     else if (c == "all") { q >> e.showSettings_; frames(30); }
     else if (c == "server") { std::string to, me; q >> to >> me; e.settings_.at("server") = to; e.settings_.at("id") = me; e.goBrowse(); for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } } // a level server on this PC, and who to be
@@ -114,10 +120,13 @@ int wmain(int argc, wchar_t** argv) {
     else if (c == "board") printf("page %s shows %s\n", e.detail_["id"].str().c_str(), e.times_.isNull() ? "nothing" : e.times_["times"].items().empty() ? "nobody" : e.times_["times"].items()[0]["name"].str().c_str());
     else if (c == "times") { std::string t; std::getline(q, t); Value::parse(t, e.times_); e.timesOf_ = e.detail_["id"].str(); e.timesNote_.clear(); e.accounts_ = e.categories_ = e.ghosts_ = true; frames(60); } // what the server would say
     else if (c == "version") printf("version %d\n", e.version_);
+    else if (c == "market") { q >> std::ws; std::getline(q, rest); e.folder_ = std::wstring(rest.begin(), rest.end()); SetCurrentDirectoryW(e.folder_.c_str()); e.market_.game_ = e.folder_; e.catalog_.openPacks(e.folder_); } // a folder with a pretend GitHub in LevelEditor\market
+    else if (c == "needs") { int k; q >> k; std::vector<std::string> m = e.missing(e.level_); printf("needs"); for (auto& t : m) printf(" %s", t.c_str()); puts(""); e.askPacks(m, [] { puts("goes on"); }, k); frames(60); }
+    else if (c == "packs") { printf("packs"); for (auto& p : e.catalog_.packs()) printf(" %s/%u%s", p.id.c_str(), unsigned(p.things.size()), p.own ? "/own" : ""); printf(" | page %d | %s | share: %s\n", int(e.page_), e.message_.c_str(), e.ownAssets().c_str()); }
     else if (c == "allset") { q >> e.settingSearch_; e.showSettings_ = true; frames(20); e.ui_.scrollTo("inspect", 9999); frames(60); }
     else if (c == "overdue") { q >> x; e.level_.items[0].pos.x += x; frames(2); e.stage_->state_ = Stage::Editing; e.unsaved_ = 179.99f; e.keepSaved(.02f); e.stage_->state_ = Stage::Off; printf("late: file %d dirty %d older %d\n", !e.file_.empty(), e.dirty_, int(e.store_.older(e.file_).size())); }
     else if (c == "wait") { for (int k = 0; k < 40; k++) { Sleep(20); frames(2); } }
-    else if (c == "page") { int n; q >> n; e.levels_ = e.store_.list(); e.page_ = Editor::Page(n); if (n == 5) e.goLevelPage(); frames(60); }
+    else if (c == "page") { int n; q >> n; e.levels_ = e.store_.list(); e.page_ = Editor::Page(n); if (n == 5) e.goLevelPage(); if (n == 21) { e.page_ = Editor::Page::Browse; e.openAssets(); } frames(60); }
     else if (c == "imported") { for (int k = 0; k < 1200; k++) { { auto& i = e.import_.state(); std::lock_guard g(i.lock); if (!i.busy) break; } Sleep(50); } frames(60); }
     else if (c == "time") { LARGE_INTEGER a, b, f; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a); frames(60); QueryPerformanceCounter(&b); printf("%.1f ms a frame\n", double(b.QuadPart - a.QuadPart) * 1000 / double(f.QuadPart) / 60); }
     else if (c == "shot") { q >> rest; frame((std::wstring(argv[3]) + L"\\" + std::wstring(rest.begin(), rest.end()) + L".jpg").c_str()); }

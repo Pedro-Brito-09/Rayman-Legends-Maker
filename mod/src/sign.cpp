@@ -1,6 +1,6 @@
 // Small symbols for things that cannot be seen until the level is played: in the palette, and where they stand in the level.
 #include "sign.h"
-#include "catalog.h"
+#include "cook.h"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -111,7 +111,7 @@ bool sign(Gfx& g, const std::string& name, Vec2 at, float half, float alpha, boo
   return true;
 }
 const std::string& Catalog::mark(const Entry& e) {
-  if (auto k = marks_.find(&e); k != marks_.end()) return k->second; std::string& out = marks_[&e]; if (e.kind != Entry::Object) return out = "frieze"; if (ownSign(e.name)) return out = e.name;
+  if (auto k = marks_.find(&e); k != marks_.end()) return k->second; std::string& out = marks_[&e]; if (e.kind != Entry::Object) return out = "frieze"; if (e.file.ends_with("/chesttrajectorynode.tpl")) return out = "trajectory"; if (Cook::ritual(e.file)) return out = "friendly"; if (ownSign(e.name)) return out = e.name;
   Bytes b; const std::string file = "cache/itf_cooked/pc/" + e.file + ".ckd"; if (archive_.read(file, b) || always_.read(file, b)) {
     auto u = [&](size_t at) { return at + 4 <= b.size() ? uint32_t(b[at]) << 24 | uint32_t(b[at + 1]) << 16 | uint32_t(b[at + 2]) << 8 | uint32_t(b[at + 3]) : 0u; }; size_t at = 20;
     for (uint32_t n = u(8) == 0x1b857bce ? u(16) : 0, k = 0; k < n && k < 16; k++) { const uint32_t size = u(at); if (size > 60 || at + 4 + size > b.size()) break; const std::string tag(reinterpret_cast<const char*>(b.data()) + at + 4, size); if (tagSign(tag)) return out = tag; at += 4 + size; }
