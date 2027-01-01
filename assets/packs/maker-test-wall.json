@@ -1,0 +1,21 @@
+{
+ "id": "maker-test-wall",
+ "name": "Maker test wall",
+ "author": "Pedro-Brito-09",
+ "by": 185443445,
+ "about": "A test of the marketplace, gone again very soon",
+ "version": 1,
+ "issue": 1,
+ "size": 969,
+ "bytes": 17441,
+ "sha256": "61a2dc47f1fd76e50558ca49220da4c6d452dd9d88012264c14bc93f65270aba",
+ "url": "https://github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/download/assets/maker-test-wall-61a2dc47f1fd.ipk",
+ "kind": "G",
+ "ref": "world/maker-test/wall.isc#f0",
+ "files": {
+  "world/maker-test/wall.fcg": "5077421c3d89f6d5",
+  "world/maker-test/wall.isc": "58e27ecdb170e51f",
+  "world/maker-test/wall.tga": "30afee3a44b62486"
+ },
+ "picture": "https://github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/download/assets/maker-test-wall-170478d06cbe.png"
+}
