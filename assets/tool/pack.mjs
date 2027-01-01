@@ -71,7 +71,7 @@ function gather(zip, game) {
   if (!all.length) no(`There is no object in it to place, and no scene could be made from its files. Put the object into a scene (.isc) of the asset.${notes.failed.length ? ` No scene can be made from ${notes.failed.slice(0, 5).join(', ')}.` : ''}${notes.broken.length ? ` These scenes cannot be read: ${notes.broken.slice(0, 5).join('; ')}` : ''}`); notes.missing = [...missing]; return { mine, scenes, notes, outlines, all };
 }
 /** One pack of these files. */
-function finish(files, outlines, info, list, notes) {
+export function finish(files, outlines, info, list, notes) {
   const set = new Set(files.keys()), rows = [...files].map(([n, b]) => [`${COOKED}${n}.ckd`, b]), cuts = outlines.map((g) => someOutlines(g(), set)).filter(Boolean); if (cuts.length) { const head = Buffer.alloc(8); head.writeUInt32BE(cuts.reduce((n, b) => n + b.readUInt32BE(4), 0), 4); rows.push([COOKED + 'atlascontainer.ckd', Buffer.concat([head, ...cuts.map((b) => b.subarray(8))])]); } rows.push(['pack.json', Buffer.from(JSON.stringify({ id: info.id, name: info.name }))]);
   const ipk = writeIpk(rows), bytes = [...files.values()].reduce((n, b) => n + b.length, 0); return { ipk, hashes: Object.fromEntries([...files].sort((x, y) => (x[0] < y[0] ? -1 : 1)).map(([n, b]) => [n, sha(b).slice(0, 16)])), sha256: sha(ipk), files: [...set].sort(), things: list, scenes: [...new Set(list.map((t) => sceneOf(t.ref)))], bytes, notes };
 }

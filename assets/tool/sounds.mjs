@@ -24,12 +24,17 @@ export function cook(s, name) {
   const h = Buffer.alloc(0x4c), o = Buffer.alloc(x.length * 2); for (let k = 0; k < x.length; k++) o.writeInt16LE(Math.round(x[k] * gain), 2 * k); h.writeUInt32BE(11); h.write('RAKI', 4); h.write('Win pcm ', 12); [0x4c, 0x4c, 2, song ? 3 : 0].forEach((v, k) => h.writeUInt32LE(v, 0x14 + 4 * k)); h.write('fmt ', 0x24); h.writeUInt32LE(0x3c, 0x28); h.writeUInt32LE(16, 0x2c); h.write('data', 0x30); h.writeUInt32LE(0x4c, 0x34); h.writeUInt32LE(o.length, 0x38);
   h.writeUInt16LE(1, 0x3c); h.writeUInt16LE(ch, 0x3e); h.writeUInt32LE(HZ, 0x40); h.writeUInt32LE(HZ * 2 * ch, 0x44); h.writeUInt16LE(2 * ch, 0x48); h.writeUInt16LE(16, 0x4a); return { file: Buffer.concat([h, o]), song, seconds };
 }
+/** What one of several files is called: its name in the marketplace, and a short name that begins with that of the upload. */
+export function callIt(path, info, taken, kind) {
+  const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.\w+$/, '').replace(/[^\x20-\x7e]+/g, ' ').replace(/[_\s]+/g, ' ').trim().slice(0, 40) || kind, slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || kind.toLowerCase(), make = (end) => `${info.id.slice(0, 15)}-${slug.slice(0, 16 - end.length).replace(/-+$/, '')}${end}`;
+  let id = make(''); for (let n = 2; taken.has(id); n++) id = make(`-${n}`); taken.add(id); return { id, name };
+}
 /** The sounds of an upload, each an asset of its own, in the same shape as buildAll() of pack.mjs gives. `rest` says whether there is something else in it. */
 export function soundsOf(zip, info) {
-  const top = readZip(zip), all = [...top.keys()].filter(isSound), rest = [...top.keys()].some((n) => /\.(ckd|ipk)$/i.test(n)); if (!all.length) return { list: [], rest: true }; if (all.length > LIMITS.bulk) no(`There are ${all.length} sounds in it. Up to ${LIMITS.bulk} can come in one zip.`); const many = rest || all.length > 1, taken = new Set(); let time = 0;
+  const top = readZip(zip), all = [...top.keys()].filter(isSound), rest = [...top.keys()].some((n) => /\.(ckd|ipk)$/i.test(n)); if (!all.length) return { list: [], rest: true }; if (all.length > LIMITS.bulk) no(`There are ${all.length} sounds in it. Up to ${LIMITS.bulk} can come in one zip.`); const many = rest || all.length > 1 || [...top.keys()].some((n) => /\.png$/i.test(n) && !/(^|\/)(__MACOSX\/|\.)/.test(n)), taken = new Set(); let time = 0;
   const list = all.sort().map((path) => {
     const plain = path.slice(path.lastIndexOf('/') + 1).replace(/\.\w+$/, ''), b = top.get(path)(), kind = sniff(b); if (!kind) no(`\`${plain.replace(/[^\w .-]/g, '')}\` is no .mp3, .ogg, .flac or .wav file, whatever its name says.`);
-    let { id, name } = info; if (many) { name = plain.replace(/[^\x20-\x7e]+/g, ' ').replace(/[_\s]+/g, ' ').trim().slice(0, 40) || 'Sound'; const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'sound', make = (end) => `${info.id.slice(0, 15)}-${slug.slice(0, 16 - end.length).replace(/-+$/, '')}${end}`; id = make(''); for (let n = 2; taken.has(id); n++) id = make(`-${n}`); taken.add(id); }
+    const { id, name } = many ? callIt(path, info, taken, 'Sound') : info;
     const s = (kind === 'wav' && easy(b)) || ffmpeg(b, kind) || no(`"${name}" cannot be read. Save it again as .mp3 or .wav.`), c = cook(s, `"${name}"`); if ((time += c.seconds) > 3600) no('Together the sounds are longer than an hour. Send them in several zips.'); const f = soundFile(id), ipk = writeIpk([[`${COOKED}${f}.ckd`, c.file], ['pack.json', Buffer.from(JSON.stringify({ id, name }))]]);
     return { id, name, ipk, hashes: { [f]: sha(c.file).slice(0, 16) }, sha256: sha(ipk), files: [f], scenes: [f], bytes: c.file.length, things: [{ ref: f, file: f, kind: c.song ? 'M' : 'N', name }], notes: { replaced: [], left: [], broken: [], missing: [], unused: [] }, seconds: c.seconds };
   }); return { list, rest, taken };

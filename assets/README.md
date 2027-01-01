@@ -1,6 +1,18 @@
 # Assets
 
-New objects, ground, scenery, music and sound effects for the level editor, made by players. This needs version 2.0.0 of the mod or newer, and 2.1.0 for music and sounds. In the game: open the level browser, then **Assets**. Every asset is an entry of its own: one object, one kind of ground, one piece of scenery, one song or one sound. A level that uses some asks players to download just those before it starts.
+New objects, ground, scenery, music and sound effects for the level editor, made by players. This needs version 2.0.0 of the mod or newer, and 2.1.0 for music and sounds and for trying your own `.png`. In the game: open the level browser, then **Assets**. Every asset is an entry of its own: one object, one kind of ground, one piece of scenery, one song or one sound. A level that uses some asks players to download just those before it starts.
+
+## Pictures as scenery
+
+These need no cooking either. Put `.png` files straight into a `.zip` and share it as below. Each becomes a piece of scenery of its own. With one file, it has the name from the form; with several, each is called what its file is called.
+
+- See-through parts stay see-through, so cut your picture out first.
+- Up to 2048 x 2048 is used. Larger ones are made smaller.
+- 100 pixels are about one unit in a level, at least 1 and at most 8 units for the longer side. Everybody can scale it in the editor.
+- Cut off empty space around the picture, or it is hard to place.
+- It does not move and nobody can stand on it. For that, make an object or ground.
+- Pictures in a `.zip` with cooked files or `.ipk` files are left out, as they are usually only previews.
+- To try one in the editor first, put it into `my assets` as described under **Try it**.
 
 ## Music and sounds
 
@@ -25,11 +37,11 @@ Several assets of yours may share files, such as pictures, as long as those file
 
 ## Try it
 
-Put the `.ipk`, or the sound file, into `LevelEditor\my assets` in the game's folder (**Assets**, **On this PC**, **Open folder**), press **Look again** and then **Add**. Objects are in the palette under **Modded**, under the name of the file. Music is in the list of songs, and sounds are where sounds are chosen. Levels with it cannot be shared until it is in the marketplace. When you download it from there, it takes the place of your own copy.
+Put the `.ipk`, `.png` or sound file into `LevelEditor\my assets` in the game's folder (**Assets**, **On this PC**, **Open folder**), press **Look again** and then **Add**. Objects are in the palette under **Modded**, under the name of the file. Music is in the list of songs, and sounds are where sounds are chosen. Levels with it cannot be shared until it is in the marketplace. When you download it from there, it takes the place of your own copy. Your own `.png` and sound files are an exception: choose the one from the marketplace in your level instead.
 
 ## Share it
 
-1. Put the `.ipk`, the folders or the sound files into a `.zip`, up to 25 MB (GitHub's limit). For many at once, put several `.ipk` files into it, or scenes with several objects, up to 50 objects.
+1. Put the `.ipk`, the folders, the `.png` or the sound files into a `.zip`, up to 25 MB (GitHub's limit). For many at once, put several `.ipk` files into it, or scenes with several objects, up to 50 objects.
 2. [Open an issue](../../../issues/new?template=assets.yml) and drop the zip into it. With several objects in the zip, each gets an entry of its own, with its own picture and only the files it needs. The short name you choose is then the first part of theirs: `harbour` makes `harbour-lamp` and `harbour-crate`.
 3. A program checks it within a few minutes and answers with pictures, sounds to listen to, a list of all files and what is wrong. Every file must really be what its name says. Edit the issue to try again.
 4. A maintainer looks at it. Once it is approved it is in the marketplace, and the issue is closed.
