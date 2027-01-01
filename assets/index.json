@@ -1,6 +1,19 @@
 {
  "packs": [
   {
+   "id": "ro1-deadtree",
+   "name": "Deadtree",
+   "author": "Lapislalipek",
+   "about": "This tree is found commonly in the Land of the Livid Dead. If only it had an actual use... What did you expect? It's dead... Like everything here...",
+   "version": 1,
+   "size": 688855,
+   "sha256": "753f10b60ff9ff78d8038eed7fd041b4f584e77faf760e0e613c064b348de045",
+   "url": "https://github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/download/assets/ro1-deadtree-753f10b60ff9.ipk",
+   "picture": "https://github.com/Pedro-Brito-09/Rayman-Legends-Maker/releases/download/assets/ro1-deadtree-4ec04b46bcc2.png",
+   "kind": "O",
+   "scene": "world/landofthedead/deadland/playground/decoprop/deadtree.isc"
+  },
+  {
    "id": "ro1-lampdaire",
    "name": "Lampdaire",
    "author": "Lapislalipek",
