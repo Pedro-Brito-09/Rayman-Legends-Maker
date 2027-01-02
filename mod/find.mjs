@@ -1,7 +1,7 @@
 // node mod/find.mjs [untouched Steam exe]   writes mod/src/find.inc: clues for finding the places the mod uses in an exe that was linked anew, such as Ubisoft Connect's.
 // There every function is the same but lies up to a few thousand bytes away. A clue is a checksum of code near a place, or of code that names it. Run by known.mjs.
 import fs from 'node:fs'; import { used, beside, file as steam } from './known.mjs';
-const BASE = 0x400000, REACH = 0x8000, CODE = 0, DATA = 1, CALL = 2, NEXT = 3; // NEXT: code past the function's own end, which counts only when the others cannot say
+const BASE = 0x400000, REACH = 0x8000, CODE = 0, DATA = 1, CALL = 2, NEXT = 3, ONLY = 4; // NEXT: code past the function's own end, which counts only when the others cannot say
 export function open(b) {
   const pe = b.readUInt32LE(60), first = pe + 24 + b.readUInt16LE(pe + 20), base = b.readUInt32LE(pe + 52);
   const sections = Array.from({ length: b.readUInt16LE(pe + 6) }, (_, i) => { const s = first + i * 40; return { name: b.toString('latin1', s, s + 8).replace(/\0+$/, ''), size: b.readUInt32LE(s + 8), rva: b.readUInt32LE(s + 12), raw: b.readUInt32LE(s + 16), at: b.readUInt32LE(s + 20) }; });
@@ -32,7 +32,9 @@ function clues(x, r, callers) {
     let first = r, last = r + 1; while (r - first < 0x600 && !gap(first - 1)) first--; while (last - r < 0x600 && !gap(last + 1)) last++;
     for (let step = 0, n = 0; step < 24 && n < 4; step++) { const at = r + (step & 1 ? -1 : 1) * Math.ceil(step / 2) * 0x28; if (out.some((c) => c.at === at)) { n++; continue; } for (const len of LENGTHS) if (at >= first && at + len <= last && take(at, len, { kind: NEXT, off: r - at })) { n++; break; } }
     const most = out.length + 5; const from = callers.get(r) ?? []; for (let k = 0; k < from.length && k < 40 && out.length < most; k++) for (const n of LENGTHS) if (take(from[k] - (n >> 1), n, { kind: CALL, off: n >> 1 })) break;
-  } else for (let d = 0; d <= (out.length ? 0x40 : 0x600) && out.length < 3; d += 4) { const all = (x.refs.get(r - d) ?? []).filter((s) => inText(x, s)); for (let k = 0; k < all.length && k < 60 && out.length < 5; k++) for (const n of LENGTHS) if (take(all[k] - (n >> 1), n, { kind: DATA, off: n >> 1, add: d })) break; }
+  } else { const data = x.sections[1], to = x.fix.has(r) ? x.image.readUInt32LE(r) - x.base : 0, at = (x.refs.get(to) ?? []).filter((s) => s >= data.rva && s < data.rva + data.size); // a pointer to a function the mod knows, with no other like it
+    if (to && at.length === 1 && inText(x, to) && used().includes(to + BASE)) out.push({ at: to, kind: ONLY, len: 0, off: 0, head: 0, wild: 0n, sum: 0n }); const extra = out.length;
+    for (let d = 0; d <= (out.length > extra ? 0x40 : 0x600) && out.length < 3 + extra; d += 4) { const all = (x.refs.get(r - d) ?? []).filter((s) => inText(x, s)); for (let k = 0; k < all.length && k < 60 && out.length < 5 + extra; k++) for (const n of LENGTHS) if (take(all[k] - (n >> 1), n, { kind: DATA, off: n >> 1, add: d })) break; } }
   return out;
 }
 /** As another build might be: functions pushed about by padding, or missing. Gives the image as Windows loads it, and where a place went. */

@@ -18,9 +18,9 @@ export function solve(log) {
     if (f.at >= 0 && f.at + 4 <= bytes.length) there = kind === 0 ? from + f.at : kind === 1 ? (bytes.readUInt32LE(f.at) - base + BASE + add) >>> 0 : (from + f.at + 4 + bytes.readInt32LE(f.at)) >>> 0;
     const end = BASE + (parseInt(size, 16) || x.image.length + 0x8000), before = f.at > 1 ? [bytes[f.at - 1], bytes[f.at - 2]] : [0, 0]; if (there < BASE + 0x1000 || there >= end || (kind === 2 && before[0] !== 0xe8 && before[0] !== 0xe9 && before[1] !== 0x0f)) there = 0; // no such place
     notes.push(`${address.toString(16)}  ${['its own code', 'code that names it', 'a call to it'][kind]}: ${Math.round(f.same * 100)}% alike (next best ${Math.round(Math.max(0, f.next) * 100)}%)${there ? `, so at ${there.toString(16)}` : ''}${sure ? '' : ', not sure'}`);
-    if (!votes.has(address)) votes.set(address, []); if (sure && there) votes.get(address).push(there);
+    if (!votes.has(address)) votes.set(address, []); if (there && (sure || f.same >= .9)) votes.get(address).push(sure ? there : -there); // one that is nearly sure can only object
   }
-  const places = new Map(), open_ = []; for (const [a, v] of votes) if (v.length && v.every((t) => t === v[0])) places.set(a, v[0]); else open_.push(a);
+  const places = new Map(), open_ = []; for (const [a, v] of votes) if (v.some((t) => t > 0) && v.every((t) => Math.abs(t) === Math.abs(v[0]))) places.set(a, Math.abs(v[0])); else open_.push(a);
   return { places, open: open_, notes, built: parseInt(built, 16) || 0, size: parseInt(size, 16) || 0 };
 }
 if (process.argv[1]?.endsWith('where.mjs')) {

@@ -15,7 +15,7 @@ struct Place { uint32_t address; Sample samples[8]; };
 constexpr Place PLACES[] = {
 #include KNOWN_INC
 };
-struct Clue { uint32_t address, rva; uint8_t kind, len; int16_t off; int32_t add; uint16_t head; uint64_t wild, sum; }; // kind 0: the place itself, 1: code that names it, 2: a call to it, 3: code that may belong to a neighbour
+struct Clue { uint32_t address, rva; uint8_t kind, len; int16_t off; int32_t add; uint16_t head; uint64_t wild, sum; }; // kind 0: the place itself, 1: code that names it, 2: a call to it, 3: code that may belong to a neighbour, 4: the only data that points to the function at `rva`
 constexpr Clue CLUES[] = {
 #include FIND_INC
 };
@@ -37,9 +37,13 @@ known::Found known::find(const uint8_t* image, const std::vector<uint32_t>& lose
   auto text = IMAGE_FIRST_SECTION(nt); const uint32_t lo = text->VirtualAddress, hi = std::min<uint32_t>(size, lo + text->Misc.VirtualSize); const bool fine = nt->FileHeader.NumberOfSections && hi > lo && readable(image + lo, hi - lo);
   constexpr size_t N = sizeof CLUES / sizeof *CLUES; std::vector<std::pair<uint32_t, uint32_t>> fits; // where the code of a clue is in the Steam version and here
   for (size_t c = 0; c < N;) {
-    const uint32_t address = CLUES[c].address; std::vector<std::pair<uint32_t, int>> votes[2]; std::string said; const bool lost = std::find(lose.begin(), lose.end(), address) != lose.end(); // without and with the neighbours
+    const uint32_t address = CLUES[c].address; std::vector<std::pair<uint32_t, int>> votes[2]; std::string said; uint32_t only = 0; const bool lost = std::find(lose.begin(), lose.end(), address) != lose.end(); // without and with the neighbours
     for (; c < N && CLUES[c].address == address; c++) {
-      const Clue& q = CLUES[c]; if (!fine || lost) continue; uint8_t is[64]; int n = 0; for (int k = 0; k < q.len; k++) if (!(q.wild >> k & 1)) is[n++] = uint8_t(k);
+      const Clue& q = CLUES[c]; if (!fine || lost) continue;
+      if (q.kind == 4) { // classes that look alike have the same code, but each function of them is its own
+        uint32_t to = 0; for (auto& [a, there] : out.places) if (a == q.rva + 0x400000) to = there - 0x400000 + uint32_t(reinterpret_cast<uintptr_t>(image)); int hits = 0; uint32_t hit = 0; if (!to || nt->FileHeader.NumberOfSections < 2) { said += " 4:unknown"; continue; }
+        const uint32_t a = text[1].VirtualAddress, b = std::min<uint32_t>(size, a + text[1].Misc.VirtualSize); if (b > a && readable(image + a, b - a)) for (uint32_t p = (a + 3) & ~3u; p + 4 <= b; p += 4) { uint32_t v; memcpy(&v, image + p, 4); if (v == to) hit = p, hits++; }
+        char note[24]; snprintf(note, sizeof note, hits == 1 ? " 4:%x" : hits ? " 4:many" : " 4:none", hit + 0x400000); said += note; if (hits == 1) only = hit; continue; } uint8_t is[64]; int n = 0; for (int k = 0; k < q.len; k++) if (!(q.wild >> k & 1)) is[n++] = uint8_t(k);
       const uint32_t from = std::max(lo, q.rva > REACH ? q.rva - REACH : 0), to = std::min(hi - q.len, q.rva + REACH); uint32_t hit = 0; int hits = 0;
       for (uint32_t p = from; p < to && hits < 2; p++) {
         const uint8_t* b = image + p; uint32_t head = 0; for (int k = 0; k < 4; k++) head = (head * 31 + b[is[k]]) & 0xffff; if (head != q.head) continue;
@@ -48,7 +52,7 @@ known::Found known::find(const uint8_t* image, const std::vector<uint32_t>& lose
       char note[40]; snprintf(note, sizeof note, " %d%+d:%s", q.kind, q.off, !hits ? "none" : hits > 1 ? "many" : ""); said += note; if (hits != 1) continue; fits.push_back({q.rva, hit}); uint32_t at = hit + uint32_t(int32_t(q.off)), v; if (q.kind == 1 || q.kind == 2) { if (at + 4 > size) continue; memcpy(&v, image + at, 4); at = q.kind == 1 ? v - uint32_t(reinterpret_cast<uintptr_t>(image)) + uint32_t(q.add) : at + 4 + v; }
       if (at >= size) continue; snprintf(note, sizeof note, "%x", at + 0x400000); said += note; for (int v2 = q.kind == 3; v2 < 2; v2++) { bool had = false; for (auto& [a, k] : votes[v2]) if (a == at) k++, had = true; if (!had) votes[v2].push_back({at, 1}); }
     }
-    uint32_t sure = 0; for (auto& v : votes) { std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second > b.second; }); if (!sure && !v.empty() && (v.size() == 1 || v[0].second > v[1].second * 2)) sure = v[0].first; }
+    uint32_t sure = only; for (auto& v : votes) { std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second > b.second; }); if (!sure && !v.empty() && (v.size() == 1 || v[0].second > v[1].second * 2)) sure = v[0].first; }
     if (!sure) for (auto& b : BUILDS) if (b.address == address && b.built == nt->FileHeader.TimeDateStamp && b.size == size) sure = b.there - 0x400000;
     if (sure) out.places.push_back({address, sure + 0x400000}); else { char name[16]; snprintf(name, sizeof name, " [%x", address); out.lost.push_back(address); out.votes += name + said + "]"; }
   }
